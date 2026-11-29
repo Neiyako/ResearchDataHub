@@ -30,6 +30,7 @@ import sys
 import typer
 
 from researchdatahub.cli._console import render_error
+from researchdatahub.cli.app_cmd import register_app_commands
 from researchdatahub.cli.config_cmd import register_config_commands
 from researchdatahub.cli.db_cmd import register_db_commands
 from researchdatahub.cli.file_cmd import register_file_commands
@@ -68,6 +69,7 @@ def register_commands(target: typer.Typer) -> None:
         目标根应用；传入独立实例即可在不触碰全局 :data:`app` 的前提下构造子应用（便于测试）。
     """
     register_version_command(target)
+    register_app_commands(target)
     register_config_commands(target)
     register_source_commands(target)
     register_db_commands(target)

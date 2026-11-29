@@ -202,7 +202,9 @@ def test_migrate_v1_database_upgrades_and_keeps_rows(
     report = factory.migrate()
     assert report.previous_version == 1
     assert report.schema_version == SCHEMA_VERSION
-    assert [migration.version for migration in report.applied] == [2]
+    assert [migration.version for migration in report.applied] == [
+        migration.version for migration in MIGRATIONS[1:]
+    ]
 
     repository = SqliteManifestRepository(factory)
     try:

@@ -6,6 +6,45 @@ ResearchDataHub，简称 RDH，是一个帮助科研人员获取公开科研数�
 
 RDH 适合气象、气候、遥感和地球科学数据。它不会替你做数据分析、画图或建立模型。它负责把数据可靠地取回来，并留下足够的记录，让你知道数据来自哪里、是否完整、什么时候取得。
 
+## RDH 2.0：本地应用（AI plans · RDH executes · Human controls）
+
+除了 CLI 与 MCP，RDH 2.0 提供一个本地 Web 应用：
+
+```bash
+pip install -e ".[api,dev,sci,cds]"
+cd frontend && npm install && npm run build && cd ..
+rdh app init          # 初始化数据库/存储目录，并生成 RDH Local API Key
+rdh-api               # 打开 http://127.0.0.1:8765
+```
+
+`rdh app init` 会创建 `<storage.root>/local_api_key`（0600）。浏览器同源访问不需要它；
+外部 Agent 调 REST 时带 `X-RDH-Key: <key>`。它和第三方 AI 厂商的 API Key 是两回事。
+部署细节见 [Agent 部署指南](docs/AGENT_DEPLOYMENT.md)。
+
+工作流：
+
+1. **AI 助手**：像聊天一样描述需求；回复流式输出，AI 会先调用本地工具核实数据源与存储，
+   再给出结构化计划。它只产出草稿，不执行下载。
+2. **计划审核**：本地校验器检查结构、数据源能力（UNKNOWN ≠ FAILED）、存储空间；
+   你审阅变量、时间、空间、路线、请求拆分与目录规划。
+3. **人工确认**：确认会再跑一次严格校验，生成不可变版本；之后 AI 退出。
+4. **下载中心**：事件驱动的实时进度/速度/ETA/Worker 状态（WebSocket 推送，断线重连回放），
+   有界并发、暂停/恢复/取消/重试、优先级；关闭浏览器或重启应用不影响任务。
+5. **验证与交接**：完整性结论并入任务详情；全部通过后可导出
+   `RDH Dataset Export Manifest` 并发送到 DBAS（默认引用路径、不复制大文件）。
+
+AI Provider 可自由配置：在「AI 服务」里选厂商（OpenAI / Anthropic / DeepSeek /
+智谱 GLM / Moonshot Kimi / 阿里云百炼 / SiliconFlow / 自定义），粘贴 Key、点一次测试，
+模型列表由厂商实时返回。API Key 只进系统钥匙串或 0600 本地文件，前端与日志永远拿不到明文。
+**不配置 AI 也能用**：计划可以手工导入，校验与下载完全本地。AI 通过本机工具查询数据源、
+存储与任务状态；它不能执行任意代码，也不能绕过人工确认派发下载。
+
+路线策略默认 `bulk-first`（优先批量传输，CDS 不是默认入口），可选 `official-first` /
+`best-qualified` / `user-pinned` / `cds-restricted`。未实现或未验证的路线会原样标注，
+不会伪装成"数据不存在"。
+
+文档：[审计](docs/rdh2/audit.md) · [架构](docs/rdh2/architecture.md) · [用户手册](docs/rdh2/user-guide.md) · [验收对照](docs/rdh2/acceptance.md) · [第二轮状态](docs/rdh2/round2-status.md) · [第四轮部署](docs/rdh2/round4-deployment.md) · [第四轮测试](docs/rdh2/round4-testing.md)
+
 ## 一句话理解
 
 你告诉 RDH：

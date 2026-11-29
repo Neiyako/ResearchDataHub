@@ -174,7 +174,8 @@ def test_db_migrate_upgrades_v1_database(tmp_path: Path) -> None:
 
     assert result.previous_version == 1
     assert result.schema_version == SCHEMA_VERSION
-    assert len(result.applied) == 1
+    # 从 v1 升级会应用 v2 及其后的所有迁移；不能写死"只应用一条"。
+    assert len(result.applied) == len(MIGRATIONS) - 1
     assert result.applied[0].startswith("v2: ")
 
     repository = open_manifest(target)

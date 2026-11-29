@@ -3,6 +3,130 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] — 第四轮（实时下载、磁盘选择器、DBAS 集成）
+
+### Added
+
+- **事件驱动实时进度**：`progress/` 新增事件信封、进程内 `EventBroker`（序号/event_id/
+  有界订阅）、250 ms 采样与 EWMA 速度/ETA、SQLite 生命周期事件日志；
+  传输层 `on_progress` 接入 worker，WebSocket 改为「快照 + `since` 回放 + 事件推送」，
+  不再每秒重读整库；前端按 `event_id` 去重、断线退避重连并保留 `lastSeq`。
+- **磁盘选择器**：跨平台真实磁盘发现（macOS `diskutil`+`statvfs`、Windows `ctypes`、
+  Linux `/proc/mounts`），结构化磁盘状态与容量、安装程序式两阶段 UI（先磁盘后目录）、
+  目录浏览/创建/手动路径/剩余空间；后端拒绝 `..` 与符号链接逃逸。
+- **RDH → DBAS 交接**：`RDH Dataset Export Manifest v1` JSON Schema；清单生成
+  （确定性幂等、拒绝未验证文件与凭据字段）；DBAS CLI 客户端、交接状态表
+  `dbas_imports`、`/api/integrations/dbas/*`；任务详情「DBAS 数据交接」与设置页配置。
+- **DBAS 侧导入命令**：`dbas import rdh <manifest> --json`（reference/copy、逐文件
+  SHA-256、幂等、v3 迁移、`dataset_manifests`/`dataset_integrity`）；
+  `dbas dataset show` 展示文件/变量/维度/时间/空间/来源。
+- **SQLite schema v5**：`progress_events`、`dbas_imports`（纯增量）。
+
+### Fixed
+
+- 用户级视图对**没有 `rdh.plan_id` 扩展**的原始计划会丢失文件字节与完整性汇总
+  （按 `request_id` 重算视图键导致与任务键不一致）。
+- macOS APFS 卷容量曾优先采用 `diskutil` 的容器值（可用 0 B）；改为以 `statvfs`
+  挂载文件系统为准，系统盘默认路径改为 `~/ResearchData`（根卷只读）。
+- 手动输入路径后目录浏览未同步，导致「新建文件夹」落在旧目录。
+
+## [Unreleased] — 第三轮（产品精炼与架构纠正）
+
+### Added
+
+- **用户级任务视图**：`api/task_view.py` 把文件级任务聚合为"一份计划一条任务"，
+  标题自动生成（`产品 · 变量 · 时间范围`），派生状态 / 进度 / 速度 / 完整性结论；
+  新端点 `/api/downloads/views`、`/api/downloads/views/{id}`；旧端点语义不变。
+- **验证并入下载生命周期**：任务卡片与详情直接展示完整性结论；新增
+  `integrity/revalidation.py`（重新验证追加报告、失败文件派生新任务重试）。
+- **数据源隔离执行**：`scheduler/source_isolation.py` 每源独立线程组、并发额度、
+  连接池与代理、限流窗口、熔断器、健康状态与指标；`claim_tasks(source_id=)`；
+  `source_runtime` 表持久化按源暂停；`/api/sources/status` 与按源暂停/恢复端点。
+- **存储位置用户可控**：`storage/settings.py` 提供运行时数据根设置（0600 文件）、
+  结构化路径体检（7 种状态 + 空间 + 挂载/外置卷）、真实目录浏览、目录创建与结构预览；
+  `/api/storage/settings|probe|browse|create-dir|preview`。
+- **AI 诊断工具**：工具白名单 12 → 26，新增按源指标/队列/Worker、失败文件、任务错误、
+  全源探测、按源测速、存储诊断与五个 `diagnose_*`；新增审批动作
+  `retry_failed_files` / `pause_source` / `set_storage_root` / `cleanup_task_files` /
+  `archive_task_record`。
+- **SQLite schema v4**：`tasks.archived_at`（移除记录，软删除）、`files.deleted_at`
+  （清理文件，保留记录）、`source_runtime` 表。纯增量，旧库可直接升级。
+
+### Changed
+
+- **导航精简为五项**：首页 / 下载中心 / AI 助手 / 数据源 / 设置。独立「验证报告」
+  「高级诊断」「计划列表」页移除（后者并入下载中心），旧路径保留重定向；
+  网络与代理从数据源页移到设置页。
+- 数据根与应用状态根分离：修改数据位置不再与数据库/日志位置耦合。
+
+### Fixed
+
+- `toolbox.get_download_snapshot` 读取了不存在的字段（`bytes_total` /
+  `rate_bytes_per_second`），始终返回 `null`。
+- `cli/app_cmd.py` 调用 `render_error(err_console, exc)` 的参数错误（运行时会 TypeError）。
+- `claim_tasks` 内层循环变量遮蔽 `source_id` 形参，加入源过滤后会造成
+  `UnboundLocalError`。
+
+## [Unreleased] — RDH 2.0（2026-11-29）
+
+### Added
+
+- **本地应用**：`api/`（FastAPI + WebSocket）与 `frontend/`（Vue 3 + TypeScript + Vite），
+  覆盖总览、AI 规划工作室、计划审核、下载中心、数据源、Provider、存储、测速、验证九页。
+- **计划工作室 `studio/`**：`DownloadPlan` 契约、证据分级（VERIFIED / DECLARED / INFERRED /
+  UNSUPPORTED / NEEDS_CONFIRMATION）、本地校验器、不可变 `PlanVersion` 快照、人工确认闸门。
+- **存储规划**：目录/命名模板、每请求 `StorageTarget` 预分配、空间探测；`storage/migration.py`
+  提供 dry-run、校验和验证与失败回滚的安全迁移。
+- **AI Provider 管理**：只保存凭据引用，优先系统钥匙串，退化时 0600 文件；前端与日志不返回明文。
+- **多轮规划对话**：严格 JSON（`extra=forbid`）、路线由本地发现、AI 不生成 URL/路线/代码。
+- **网络测速 `benchmark/`**：真实 DNS / TCP / TLS / TTFB / 吞吐 / 稳定性 / 并发吞吐，
+  硬性字节上限与取消，历史持久化。
+- **路由策略**：`bulk-first`（默认）/ `official-first` / `best-qualified` / `user-pinned` /
+  `cds-restricted`；CDS 不再是默认入口，禁止策略下不会自动回退。
+- **SQLite schema v3**：7 张新表（计划/版本/校验/存储目标/作业/对话/测速），只追加不改表。
+
+### Changed
+
+- 应用启动等价于 `rdh db init`（建目录 + 幂等迁移），缺失目录不再报错退出。
+- 新增可选依赖 `[api]`、`[keyring]` 与 `rdh-api` 命令；CLI 与 MCP 入口未改动。
+
+### Notes
+- 真实 AI 厂商调用、真实 NCAR/CDS 取数为 `UNVERIFIED` / `NOT_RUN`（需用户凭据，且不发起
+  大规模真实下载）；详见 `docs/rdh2/acceptance.md`。
+
+## [Unreleased] — 第二轮（盲测反馈）
+
+### Added
+
+- **极简 AI 服务配置**：7 家厂商预置（地址经无凭据 `/models` 探测核实），
+  模型列表运行时拉取，不写死模型 ID；保留折叠的高级参数。
+- **RDH Local API Key**：`rdh app init` 自动生成 0600 密钥；`/api/*`、`/ws/*` 默认校验，
+  同源网页放行，外部 Agent 用 `X-RDH-Key`；新增 `rdh app key|rotate-key`。
+- **预置数据源卡片**：NCAR / CDS / GEE 的配置状态、认证方式、下一步与真实连通性探测；
+  GEE 如实标 `NOT_IMPLEMENTED`。
+- **代理设置**：读取环境变量与 macOS 系统代理、手动配置、真实链路测试；不改系统配置。
+- **Chat + 本地工具**：OpenAI / Anthropic 双协议原生工具调用与 **SSE 流式输出**；
+  DeepSeek 风格对话页（会话历史、Markdown、工具卡片、计划卡片）；12 个本地工具
+  （数据源、存储、Provider、下载任务/快照、计划列表、环境诊断、路径校验、网络测试）。
+- **Agent 审批动作**：模型可提议 `dispatch_download` / `set_default_provider` / `set_proxy`，
+  界面生成一次性审批卡片，用户确认后由 `POST /api/approvals/{id}/confirm` 执行。
+- **计划一键派发**：对话里的计划卡片按「本地校验 → 人工确认 → 创建作业」顺序执行，
+  校验不通过不会开始下载。
+- **按源并发限流**：`claim_tasks(per_source_limit=...)` 在写事务内执行，
+  同一数据源在途任务不超过配置值。
+- **部署文档**：`docs/AGENT_DEPLOYMENT.md`、`docs/AGENT_FIRST_INSTALL_PROMPT.md`、
+  `docs/rdh2/round2-status.md`。
+
+### Changed
+
+- 路线选择改为 **资格 → 能力 → 来源优先级（NCAR > GEE > CDS）**；不合格的 NCAR
+  不会压过合格的 CDS。
+- 「AI Provider」页改名为「AI 服务」并重做为厂商卡片流程；「网络测速」入口改名「高级诊断」。
+
+### Notes
+- GEE 接入、HTTP `/mcp`、原生目录选择器、代理注入传输、动态并发、流式输出仍为
+  `NOT_IMPLEMENTED`，见 `docs/rdh2/round2-status.md`。
+
 ## [1.2.1] — 2026-11-27
 
 ### Added
@@ -44,8 +168,6 @@
   科学能力或速度。
 - Route Intelligence 已提供 policy/materialize 接口，但默认 `download()` 仍要求组合根注入
   现有 scheduler/transport executor，不能绕过执行层直接调用平台 SDK。
-
-## [Unreleased]
 
 ## [1.1.0] — 2026-11-06
 

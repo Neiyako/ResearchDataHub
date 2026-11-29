@@ -152,6 +152,7 @@ class HttpTransportAdapter(TransportAdapterBase):
         unverifiable_resume_policy: Literal["restart", "manual"] = "restart",
         trust_env: bool = True,
         extra_headers: Mapping[str, str] | None = None,
+        proxy: str | None = None,
     ) -> None:
         """构造 HTTP 传输适配器。
 
@@ -190,7 +191,10 @@ class HttpTransportAdapter(TransportAdapterBase):
             max_redirects=effective.max_redirects,
             # 默认尊重系统/环境代理（企业网络常见）；测试置 False 走直连，保证真实
             # loopback socket 行为可断言（代理会把「连接被拒绝」包装成 502）。
+            # ``proxy`` 非空时显式使用该代理：这是**按数据源**配置代理的入口，
+            # 一个源配错代理只会让该源失败，不会改变其他源的出网路径。
             trust_env=trust_env,
+            proxy=proxy,
             limits=httpx.Limits(
                 max_connections=effective.max_connections,
                 max_keepalive_connections=keepalive,

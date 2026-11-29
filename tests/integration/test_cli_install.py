@@ -126,3 +126,19 @@ def test_installed_package_imports() -> None:
     assert importlib.metadata.version("researchdatahub") == expected
     assert researchdatahub.__version__ == expected
     assert researchdatahub.MODELS_VERSION == "1.0"
+
+
+@pytest.mark.integration
+def test_app_init_generates_local_api_key(tmp_path: Path) -> None:
+    """真实入口：rdh app init 生成数据库与 0600 Local API Key，并输出可解析的 JSON。"""
+    import json
+
+    root = tmp_path / "rdh-home"
+    result = run("app", "init", "--root", str(root), "--json")
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["local_api_key_generated"] is True
+    key_file = Path(payload["local_api_key_path"])
+    assert key_file.is_file()
+    assert key_file.read_text(encoding="utf-8").strip().startswith("rdh_")
+    assert payload["storage_writable"] is True

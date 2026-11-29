@@ -1,0 +1,64 @@
+# AI Provider 预置目录（唯一事实源）
+#
+# 维护约定
+# --------
+# 1. 只收录厂商**官方文档**写明的 API 根地址。每条 base_url 在 2026-11-29 用无凭据
+#    GET <base_url>/models 探测过：HTTP 401 表示端点存在且需要认证；这比抄博客可靠。
+# 2. **故意不写死模型 ID**。厂商模型迭代很快（DeepSeek、GLM、Kimi 都换过多代），
+#    写死的 ID 会变成错误推荐。模型一律由运行时 GET /models 拉取，选不到再手填。
+#    `model_listing: false` 表示该端点未验证，界面会要求用户按文档手填模型名。
+# 3. 新增厂商：追加一条即可，代码无需改动；`id` 必须是小写标识符且全局唯一。
+# 4. 不在这里放任何密钥、代理或账号信息。
+version: 1
+providers:
+  - id: openai
+    label: OpenAI
+    protocol: openai-compatible
+    base_url: https://api.openai.com/v1
+    model_listing: true
+    key_url: https://platform.openai.com/api-keys
+    docs_url: https://platform.openai.com/docs/api-reference
+    notes: 官方接口；部分地区需要代理才能访问（见「网络设置」）。
+  - id: anthropic
+    label: Anthropic Claude
+    protocol: anthropic-compatible
+    base_url: https://api.anthropic.com
+    model_listing: true
+    key_url: https://console.anthropic.com/settings/keys
+    docs_url: https://docs.anthropic.com/en/api/models-list
+    notes: 客户端自动补 /v1/messages，因此 base_url 不带 /v1。
+  - id: deepseek
+    label: DeepSeek（深度求索）
+    protocol: openai-compatible
+    base_url: https://api.deepseek.com
+    model_listing: true
+    key_url: https://platform.deepseek.com/api_keys
+    docs_url: https://api-docs.deepseek.com/
+  - id: zhipu
+    label: 智谱 GLM
+    protocol: openai-compatible
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    model_listing: true
+    key_url: https://bigmodel.cn/usercenter/proj-mgmt/apikeys
+    docs_url: https://docs.bigmodel.cn/cn/guide/start/model-overview
+  - id: moonshot
+    label: Moonshot Kimi
+    protocol: openai-compatible
+    base_url: https://api.moonshot.cn/v1
+    model_listing: true
+    key_url: https://platform.moonshot.cn/console/api-keys
+    docs_url: https://platform.moonshot.cn/docs/api/chat
+  - id: dashscope
+    label: 阿里云百炼（通义千问）
+    protocol: openai-compatible
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    model_listing: true
+    key_url: https://bailian.console.aliyun.com/model/settings/api-key
+    docs_url: https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope
+  - id: siliconflow
+    label: SiliconFlow（硅基流动）
+    protocol: openai-compatible
+    base_url: https://api.siliconflow.cn/v1
+    model_listing: true
+    key_url: https://cloud.siliconflow.cn/account/ak
+    docs_url: https://docs.siliconflow.cn/
