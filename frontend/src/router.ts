@@ -5,7 +5,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 // 避免书签与深链接 404。
 const routes = [
   { path: '/', name: 'home', component: () => import('./views/DashboardView.vue') },
-  { path: '/assistant', name: 'assistant', component: () => import('./views/PlanningView.vue') },
+  { path: '/assistant', name: 'assistant', component: () => import('./views/AssistantView.vue') },
+  // 旧的规划对话页（表单式计划生成）保留在二级路径，历史书签仍可用。
+  { path: '/assistant/planning', name: 'planning', component: () => import('./views/PlanningView.vue') },
   { path: '/downloads', name: 'downloads', component: () => import('./views/DownloadsView.vue') },
   {
     path: '/downloads/:viewId',
@@ -14,6 +16,11 @@ const routes = [
   },
   { path: '/plans/:planId', name: 'plan-detail', component: () => import('./views/PlanDetailView.vue') },
   { path: '/sources', name: 'sources', component: () => import('./views/SourcesView.vue') },
+  {
+    path: '/connections',
+    name: 'connections',
+    component: () => import('./views/ConnectionsView.vue')
+  },
   { path: '/settings/:section?', name: 'settings', component: () => import('./views/SettingsView.vue') },
 
   // 兼容旧路径

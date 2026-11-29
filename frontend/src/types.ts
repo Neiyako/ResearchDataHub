@@ -117,7 +117,42 @@ export interface ProviderPreset {
   model_listing: boolean
   key_url: string
   docs_url: string
+  /** 厂商控制台首页（可选） */
+  console_url?: string | null
   notes: string | null
+  /** 目录声明能力：SUPPORTED / UNSUPPORTED / UNKNOWN */
+  capabilities?: Record<string, string>
+  /** 目录核对日期（YYYY-MM-DD） */
+  last_verified_at?: string | null
+}
+
+export interface SetupStatus {
+  first_run_completed: boolean
+  completed_at: string | null
+  ai: {
+    configured: boolean
+    provider: Provider | null
+    capabilities: Record<string, string>
+    secret_backend: string
+    preset: string | null
+  }
+  sources: Array<{
+    source_id: string
+    label: string
+    provider: string
+    auth_kind: string
+    status: string
+    status_label?: string
+    next_action?: string
+    configured?: boolean
+    implemented: boolean
+    docs_url: string
+    setup_steps: string[]
+    note?: string | null
+  }>
+  storage: { root: string; free_gib: number; total_gib: number; writable: boolean }
+  local_api: { key_path: string; exists: boolean; masked: string | null; scope: string }
+  dbas: Record<string, unknown>
 }
 
 export interface ValidationFinding {

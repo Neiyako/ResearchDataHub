@@ -23,8 +23,9 @@ rdh-api               # 打开 http://127.0.0.1:8765
 
 工作流：
 
-1. **AI 助手**：像聊天一样描述需求；回复流式输出，AI 会先调用本地工具核实数据源与存储，
-   再给出结构化计划。它只产出草稿，不执行下载。
+1. **AI 助手**：界面来自 DeepSeek 官方 chat-demo（多会话、流式、编辑/重新生成/分支、
+   Markdown/KaTeX/Mermaid），后端换成 RDH 的 agent：它会先调用本地工具核实数据源与存储，
+   把每一步工具调用与待办显示出来，再给出结论或结构化计划。它只产出草稿，不执行下载。
 2. **计划审核**：本地校验器检查结构、数据源能力（UNKNOWN ≠ FAILED）、存储空间；
    你审阅变量、时间、空间、路线、请求拆分与目录规划。
 3. **人工确认**：确认会再跑一次严格校验，生成不可变版本；之后 AI 退出。
@@ -43,7 +44,7 @@ AI Provider 可自由配置：在「AI 服务」里选厂商（OpenAI / Anthropi
 `best-qualified` / `user-pinned` / `cds-restricted`。未实现或未验证的路线会原样标注，
 不会伪装成"数据不存在"。
 
-文档：[审计](docs/rdh2/audit.md) · [架构](docs/rdh2/architecture.md) · [用户手册](docs/rdh2/user-guide.md) · [验收对照](docs/rdh2/acceptance.md) · [第二轮状态](docs/rdh2/round2-status.md) · [第四轮部署](docs/rdh2/round4-deployment.md) · [第四轮测试](docs/rdh2/round4-testing.md)
+文档：[审计](docs/rdh2/audit.md) · [架构](docs/rdh2/architecture.md) · [用户手册](docs/rdh2/user-guide.md) · [验收对照](docs/rdh2/acceptance.md) · [第二轮状态](docs/rdh2/round2-status.md) · [第四轮部署](docs/rdh2/round4-deployment.md) · [第四轮测试](docs/rdh2/round4-testing.md) · [官方聊天集成](docs/architecture/DEEPSEEK_CHAT_INTEGRATION.md) · [AI 架构](docs/architecture/AI_PROVIDER_ARCHITECTURE.md) · [AI 配置指南](docs/guides/AI_PROVIDER_SETUP.md) · [数据源配置](docs/guides/DATA_SOURCE_SETUP.md) · [首次向导](docs/guides/FIRST_START_WIZARD.md) · [凭据安全](docs/security/CREDENTIAL_SECURITY.md) · [第四轮盲测报告](docs/testing/FOURTH_ROUND_TEST_REPORT.md)
 
 ## 一句话理解
 

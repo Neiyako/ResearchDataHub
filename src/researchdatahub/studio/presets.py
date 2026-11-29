@@ -44,7 +44,11 @@ class UnknownPresetError(StudioError):
 
 
 class ProviderPreset(BaseModel):
-    """一条预置配置。``model_listing`` 为真表示已验证 ``GET /models`` 可用。"""
+    """一条预置配置。``model_listing`` 为真表示已验证 ``GET /models`` 可用。
+
+    ``capabilities`` 是**目录声明**的能力（按厂商官方文档在 ``last_verified_at``
+    核对过）；没有声明的能力保持保守的 ``UNKNOWN``，界面不能当成可用。
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
@@ -60,6 +64,9 @@ class ProviderPreset(BaseModel):
     key_url: str = Field(min_length=8, max_length=512)
     docs_url: str = Field(min_length=8, max_length=512)
     notes: str | None = Field(default=None, max_length=512)
+    capabilities: dict[str, str] = Field(default_factory=dict)
+    last_verified_at: str | None = Field(default=None, max_length=32)
+    console_url: str | None = Field(default=None, max_length=512)
 
     @field_validator("base_url")
     @classmethod
@@ -75,6 +82,13 @@ class ProviderPreset(BaseModel):
             raise ValueError("documentation links must be https")
         return value
 
+    @field_validator("console_url")
+    @classmethod
+    def _optional_https_url(cls, value: str | None) -> str | None:
+        if value is not None and not value.startswith("https://"):
+            raise ValueError("console link must be https")
+        return value
+
     def to_public(self) -> dict[str, object]:
         """浏览器视图（本来就没有秘密，显式列字段避免将来误加字段）。"""
         return {
@@ -85,7 +99,10 @@ class ProviderPreset(BaseModel):
             "model_listing": self.model_listing,
             "key_url": self.key_url,
             "docs_url": self.docs_url,
+            "console_url": self.console_url,
             "notes": self.notes,
+            "capabilities": dict(self.capabilities),
+            "last_verified_at": self.last_verified_at,
         }
 
 

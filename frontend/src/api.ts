@@ -73,6 +73,8 @@ const del = <T>(path: string) => request<T>(path, { method: 'DELETE' })
 
 export const api = {
   health: () => get<HealthResponse>('/api/health'),
+  setupStatus: () => get<import('./types').SetupStatus>('/api/setup/status'),
+  completeSetup: () => post<{ completed_at: string }>('/api/setup/complete'),
   dashboard: () => get<DashboardResponse>('/api/system/dashboard'),
   workers: () => get<Record<string, unknown>>('/api/system/workers'),
   resources: () => get<Record<string, unknown>>('/api/system/resources'),

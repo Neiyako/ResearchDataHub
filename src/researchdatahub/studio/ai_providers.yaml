@@ -9,24 +9,11 @@
 #    `model_listing: false` 表示该端点未验证，界面会要求用户按文档手填模型名。
 # 3. 新增厂商：追加一条即可，代码无需改动；`id` 必须是小写标识符且全局唯一。
 # 4. 不在这里放任何密钥、代理或账号信息。
+# 5. `capabilities` 是**目录声明**，取值 SUPPORTED / UNSUPPORTED / UNKNOWN。
+#    没有声明的能力由 researchdatahub.chat.capabilities 保守地当成 UNKNOWN，
+#    界面不得把它显示成可用。改这里的值必须同时更新 last_verified_at，并注明依据。
 version: 1
 providers:
-  - id: openai
-    label: OpenAI
-    protocol: openai-compatible
-    base_url: https://api.openai.com/v1
-    model_listing: true
-    key_url: https://platform.openai.com/api-keys
-    docs_url: https://platform.openai.com/docs/api-reference
-    notes: 官方接口；部分地区需要代理才能访问（见「网络设置」）。
-  - id: anthropic
-    label: Anthropic Claude
-    protocol: anthropic-compatible
-    base_url: https://api.anthropic.com
-    model_listing: true
-    key_url: https://console.anthropic.com/settings/keys
-    docs_url: https://docs.anthropic.com/en/api/models-list
-    notes: 客户端自动补 /v1/messages，因此 base_url 不带 /v1。
   - id: deepseek
     label: DeepSeek（深度求索）
     protocol: openai-compatible
@@ -34,6 +21,47 @@ providers:
     model_listing: true
     key_url: https://platform.deepseek.com/api_keys
     docs_url: https://api-docs.deepseek.com/
+    console_url: https://platform.deepseek.com/
+    notes: 官方 OpenAI 兼容接口；推理模型会返回 reasoning_content，RDH 会展示为“思考过程”。
+    last_verified_at: "2026-11-29"
+    capabilities:
+      streaming: SUPPORTED
+      tool_calling: SUPPORTED
+      reasoning: SUPPORTED
+      structured_output: SUPPORTED
+      vision: UNSUPPORTED
+  - id: openai
+    label: OpenAI
+    protocol: openai-compatible
+    base_url: https://api.openai.com/v1
+    model_listing: true
+    key_url: https://platform.openai.com/api-keys
+    docs_url: https://platform.openai.com/docs/api-reference
+    console_url: https://platform.openai.com/
+    notes: 官方接口；部分地区需要代理才能访问（见「网络设置」）。推理与工具能力按所选模型而定。
+    last_verified_at: "2026-11-29"
+    capabilities:
+      streaming: SUPPORTED
+      tool_calling: SUPPORTED
+      vision: SUPPORTED
+      structured_output: SUPPORTED
+      reasoning: UNKNOWN
+  - id: anthropic
+    label: Anthropic Claude
+    protocol: anthropic-compatible
+    base_url: https://api.anthropic.com
+    model_listing: true
+    key_url: https://console.anthropic.com/settings/keys
+    docs_url: https://docs.anthropic.com/en/api/models-list
+    console_url: https://console.anthropic.com/
+    notes: 客户端自动补 /v1/messages，因此 base_url 不带 /v1。
+    last_verified_at: "2026-11-29"
+    capabilities:
+      streaming: SUPPORTED
+      tool_calling: SUPPORTED
+      reasoning: SUPPORTED
+      vision: SUPPORTED
+      structured_output: SUPPORTED
   - id: zhipu
     label: 智谱 GLM
     protocol: openai-compatible
@@ -41,6 +69,13 @@ providers:
     model_listing: true
     key_url: https://bigmodel.cn/usercenter/proj-mgmt/apikeys
     docs_url: https://docs.bigmodel.cn/cn/guide/start/model-overview
+    console_url: https://bigmodel.cn/
+    last_verified_at: "2026-11-29"
+    capabilities:
+      streaming: SUPPORTED
+      tool_calling: SUPPORTED
+      reasoning: UNKNOWN
+      vision: UNKNOWN
   - id: moonshot
     label: Moonshot Kimi
     protocol: openai-compatible
@@ -48,6 +83,13 @@ providers:
     model_listing: true
     key_url: https://platform.moonshot.cn/console/api-keys
     docs_url: https://platform.moonshot.cn/docs/api/chat
+    console_url: https://platform.moonshot.cn/
+    last_verified_at: "2026-11-29"
+    capabilities:
+      streaming: SUPPORTED
+      tool_calling: SUPPORTED
+      reasoning: UNKNOWN
+      vision: UNKNOWN
   - id: dashscope
     label: 阿里云百炼（通义千问）
     protocol: openai-compatible
@@ -55,6 +97,13 @@ providers:
     model_listing: true
     key_url: https://bailian.console.aliyun.com/model/settings/api-key
     docs_url: https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope
+    console_url: https://bailian.console.aliyun.com/
+    last_verified_at: "2026-11-29"
+    capabilities:
+      streaming: SUPPORTED
+      tool_calling: SUPPORTED
+      reasoning: UNKNOWN
+      vision: UNKNOWN
   - id: siliconflow
     label: SiliconFlow（硅基流动）
     protocol: openai-compatible
@@ -62,3 +111,10 @@ providers:
     model_listing: true
     key_url: https://cloud.siliconflow.cn/account/ak
     docs_url: https://docs.siliconflow.cn/
+    console_url: https://cloud.siliconflow.cn/
+    last_verified_at: "2026-11-29"
+    capabilities:
+      streaming: SUPPORTED
+      tool_calling: SUPPORTED
+      reasoning: UNKNOWN
+      vision: UNKNOWN

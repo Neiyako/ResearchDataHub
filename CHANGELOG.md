@@ -3,6 +3,42 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] — DeepSeek 官方聊天集成与凭据向导（第四轮盲测）
+
+### Added
+
+- **集成官方 DeepSeek chat-demo**（v0.1.4，commit `cdf9617`，MIT）：以 React 岛屿方式挂载在
+  Vue 的 `/assistant`，保留多会话、流式回复、编辑/重新生成/分支、Markdown/KaTeX/Mermaid、
+  附件、中英文与明暗主题；上游 LICENSE 与说明完整保留（`frontend/src/chat/`）。
+- **RDH Chat Adapter**（`researchdatahub.chat`）：`/api/ai/chat/v1/*` 提供 Anthropic 兼容的
+  SSE 对话、附件与模型探测；Provider 选择、密钥注入、超时与错误分类全部由后端完成，
+  浏览器不再持有任何 Provider Key。
+- **Agent 运行时**（`researchdatahub.agent`）：参考 turn/step 生命周期，支持多步工具回路、
+  `update_todo_list` 待办、同参数调用抑制（>2 次）、最大步数守卫与结构化工具失败；
+  RDH 扩展内容块把工具调用/结果/步骤/待办渲染为可回看的执行轨迹。
+- **能力登记表**：`SUPPORTED/UNSUPPORTED/UNKNOWN/NOT_CONFIGURED` 四态；UNKNOWN 不折叠成可用，
+  不支持的工具调用会降级为纯对话；思考/搜索/语音/附件控件按能力显示。
+- **会话迁移与服务端持久化**：官方 Session 结构落在 `<ai_home>/chat/sessions`（0700/0600，
+  写入前深度脱敏）；旧规划对话一键导入；浏览器旧会话首次打开时上迁。
+- **「凭据与连接」中心**（`/connections`）：AI / 科研数据源 / RDH Local API / 可选集成四类分开展示。
+- **新手 AI 配置向导**：选服务商 → 官方入口 → 粘贴 Key → 测试并发现模型 → 保存；
+  Base URL/协议/模型 ID 默认折叠在「高级设置」。
+- **首次启动向导**：6 步、可逐步跳过、状态实时取自 `/api/setup/status`。
+- 文档：`docs/architecture/DEEPSEEK_CHAT_INTEGRATION.md`、`AI_PROVIDER_ARCHITECTURE.md`、
+  `docs/guides/AI_PROVIDER_SETUP.md`、`DATA_SOURCE_SETUP.md`、`FIRST_START_WIZARD.md`、
+  `docs/security/CREDENTIAL_SECURITY.md`、`docs/testing/FOURTH_ROUND_TEST_REPORT.md`。
+
+### Changed
+
+- `studio.llm` 流式客户端：支持空工具集（纯文本流）与 `reasoning_content`/`thinking_delta`
+  推理增量，作为 agent 与「深度思考」展示的基础；原有调用方行为不变。
+- Provider 预置目录新增 `capabilities`、`console_url`、`last_verified_at`，仍不写死模型 ID。
+
+### Security
+
+- 前端不再保存或发送 AI Key（`localStorage` 实测为空）；会话文件深度丢弃凭据字段；
+  会话 id 走白名单正则；附件与密钥目录 0700、文件 0600。
+
 ## [Unreleased] — 第四轮（实时下载、磁盘选择器、DBAS 集成）
 
 ### Added

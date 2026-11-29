@@ -181,9 +181,11 @@ class ToolCallingClient(Protocol):
 
 @dataclass(frozen=True)
 class ToolStreamEvent:
-    """流式事件：``delta`` 携带文本增量，``done`` 携带完整的一轮结果。"""
+    """流式事件：``delta`` 携带正文增量，``thinking`` 携带推理增量，
+    ``done`` 携带完整的一轮结果。
+    """
 
-    kind: Literal["delta", "done"]
+    kind: Literal["delta", "thinking", "done"]
     text: str = ""
     turn: ToolTurn | None = None
 
@@ -637,12 +639,11 @@ class HttpLLMClient:
         *,
         model: str | None = None,
     ) -> Iterator[ToolStreamEvent]:
-        """流式版本：边收边吐 ``delta``，结束时吐一个 ``done``。
+        """流式版本：边收边吐 ``delta`` / ``thinking``，结束时吐一个 ``done``。
 
         两种协议都按 SSE 解析；工具调用参数是**增量 JSON 片段**，到 ``done`` 时才解析。
+        ``tools`` 为空表示纯文本流（用于不支持工具调用的模型）。
         """
-        if not tools:
-            raise AIProviderError("stream_with_tools requires at least one tool")
         if self._config.protocol is ProviderProtocol.ANTHROPIC_COMPATIBLE:
             yield from self._anthropic_stream(messages, tools, model=model)
         else:
@@ -658,10 +659,11 @@ class HttpLLMClient:
         payload: dict[str, object] = {
             "model": model or self._config.default_model,
             "messages": [_neutral_to_openai(item) for item in messages],
-            "tools": _openai_tools(tools),
-            "tool_choice": "auto",
             "stream": True,
         }
+        if tools:
+            payload["tools"] = _openai_tools(tools)
+            payload["tool_choice"] = "auto"
         if self._config.max_output_tokens:
             payload["max_tokens"] = self._config.max_output_tokens
         if self._config.temperature is not None and self._config.supports_temperature:
@@ -691,6 +693,11 @@ class HttpLLMClient:
                     if isinstance(content, str) and content:
                         text_parts.append(content)
                         yield ToolStreamEvent("delta", text=content)
+                    # DeepSeek / vLLM / OpenRouter 等把推理过程放在
+                    # ``reasoning_content`` 或 ``reasoning``；它不进正文，只用于展示。
+                    reasoning = delta.get("reasoning_content", delta.get("reasoning"))
+                    if isinstance(reasoning, str) and reasoning:
+                        yield ToolStreamEvent("thinking", text=reasoning)
                     for call in delta.get("tool_calls") or []:
                         if not isinstance(call, dict):
                             continue
@@ -732,16 +739,17 @@ class HttpLLMClient:
             "model": model or self._config.default_model,
             "max_tokens": self._config.max_output_tokens or 4096,
             "messages": _neutral_to_anthropic(messages),
-            "tools": [
+            "stream": True,
+        }
+        if tools:
+            payload["tools"] = [
                 {
                     "name": tool.name,
                     "description": tool.description,
                     "input_schema": dict(tool.parameters),
                 }
                 for tool in tools
-            ],
-            "stream": True,
-        }
+            ]
         if system_parts:
             payload["system"] = "\n\n".join(system_parts)
         if self._config.temperature is not None and self._config.supports_temperature:
@@ -779,6 +787,10 @@ class HttpLLMClient:
                         if text:
                             text_parts.append(text)
                             yield ToolStreamEvent("delta", text=text)
+                    elif delta.get("type") == "thinking_delta":
+                        thinking = str(delta.get("thinking") or "")
+                        if thinking:
+                            yield ToolStreamEvent("thinking", text=thinking)
                     elif delta.get("type") == "input_json_delta":
                         slot = slots.setdefault(index, {"id": "", "name": "", "arguments": ""})
                         slot["arguments"] += str(delta.get("partial_json") or "")

@@ -53,7 +53,8 @@ sci = ["xarray>=2024.3", "netCDF4>=1.6"]
 # stdio 传输。SDK 缺席时 server 模块仍可导入，调用会返回结构化 not_available。
 mcp = ["mcp>=1.2"]
 # RDH 2.0 本地应用：FastAPI 服务 + WebSocket 推送（uvicorn 的 standard 额外包提供 ws 实现）。
-api = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+# python-multipart 供官方聊天界面的附件上传（multipart/form-data）使用。
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9"]
 # 系统钥匙串（AI Provider API Key 的首选存储）。缺席时自动退化为 0600 本地文件。
 keyring = ["keyring>=24.0"]
 dev = [

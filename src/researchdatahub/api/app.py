@@ -24,8 +24,10 @@ from fastapi.staticfiles import StaticFiles
 from researchdatahub.api.context import AppContext, AppSettings, build_context
 from researchdatahub.api.errors import install_error_handlers
 from researchdatahub.api.local_auth import LocalKeyMiddleware, ensure_local_api_key
+from researchdatahub.api.routes_chat import router as chat_router
 from researchdatahub.api.routes_core import router as core_router
 from researchdatahub.api.routes_integrations import router as integrations_router
+from researchdatahub.api.routes_setup import router as setup_router
 from researchdatahub.api.routes_studio import router as studio_router
 from researchdatahub.api.runner import ExecutionManager
 from researchdatahub.api.ws import router as ws_router
@@ -92,6 +94,8 @@ def create_app(
     install_error_handlers(app)
     app.include_router(core_router)
     app.include_router(studio_router)
+    app.include_router(chat_router)
+    app.include_router(setup_router)
     app.include_router(integrations_router)
     app.include_router(ws_router)
 

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { api } from './api'
+import FirstRunWizard from './components/FirstRunWizard.vue'
 
 const nav = [
   { to: '/', label: '首页', group: '工作台' },
   { to: '/downloads', label: '下载中心', group: '工作台' },
   { to: '/assistant', label: 'AI 助手', group: '工作台' },
+  { to: '/connections', label: '凭据与连接', group: '配置' },
   { to: '/sources', label: '数据源', group: '配置' },
   { to: '/settings', label: '设置', group: '配置' }
 ]
@@ -59,5 +61,8 @@ const groups = ['工作台', '执行', '配置']
       </div>
       <RouterView />
     </main>
+
+    <!-- 首次启动向导：未完成时自动出现，可跳过，状态实时取自后端。 -->
+    <FirstRunWizard />
   </div>
 </template>
