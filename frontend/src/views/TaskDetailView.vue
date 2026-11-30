@@ -304,9 +304,13 @@ async function retryFailed() {
 async function cleanup() {
   await withBusy(async () => {
     const preview = await api.cleanupFiles(viewId.value, false)
-    if (!window.confirm(`${preview.message}\n\n删除后不可恢复，但下载记录与校验历史会保留。继续？`)) return
+    if (!window.confirm(`${preview.message}\n\n删除后不可恢复；删除校验通过后会自动从下载中心移除记录。继续？`)) return
     const result = await api.cleanupFiles(viewId.value, true)
     flash.value = result.message
+    if ((result as { archived?: boolean }).archived) {
+      await router.push('/downloads')
+      return
+    }
     await load()
   })
 }

@@ -451,7 +451,7 @@ async function cleanup(view: DownloadView) {
   await withBusy(async () => {
     const preview = await api.cleanupFiles(view.view_id, false)
     const ok = window.confirm(
-      `${preview.message}\n\n这会删除磁盘上的文件，下载记录与校验历史会保留。继续？`
+      `${preview.message}\n\n这会删除磁盘上的文件；删除校验通过后会自动从下载中心移除记录。继续？`
     )
     if (!ok) return
     const result = await api.cleanupFiles(view.view_id, true)

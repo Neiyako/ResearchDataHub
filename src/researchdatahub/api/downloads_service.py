@@ -253,18 +253,34 @@ def cleanup_files(
             repository.mark_files_deleted(removed)
         finally:
             repository.close()
+
+    # 删除后逐个复核：磁盘上确实不存在才算清理完成。
+    still_present = [
+        str(item["path"]) for item in targets if Path(str(item["path"])).exists()
+    ]
+    archived = False
+    if not failed and not still_present:
+        archive_view(ctx, view_id, archived=True)
+        archived = True
     return {
         "view_id": view_id,
         "dry_run": False,
         "files": len(removed),
         "bytes": total_bytes,
         "failed": failed,
+        "verified": not still_present,
+        "still_present": still_present[:20],
+        "archived": archived,
         "keep_records": keep_records,
         "message": (
             f"已删除 {len(removed)} 个文件"
             + (f"，{len(failed)} 个删除失败" if failed else "")
-            + (f"，跳过 {skipped_active} 个仍在下载的文件" if skipped_active else "")
-            + "；下载记录与校验历史保留。"
+            + (f"，{len(still_present)} 个仍存在" if still_present else "")
+            + (
+                "；校验通过，记录已自动移除。"
+                if archived
+                else "；记录保留，可重试清理。"
+            )
         ),
     }
 

@@ -189,7 +189,16 @@ export const api = {
   revealView: (viewId: string) =>
     post<{ ok: boolean; path: string; detail: string }>(`/api/downloads/views/${viewId}/reveal`),
   cleanupFiles: (viewId: string, confirm = false) =>
-    post<{ dry_run: boolean; files: number; bytes: number; message: string; targets?: Array<Record<string, unknown>> }>(
+    post<{
+      dry_run: boolean
+      files: number
+      bytes: number
+      message: string
+      verified?: boolean
+      still_present?: string[]
+      archived?: boolean
+      targets?: Array<Record<string, unknown>>
+    }>(
       `/api/downloads/views/${viewId}/cleanup-files`,
       { confirm }
     ),
