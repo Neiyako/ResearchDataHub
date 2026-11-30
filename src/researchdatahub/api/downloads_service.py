@@ -295,8 +295,17 @@ def reveal_view(ctx: AppContext, view_id: str) -> dict[str, object]:
 
     detail = _require_view(ctx, view_id)
     roots = _allowed_roots(ctx, detail)
-    storage = _as_root(detail)
-    target = Path(storage).expanduser() if storage else roots[0]
+    # 优先定位到该任务实际文件所在目录：测试下载等视图没有存储根快照，
+    # 若退回默认数据根会打开一个空目录。
+    target: Path | None = None
+    for item in detail.get("files") or []:
+        candidate = Path(str(item.get("local_path") or ""))
+        if candidate.is_file() and _under_any_root(candidate, roots):
+            target = candidate.parent
+            break
+    if target is None:
+        storage = _as_root(detail)
+        target = Path(storage).expanduser() if storage else roots[0]
     if not _under_any_root(target, roots):
         raise RdhError(
             "storage root is outside the allowed roots", detail={"path": str(target)}
