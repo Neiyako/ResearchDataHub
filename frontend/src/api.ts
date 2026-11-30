@@ -162,7 +162,7 @@ export const api = {
   setPriority: (taskId: string, priority: 'low' | 'normal' | 'high') =>
     patch<Record<string, unknown>>(`/api/downloads/tasks/${taskId}/priority`, { priority }),
 
-  quickDownload: (body: { url: string; size_bytes: number; name: string }) =>
+  quickDownload: (body: { url: string; size_bytes: number; name: string; title?: string }) =>
     post<{ request_id: string; plan_id: string; task_ids: string[]; running: boolean }>(
       '/api/downloads/quick',
       body

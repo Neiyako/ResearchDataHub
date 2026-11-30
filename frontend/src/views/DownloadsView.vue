@@ -20,8 +20,8 @@ const flash = ref<string | null>(null)
 const keyword = ref('')
 const statusFilter = ref('')
 const sourceFilter = ref('')
-const sortBy = ref<'updated' | 'created' | 'title'>('updated')
-const groupBy = ref<'none' | 'dataset' | 'source'>('dataset')
+const sortBy = ref<'activity' | 'updated' | 'created' | 'title'>('activity')
+const groupBy = ref<'none' | 'dataset' | 'source'>('none')
 const includeArchived = ref(false)
 const busy = ref(false)
 const selected = ref<Set<string>>(new Set())
@@ -187,6 +187,11 @@ const filtered = computed(() => {
   })
   const sorted = [...items]
   sorted.sort((a, b) => {
+    if (sortBy.value === 'activity') {
+      const rank = (view: DownloadView) =>
+        ['RUNNING', 'QUEUED', 'PAUSED'].includes(view.status) ? 0 : 1
+      return rank(a) - rank(b) || (b.updated_at ?? '').localeCompare(a.updated_at ?? '')
+    }
     if (sortBy.value === 'title') return a.title.localeCompare(b.title, 'zh')
     if (sortBy.value === 'created') return (b.created_at ?? '').localeCompare(a.created_at ?? '')
     return (b.updated_at ?? '').localeCompare(a.updated_at ?? '')
@@ -377,14 +382,49 @@ const QUICK_URL = 'https://speed.cloudflare.com/__down?bytes=31457280'
 const QUICK_SIZE = 31457280
 const TERMINAL_STATES = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'SKIPPED', 'QUARANTINED'])
 
+const showQuick = ref(false)
+const quickForm = ref({
+  region: '测试地区',
+  start: '2024-01',
+  end: '2024-06',
+  variables: 'payload',
+  note: '下载链路测试'
+})
+
+function monthLabel(value: string): string {
+  const [year, month] = value.split('-')
+  return `${year}年${Number(month)}月`
+}
+
+function quickPeriod(): string {
+  return `${monthLabel(quickForm.value.start)}-${monthLabel(quickForm.value.end)}`
+}
+
+function quickTitle(): string {
+  const form = quickForm.value
+  const variables = form.variables.trim() || '未指定'
+  const note = form.note.trim() ? `；备注：${form.note.trim()}` : ''
+  return `${form.region.trim() || '未命名地区'}${quickPeriod()}数据（变量：${variables}${note}）`
+}
+
+function quickFileName(): string {
+  const form = quickForm.value
+  const region = (form.region.trim() || '未命名地区').replace(/[\\/:*?"<>|\s]+/g, '_')
+  const variables = (form.variables.trim() || 'data').replace(/[\\/:*?"<>|\s]+/g, '-')
+  const note = form.note.trim() ? `_${form.note.trim().replace(/[\\/:*?"<>|\s]+/g, '_')}` : ''
+  return `${region}_${quickPeriod()}_${variables}${note}`.slice(0, 180) + '.bin'
+}
+
 async function quickDownload() {
   await withBusy(async () => {
     const result = await api.quickDownload({
       url: QUICK_URL,
       size_bytes: QUICK_SIZE,
-      name: 'rdh-quick-30mb.bin'
+      name: quickFileName(),
+      title: quickTitle()
     })
-    flash.value = `已派发 30 MB 测试下载（${result.task_ids.length} 个任务），下方会实时显示进度。`
+    flash.value = `已派发下载任务：${quickTitle()}（${result.task_ids.length} 个任务）。`
+    showQuick.value = false
     await reloadViews()
   })
 }
@@ -504,7 +544,7 @@ async function batchArchive() {
     </div>
     <div class="row">
       <span class="badge" :class="socketState === '实时连接' ? 'ok' : 'warn'">{{ socketState }}</span>
-      <button class="btn primary" :disabled="busy" @click="quickDownload">30 MB 测试下载</button>
+      <button class="btn primary" :disabled="busy" @click="showQuick = !showQuick">新建测试下载</button>
       <button class="btn ghost" @click="reloadViews">刷新</button>
     </div>
   </div>
@@ -514,6 +554,33 @@ async function batchArchive() {
     {{ flash }}
     <button class="btn sm ghost" style="margin-left: 8px" @click="flash = null">知道了</button>
   </div>
+
+  <section v-if="showQuick" class="card" style="margin-bottom: 14px">
+    <div class="card-head">
+      <h2>新建测试下载</h2>
+      <span class="small muted">30 MB 公开测速对象 · 完整链路</span>
+    </div>
+    <div class="row wrap" style="align-items: flex-end">
+      <label class="small muted">地区
+        <input v-model="quickForm.region" placeholder="如：青藏高原" style="width: 150px" />
+      </label>
+      <label class="small muted">开始
+        <input v-model="quickForm.start" type="month" />
+      </label>
+      <label class="small muted">结束
+        <input v-model="quickForm.end" type="month" />
+      </label>
+      <label class="small muted">变量
+        <input v-model="quickForm.variables" placeholder="如：clwc, ciwc" style="width: 150px" />
+      </label>
+      <label class="small muted">备注
+        <input v-model="quickForm.note" placeholder="可选" style="width: 150px" />
+      </label>
+      <button class="btn primary" :disabled="busy" @click="quickDownload">开始下载</button>
+    </div>
+    <div class="small muted" style="margin-top: 10px">任务名称：{{ quickTitle() }}</div>
+    <div class="small muted" style="margin-top: 4px">文件名：{{ quickFileName() }}</div>
+  </section>
 
   <div class="grid cols-4">
     <div class="card"><div class="metric"><span class="label">进行中</span><span class="value">{{ totals.running }}</span><span class="hint">{{ snapshot?.active_workers ?? 0 }} 个 worker</span></div></div>
@@ -536,6 +603,7 @@ async function batchArchive() {
           <option v-for="source in allSources" :key="source" :value="source">{{ source }}</option>
         </select>
         <select v-model="sortBy" style="width: 130px">
+          <option value="activity">进行中优先</option>
           <option value="updated">按最近更新</option>
           <option value="created">按创建时间</option>
           <option value="title">按名称</option>

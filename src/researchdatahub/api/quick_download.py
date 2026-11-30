@@ -96,7 +96,9 @@ class QuickDownload:
         }
 
 
-def _build_request(url: str, size_bytes: int, name: str) -> tuple[DatasetRequest, SourceAsset]:
+def _build_request(
+    url: str, size_bytes: int, name: str, title: str | None = None
+) -> tuple[DatasetRequest, SourceAsset]:
     now = datetime.now(UTC)
     metadata = SourceMetadata(
         source_id=SOURCE_ID,
@@ -129,6 +131,7 @@ def _build_request(url: str, size_bytes: int, name: str) -> tuple[DatasetRequest
             spatial_extent=SpatialExtent(west=-180.0, south=-90.0, east=180.0, north=90.0),
             vertical_levels=VerticalLevels(kind=VerticalLevelKind.NONE),
             grid=GridSpec(),
+            extensions=({"rdh.title": title} if title else {}),
         ),
         checks=[IntegrityCheckKind.SIZE_MATCH],
     )
@@ -141,6 +144,7 @@ def start_quick_download(
     url: str,
     size_bytes: int,
     name: str,
+    title: str | None = None,
 ) -> dict[str, object]:
     """构造请求与计划、落库并在后台线程执行；返回句柄摘要。"""
     if not url.startswith(("http://", "https://")):
@@ -149,7 +153,7 @@ def start_quick_download(
         raise ValueError("size_bytes must be positive")
     safe_name = name.strip().replace("/", "_") or url.rsplit("/", 1)[-1] or "download.bin"
 
-    request, asset = _build_request(url, size_bytes, safe_name)
+    request, asset = _build_request(url, size_bytes, safe_name, title)
     adapter = StaticUrlAdapter(asset, asset.metadata)
 
     defaults: DefaultsConfig = context.app_config.defaults

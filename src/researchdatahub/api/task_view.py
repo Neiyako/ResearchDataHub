@@ -115,6 +115,11 @@ def derive_title(metadata: dict[str, Any], fallback: str) -> tuple[str, str]:
     product = str(metadata.get("product") or metadata.get("product_type") or "").strip()
     if not product:
         product = fallback
+    extensions = metadata.get("extensions")
+    if isinstance(extensions, dict):
+        custom = extensions.get("rdh.title")
+        if isinstance(custom, str) and custom.strip():
+            return custom.strip(), ""
     raw_variables = metadata.get("variables")
     names: list[str] = []
     if isinstance(raw_variables, list):
