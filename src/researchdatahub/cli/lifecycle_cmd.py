@@ -61,7 +61,9 @@ def register_lifecycle_commands(app: typer.Typer) -> None:
             con_console.print("存储目录已就绪：")
             for directory in dirs:
                 con_console.print(f"  {directory}")
-        con_console.print("下一步：运行 `rdh doctor` 体检，或 `rdh agent list` 查看 Agent 接入方式。")
+        con_console.print(
+            "下一步：运行 `rdh doctor` 体检，或 `rdh app open` 打开下载中心。"
+        )
 
     @app.command("status", help="显示 Manifest 数据库状态与任务计数（只读）。")
     def status(config: _ConfigOption = None, root: _RootOption = None) -> None:

@@ -31,7 +31,7 @@ Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[mcp,sci]"
+python -m pip install -e ".[api,mcp,sci]"
 rdh init
 rdh doctor
 ```
@@ -41,7 +41,7 @@ rdh doctor
 ```powershell
 rdh doctor
 rdh source list
-rdh agent list
+rdh agent bootstrap
 ```
 
 MCP 注册（Claude Code 示例）：
@@ -50,13 +50,13 @@ MCP 注册（Claude Code 示例）：
 claude mcp add --transport stdio --env RDH_ROOT="$env:USERPROFILE\.rdh" rdh-mcp -- rdh-mcp
 ```
 
-`rdh agent config --client codex` 会打印 Codex 的 TOML 片段。
+Codex 的 MCP 配置见 [Codex 接入](../agents/codex.md)。
 
 ## 更新
 
 ```powershell
 git pull
-.\.venv\Scripts\python.exe -m pip install -e ".[mcp,sci]"
+.\.venv\Scripts\python.exe -m pip install -e ".[api,mcp,sci]"
 .\.venv\Scripts\rdh.exe db migrate
 ```
 

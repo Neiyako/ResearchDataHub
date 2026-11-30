@@ -26,9 +26,13 @@ metadata:
 ## 2. 派发
 
 ```text
-submit_acquisition(plan_id=..., approval_token=..., max_workers=?, max_tasks=?)
+submit_acquisition(plan_id=..., approval_token=..., open_ui=true, max_workers=?, max_tasks=?)
 ```
 
+- `open_ui=true` 时，RDH 会确保本地 `rdh-api` 运行，并在浏览器打开
+  `http://127.0.0.1:8765/downloads`；返回的 `handoff.ui` 给出 `opened` / `app_url` / `error`。
+- 若 `handoff.ui.error` 非空（例如前端尚未构建），告诉用户运行 `rdh app open`，
+  或先执行 `cd frontend && npm install && npm run build`；不要把错误说成"下载失败"。
 - 成功：返回 `queued_tasks`、`task_count`、`approval.consumed=true`；
 - 重复提交：返回 `duplicate=true` 与既有任务组，**不要**再消耗令牌或再次入队；
 - 违规：返回 `policy_violation` 与 `violations`，修正后重新生成计划，不换端点绕过。
@@ -40,7 +44,8 @@ submit_acquisition(plan_id=..., approval_token=..., max_workers=?, max_tasks=?)
 1. `plan_id`；
 2. 已入队任务数 / 总任务数；
 3. 查看进度的位置：
-   - Studio：`http://127.0.0.1:8765` → 下载中心；
+   - Studio（已自动打开）：`http://127.0.0.1:8765/downloads`；
+   - 手动打开：`rdh app open`；
    - CLI：`rdh task status <task_id>`；
    - API：`GET /api/downloads/snapshot`；实时：`WS /ws/downloads`；
 4. 剩余告警（如未满足变量、未验证路线、Profile 为 draft）；

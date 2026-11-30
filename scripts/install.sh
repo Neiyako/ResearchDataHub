@@ -20,7 +20,7 @@ cd "$REPO_ROOT"
 PYTHON="${PYTHON:-python3}"
 ROOT="$HOME/.rdh"
 VENV="$REPO_ROOT/.venv"
-EXTRAS="mcp,sci"
+EXTRAS="api,mcp,sci"
 DRY_RUN=0
 INSTALL_SKILLS=1
 
@@ -45,7 +45,7 @@ while (( $# > 0 )); do
     --dry-run)   DRY_RUN=1 ;;
     --root)      [[ $# -ge 2 ]] || die "--root needs a path"; ROOT="$2"; shift ;;
     --python)    [[ $# -ge 2 ]] || die "--python needs a command"; PYTHON="$2"; shift ;;
-    --no-sci)    EXTRAS="mcp" ;;
+    --no-sci)    EXTRAS="api,mcp" ;;
     --no-skills) INSTALL_SKILLS=0 ;;
     -h|--help)   usage 0 ;;
     *) die "unknown argument: $1" ;;

@@ -14,7 +14,7 @@ Core service，业务逻辑不在 handler 里。
 | 其它 MCP 客户端 | 任意 | 手工配置 | 否 | 见 [通用 MCP](#通用-mcp) |
 
 **本版本没有在真实 Claude Code / Codex / OpenCode / DSH 会话中做端到端验证。**
-上面的命令与格式来自各客户端公开文档；`rdh agent config` 会把它们打印出来便于核对。
+上面的命令与格式来自各客户端公开文档；本版没有做客户端端到端验证。
 
 ## 前置条件
 
@@ -29,12 +29,14 @@ rdh doctor
 ## 查看与生成配置
 
 ```bash
-rdh agent list
-rdh agent config --client claude
-rdh agent config --client codex --json
+rdh agent bootstrap                 # 首次接入：身份、版本、工具、Skills、环境
+rdh agent manifest                  # 完整 Agent Manifest
+rdh agent instructions              # 权威操作说明
+rdh agent skills                    # 列出 canonical Skills
+rdh agent health                    # 集成就绪度
 ```
 
-`rdh agent` 只打印建议，不修改你已有的客户端配置。
+MCP 注册命令与配置片段见各客户端页面。
 
 ## Skills
 

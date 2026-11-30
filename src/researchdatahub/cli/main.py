@@ -51,7 +51,7 @@ from researchdatahub.core.errors import RdhError
 __all__ = ["app", "main", "register_commands"]
 
 _HELP_EPILOG = (
-    "入门：rdh init → rdh doctor → rdh agent list。\n"
+    "入门：rdh init → rdh app open → rdh agent bootstrap。\n"
     "采集链路：request validate → route plan → route evaluate → route select → "
     "plan create → task run → report generate。"
 )

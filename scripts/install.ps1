@@ -29,7 +29,7 @@ if (-not $Root) {
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Venv     = Join-Path $RepoRoot '.venv'
-$Extras   = if ($NoSci) { 'mcp' } else { 'mcp,sci' }
+$Extras   = if ($NoSci) { 'api,mcp' } else { 'api,mcp,sci' }
 
 function Invoke-Step {
     param([string]$Description, [scriptblock]$Action)

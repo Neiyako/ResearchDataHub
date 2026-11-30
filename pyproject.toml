@@ -88,6 +88,7 @@ packages = ["src/researchdatahub"]
 # 安装后 `rdh_agent_skills_*` 仍能读取，不需要第二份客户端格式。
 [tool.hatch.build.targets.wheel.force-include]
 "skills" = "researchdatahub/_skills"
+"frontend/dist" = "researchdatahub/_frontend"
 
 # 配置文件与示例随源码分发包一起提供，便于 `rdh config validate` 在安装后找到默认样例。
 [tool.hatch.build.targets.sdist]

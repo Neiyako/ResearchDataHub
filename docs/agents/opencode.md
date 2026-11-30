@@ -49,7 +49,7 @@ Windows 示例：
 }
 ```
 
-`rdh agent config --client opencode` 会按当前状态根打印同样的片段。
+配置字段名以 OpenCode 当前文档为准；把上面的片段写入其 `mcp` 段即可。
 
 ## 3. Skills
 
@@ -71,4 +71,4 @@ search_datasets(query="ERA5")
 ## 已知限制
 
 - 本版本没有在真实 OpenCode 会话中做端到端验证。
-- 配置字段名以 OpenCode 当前文档为准；若格式变更，以 `rdh agent config` 输出为起点调整。
+- 配置字段名以 OpenCode 当前文档为准；若格式变更，按上面的 `mcp` 段结构调整。

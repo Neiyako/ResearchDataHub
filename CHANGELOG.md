@@ -3,6 +3,40 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.0] — 2026-11-30
+
+本版把 RDH 2.0 本地应用（Vue 下载中心 + FastAPI）与 Agent Enablement 合并回主线，
+取代仅含 CLI 的 1.3.0。
+
+### Added
+
+- **Vue 本地应用**：下载中心（`/downloads`）与系统页（`/system`），实时进度/速度/ETA、
+  暂停/恢复/取消/重试、任务详情；WebSocket 推送与断线回放。
+- **FastAPI 本地 API**：`rdh-api`（默认 `127.0.0.1:8765`）、Local API Key、
+  REST/WS 接口，与 CLI/MCP 共用 Core service。
+- **派发后自动打开下载中心**：`submit_acquisition(open_ui=true)` 会确保 `rdh-api` 运行，
+  并在浏览器打开 `/downloads`；新增 `rdh app open` 手动入口。无桌面环境可用
+  `RDH_OPEN_UI=0` 关闭自动打开。
+- **Agent Enablement**：`rdh agent bootstrap|manifest|instructions|skills|environment|health|compatibility`；
+  Scientific Profiles、Policy Engine、Capability Registry；8 个 canonical Skills。
+- **数据源与工作台**：GEE Export 适配器、AI Provider 配置与官方聊天界面、DBAS 交接。
+
+### Changed
+
+- 版本统一为 **1.4.0**；发布说明见 `docs/releases/v1.4.0.md`。
+- `submit_acquisition` 新增 `open_ui` 参数，返回 `handoff.ui` 与 `handoff.monitor`。
+- 前端构建产物随 wheel 分发（`researchdatahub/_frontend`），`rdh app open` 开箱可用。
+
+### Removed
+
+- 继承 1.3.0 的开发产物清理：基准目录、开发报告、一次性脚本与死链。
+
+### Known Limitations
+
+- **本版未运行测试、安装验证或跨平台运行验证。**
+- 真实 CDS/Earthdata/CDSE 受保护资源下载、GEE 真实 Export 未在本版重新验证。
+- 前端源码变更后需要重新构建：`cd frontend && npm install && npx vite build`。
+
 ## [Unreleased] — Google Earth Engine 数据源适配器
 
 ### Added

@@ -36,7 +36,17 @@ from researchdatahub.api.ws import router as ws_router
 __all__ = ["create_app", "main"]
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_FRONTEND_DIST = _REPO_ROOT / "frontend" / "dist"
+
+
+def _frontend_dist() -> Path:
+    """仓库内 ``frontend/dist`` 优先；安装包内 ``researchdatahub/_frontend`` 兜底。"""
+    repo = _REPO_ROOT / "frontend" / "dist"
+    if (repo / "index.html").is_file():
+        return repo
+    return Path(__file__).resolve().parents[1] / "_frontend"
+
+
+_FRONTEND_DIST = _frontend_dist()
 
 _PLACEHOLDER = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>ResearchDataHub</title>

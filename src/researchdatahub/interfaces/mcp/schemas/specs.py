@@ -370,6 +370,14 @@ SUBMIT_ACQUISITION_SCHEMA: Final[Schema] = _object(
             "maximum": 1000,
             "description": "max_workers 生效时本次最多执行的任务数。",
         },
+        "open_ui": {
+            "type": "boolean",
+            "default": False,
+            "description": (
+                "提交成功后确保本地 API 运行，并在浏览器打开 Vue 下载中心（/downloads）。"
+                "桌面环境建议传 true；无桌面/CI 环境保持 false。"
+            ),
+        },
     },
     required=["plan_id", "approval_token"],
 )

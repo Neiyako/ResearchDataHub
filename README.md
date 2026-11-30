@@ -11,15 +11,19 @@ RDH 适合气象、气候、遥感和地球科学数据。它不会替你做数�
 除了 CLI 与 MCP，RDH 2.0 提供一个本地 Web 应用：
 
 ```bash
-pip install -e ".[api,dev,sci,cds]"
-cd frontend && npm install && npm run build && cd ..
+pip install -e ".[api,mcp,sci,cds]"
+cd frontend && npm install && npx vite build && cd ..
 rdh app init          # 初始化数据库/存储目录，并生成 RDH Local API Key
-rdh-api               # 打开 http://127.0.0.1:8765
+rdh app open          # 启动 rdh-api 并打开 http://127.0.0.1:8765/downloads
 ```
 
 `rdh app init` 会创建 `<storage.root>/local_api_key`（0600）。浏览器同源访问不需要它；
 外部 Agent 调 REST 时带 `X-RDH-Key: <key>`。它和第三方 AI 厂商的 API Key 是两回事。
 部署细节见 [Agent 部署指南](docs/AGENT_DEPLOYMENT.md)。
+
+Agent 派发下载后（`submit_acquisition(open_ui=true)`）会自动确保 `rdh-api` 运行，
+并在浏览器打开下载中心；Agent 随即结束本轮，下载在后台独立继续。无桌面环境可用
+`RDH_OPEN_UI=0` 关闭自动打开，仍会返回 `handoff.ui.app_url`。
 
 工作流：
 
@@ -248,9 +252,12 @@ Google Earth Engine、FTP、SFTP、Globus、Zarr 以及其他未列出的平台�
 
 ```bash
 rdh version                         # 查看版本
+rdh init                            # 初始化数据库与存储目录
+rdh app init                        # 初始化本地应用 + Local API Key
+rdh app open                        # 启动服务并打开下载中心
+rdh agent bootstrap                 # Agent 首次接入的紧凑初始化包
 rdh config validate                 # 检查配置
 rdh source list                     # 查看数据源
-rdh db init                         # 初始化本地数据库和目录
 rdh db status                       # 查看数据库状态
 rdh request validate <request.yaml> # 检查需求文件
 rdh plan create <request.yaml>      # 创建下载计划
@@ -302,6 +309,13 @@ rdh config validate
 
 重新执行同一计划。已完成任务不会重复下载，未完成任务会根据远端文件身份决定续传或重新开始。
 
+## 平台支持与限制
+
+- 代码与脚本按 Linux、macOS、Windows 实现；**本版未做实机安装/运行验证**。
+- 发布包内含前端构建产物；从源码安装时需先执行 `cd frontend && npm install && npx vite build`。
+- 本版未运行测试；CDS/Earthdata/CDSE 的真实受保护资源下载、GEE 真实 Export 未重新验证。
+- 未配置 AI Provider 也可使用：计划可手工导入，校验与下载完全本地。
+
 ## 项目边界
 
 RDH 负责数据发现、获取、恢复、验证、记录和交付。
@@ -318,6 +332,9 @@ RDH 负责数据发现、获取、恢复、验证、记录和交付。
 
 ## 进一步阅读
 
+- [安装：Windows](docs/installation/windows.md) · [macOS](docs/installation/macos.md) · [Linux](docs/installation/linux.md)
+- [Agent 部署](docs/AGENT_DEPLOYMENT.md) · [Agent Enablement](docs/agent-enablement.md)
+- [本地 API](docs/api/rdh2-api.md) · [实时进度架构](docs/architecture/REALTIME_PROGRESS_ARCHITECTURE.md)
 - [运维手册](docs/operations.md)
 - [配置说明](docs/configuration.md)
 - [数据完整性检查](docs/data-integrity.md)
@@ -325,8 +342,7 @@ RDH 负责数据发现、获取、恢复、验证、记录和交付。
 - [数据源说明](docs/providers/)
 - [MCP 接入说明](docs/mcp.md)
 - [平台支持](docs/platform-support.md)
-- [当前状态审计](docs/architecture/RDH_CURRENT_STATE_AUDIT.md)
-- [最终升级报告](docs/reports/RDH_FINAL_UPGRADE_REPORT.md)
+- [变更日志](CHANGELOG.md)
 
 ## 许可证
 

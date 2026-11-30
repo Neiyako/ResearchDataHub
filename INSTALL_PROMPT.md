@@ -12,10 +12,11 @@
 3. 注册 MCP（以 Claude Code 为例）：
    claude mcp add --transport stdio --env RDH_ROOT="$HOME/.rdh" rdh-mcp -- rdh-mcp
    Codex 用：codex mcp add rdh-mcp --env RDH_ROOT="$HOME/.rdh" -- rdh-mcp
-   其它客户端先运行：.venv/bin/rdh agent config --client <claude|codex|opencode|dsh>
+   其它客户端见 docs/agents/overview.md；初始化可用：rdh agent bootstrap
 4. 安装 Skills：bash scripts/install_skills.sh
    Windows：.\scripts\install_skills.ps1
-5. 重启客户端，确认 MCP 工具可见。
+5. 启动本地下载中心：rdh app open
+6. 重启客户端，确认 MCP 工具可见。
 
 不要向我索要任何密码或 token；需要凭据时教我自己在终端设置。
 ```

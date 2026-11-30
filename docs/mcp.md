@@ -21,7 +21,7 @@
 ```bash
 pip install -e '.[mcp]'      # 装 MCP SDK（可选依赖，缺席时服务器报结构化错误而不是崩溃）
 claude mcp add --transport stdio --env RDH_ROOT="$HOME/.rdh" rdh-mcp -- rdh-mcp
-# 查看其它客户端的配置片段：rdh agent config --client codex
+# 其它客户端的 MCP 配置见 docs/agents/overview.md
 ```
 
 ### 1.2 `python -m`（开发态，支持 `--root`）
@@ -86,7 +86,10 @@ fd 1，并把进程内**任何**杂散 `print` 导向 stderr（我们*不*自己
 
 ---
 
-## 3. 18 个工具
+## 3. 核心工具（18 个）
+
+> 本页描述核心 18 个工具。Agent Enablement 还会注册 bootstrap / manifest / instructions /
+> skills / profile / policy / research 等工具；实际清单以 `rdh-mcp --print-tools` 为准。
 
 **副作用等级**（同时写进 `tools/list` 的 `annotations`）：
 

@@ -508,6 +508,7 @@ def submit_acquisition(context: McpContext, arguments: Mapping[str, Any]) -> dic
     token = require_str(args, "approval_token")
     max_workers = optional_int(args, "max_workers", minimum=1, maximum=8)
     max_tasks = optional_int(args, "max_tasks", minimum=1, maximum=1000)
+    open_ui = optional_bool(args, "open_ui", default=False)
 
     authorizer = context.approval_authorizer
     if authorizer is None:
@@ -560,6 +561,15 @@ def submit_acquisition(context: McpContext, arguments: Mapping[str, Any]) -> dic
     if max_workers is not None:
         run_summary = _run_sync(context, plan, max_workers=max_workers, max_tasks=max_tasks)
 
+    handoff = _handoff_payload(plan)
+    if open_ui:
+        handoff["ui"] = _launch_downloads_ui(context)
+        if handoff["ui"].get("error") is None:
+            handoff["note"] = (
+                "Agent should end its turn now; the Vue download center is open at "
+                f"{handoff['ui']['app_url']}."
+            )
+
     return {
         "plan_id": plan.plan_id,
         "submitted": True,
@@ -568,7 +578,7 @@ def submit_acquisition(context: McpContext, arguments: Mapping[str, Any]) -> dic
         "approval": {"consumed": True, "one_shot": True},
         "executed": run_summary is not None,
         "run": run_summary,
-        "handoff": _handoff_payload(plan),
+        "handoff": handoff,
     }
 
 
@@ -620,6 +630,29 @@ def _handoff_payload(plan: AcquisitionPlan) -> dict[str, Any]:
             "cli": "rdh task status <task_id>",
         },
         "note": "Agent should end its turn now; downloads continue independently in RDH.",
+    }
+
+
+def _launch_downloads_ui(context: McpContext) -> dict[str, Any]:
+    """确保本地 API 运行并打开下载中心；失败只记录，不影响已完成的派发。"""
+    try:
+        from researchdatahub.api.launcher import open_downloads_ui
+
+        result = open_downloads_ui(root=str(context.storage_root))
+    except Exception as exc:
+        return {
+            "opened": False,
+            "app_url": "http://127.0.0.1:8765/downloads",
+            "error": type(exc).__name__,
+            "hint": "手动运行 `rdh app open` 查看具体原因。",
+        }
+    return {
+        "opened": result.opened,
+        "app_url": result.app_url,
+        "already_running": result.already_running,
+        "started": result.started,
+        "error": result.error,
+        "hint": None if result.error is None else "运行 `rdh app open` 可手动启动。",
     }
 
 

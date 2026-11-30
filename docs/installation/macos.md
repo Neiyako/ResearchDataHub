@@ -13,7 +13,7 @@ cd ResearchDataHub
 ./scripts/install.sh
 ```
 
-脚本会创建仓库内 `.venv`、安装 `researchdatahub[mcp,sci]`、初始化 `~/.rdh`，
+脚本会创建仓库内 `.venv`、安装 `researchdatahub[api,mcp,sci]`、初始化 `~/.rdh`，
 并调用 `scripts/install_skills.sh`。可用 `--root` 指定外置盘上的状态根。
 
 ## 手动安装
@@ -21,7 +21,7 @@ cd ResearchDataHub
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install -e ".[mcp,sci]"
+python -m pip install -e ".[api,mcp,sci]"
 rdh init
 rdh doctor
 ```
@@ -31,7 +31,7 @@ rdh doctor
 ```bash
 rdh doctor
 rdh source list
-rdh agent list
+rdh agent bootstrap
 ```
 
 MCP 注册（Claude Code 示例）：
@@ -54,7 +54,7 @@ rdh init --root /Volumes/ResearchSSD/rdh
 
 ```bash
 git pull
-.venv/bin/python -m pip install -e ".[mcp,sci]"
+.venv/bin/python -m pip install -e ".[api,mcp,sci]"
 .venv/bin/rdh db migrate
 ```
 

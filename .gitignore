@@ -81,6 +81,10 @@ benchmarks/m6/*/work/
 benchmarks/speed/*/data/
 benchmarks/speed/*/work/
 
+# 前端预构建产物随发布分发，保证 `rdh app open` 开箱可用
+!frontend/dist/
+!frontend/dist/**
+
 # 前端依赖
 node_modules/
 
