@@ -166,6 +166,7 @@ class QuickDownloadRequest(_Body):
     size_bytes: int = Field(gt=0, le=8 * 1024 * 1024 * 1024)
     name: str = Field(default="download.bin", min_length=1, max_length=255)
     title: str | None = Field(default=None, max_length=200)
+    source_id: str = Field(default="rdh-quick", min_length=1, max_length=64)
 
 
 class BenchmarkRunRequest(_Body):

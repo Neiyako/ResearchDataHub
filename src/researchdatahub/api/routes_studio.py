@@ -692,7 +692,12 @@ def quick_download(body: QuickDownloadRequest, ctx: Context) -> dict[str, object
     from researchdatahub.api.quick_download import start_quick_download
 
     return start_quick_download(
-        ctx, url=body.url, size_bytes=body.size_bytes, name=body.name, title=body.title
+        ctx,
+        url=body.url,
+        size_bytes=body.size_bytes,
+        name=body.name,
+        title=body.title,
+        source_id=body.source_id,
     )
 
 

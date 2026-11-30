@@ -97,11 +97,15 @@ class QuickDownload:
 
 
 def _build_request(
-    url: str, size_bytes: int, name: str, title: str | None = None
+    url: str,
+    size_bytes: int,
+    name: str,
+    title: str | None = None,
+    source_id: str = SOURCE_ID,
 ) -> tuple[DatasetRequest, SourceAsset]:
     now = datetime.now(UTC)
     metadata = SourceMetadata(
-        source_id=SOURCE_ID,
+        source_id=source_id,
         display_name="快速下载（显式 URL）",
         provider="User-specified URL",
         access_route=AccessRoute.HTTPS,
@@ -111,7 +115,7 @@ def _build_request(
     )
     asset = SourceAsset(
         asset_id=f"asset-quick-{int(now.timestamp() * 1000)}"[:63],
-        source_id=SOURCE_ID,
+        source_id=source_id,
         dataset_id=DATASET_ID,
         access_route=AccessRoute.HTTPS,
         origin_uri=url,
@@ -145,6 +149,7 @@ def start_quick_download(
     size_bytes: int,
     name: str,
     title: str | None = None,
+    source_id: str = SOURCE_ID,
 ) -> dict[str, object]:
     """构造请求与计划、落库并在后台线程执行；返回句柄摘要。"""
     if not url.startswith(("http://", "https://")):
@@ -153,7 +158,7 @@ def start_quick_download(
         raise ValueError("size_bytes must be positive")
     safe_name = name.strip().replace("/", "_") or url.rsplit("/", 1)[-1] or "download.bin"
 
-    request, asset = _build_request(url, size_bytes, safe_name, title)
+    request, asset = _build_request(url, size_bytes, safe_name, title, source_id)
     adapter = StaticUrlAdapter(asset, asset.metadata)
 
     defaults: DefaultsConfig = context.app_config.defaults
@@ -192,7 +197,7 @@ def start_quick_download(
                 repo_factory=lambda: context.repository(),
                 storage=LocalStorageBackend(defaults.storage, create_dirs=True),
                 integrity=IntegrityChecker(defaults.integrity),
-                transports={SOURCE_ID: [transport]},
+                transports={source_id: [transport]},
                 config=defaults,
                 registry=context.execution_registry(),
                 progress=recorder,
