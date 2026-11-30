@@ -1,0 +1,113 @@
+/* RDH × DeepSeek chat-demo 视觉统一层
+ *
+ * 官方组件通过 --dsw-* 变量取色。这里把它们映射到 RDH 的 --bg/--surface/--ink
+ * 等令牌上，于是聊天界面与工作台其余页面是同一套绿灰配色与字体，
+ * 而不是嵌进来一块蓝色 Demo。
+ *
+ * 只覆盖变量与个别全局行为，不改官方组件的布局与交互。
+ */
+
+.rdh-chat-island {
+  --dsw-font-family: var(--sans);
+  --ds-font-family-code: var(--mono);
+  --ds-font-size-m: 14px;
+
+  /* 品牌色：官方默认蓝 → RDH 墨绿 */
+  --dsw-static-blue-50: var(--accent-soft);
+  --dsw-static-blue-100: var(--accent-soft);
+  --dsw-static-blue-200: var(--accent-soft);
+  --dsw-static-blue-300: var(--accent);
+  --dsw-static-blue-400: var(--accent);
+  --dsw-static-blue-450: var(--accent);
+  --dsw-static-blue-500: var(--accent);
+  --dsw-static-blue-600: var(--accent);
+  --dsw-static-blue-800: var(--ink);
+  --dsw-static-blue-900: var(--ink);
+
+  /* 中性色：蓝灰 → 绿灰 */
+  --dsw-static-neutral-bluish-00: var(--surface);
+  --dsw-static-neutral-bluish-50: var(--surface-2);
+  --dsw-static-neutral-bluish-60: var(--surface-2);
+  --dsw-static-neutral-bluish-75: var(--surface-2);
+  --dsw-static-neutral-bluish-100: var(--surface-2);
+  --dsw-static-neutral-bluish-150: var(--line);
+  --dsw-static-neutral-bluish-200: var(--line);
+  --dsw-static-neutral-bluish-300: var(--line);
+  --dsw-static-neutral-bluish-400: var(--muted);
+  --dsw-static-neutral-bluish-600: var(--muted);
+  --dsw-static-neutral-bluish-700: var(--ink);
+  --dsw-static-neutral-bluish-750: var(--ink);
+  --dsw-static-neutral-bluish-800: var(--ink);
+  --dsw-static-neutral-bluish-850: var(--surface-2);
+  --dsw-static-neutral-bluish-900: var(--surface);
+  --dsw-static-neutral-bluish-950: var(--bg);
+  --dsw-static-neutral-bluish-1000: var(--ink);
+
+  --dsw-static-red-400: var(--danger);
+  --dsw-static-red-600: var(--danger);
+  --dsw-static-green-400: var(--accent);
+  --dsw-static-green-500: var(--accent);
+  --dsw-static-green-100: var(--accent-soft);
+  --dsw-static-amber-500: var(--warn);
+  --dsw-static-amber-600: var(--warn);
+
+  /* 语义别名 */
+  --dsw-alias-bg-base: var(--surface);
+  --dsw-alias-bg-layer-2: var(--surface);
+  --dsw-alias-bg-layer-3: var(--surface-2);
+  --dsw-alias-bg-skeleton: var(--surface-2);
+  --dsw-alias-label-primary: var(--ink);
+  --dsw-alias-label-secondary: var(--muted);
+  --dsw-alias-label-tertiary: var(--muted);
+  --dsw-alias-label-caption: var(--muted);
+  --dsw-alias-label-dimmed: var(--line);
+  --dsw-alias-border-l1: var(--line);
+  --dsw-alias-border-l2: var(--line);
+  --dsw-alias-border-l2-darkmode-thin: var(--line);
+  --dsw-alias-border-l3: var(--line);
+  --dsw-alias-brand-primary: var(--accent);
+  --dsw-alias-brand-primary-invert: var(--accent);
+  --dsw-alias-brand-text: var(--accent);
+  --dsw-alias-button-primary-fill: var(--accent);
+  --dsw-alias-button-primary-hover: var(--accent);
+  --dsw-alias-button-ghost-active-fill: var(--accent-soft);
+  --dsw-alias-button-ghost-active-border: var(--accent);
+  --dsw-alias-button-ghost-active-hover: var(--accent-soft);
+  --dsw-alias-interactive-bg-hover: var(--surface-2);
+  --dsw-alias-interactive-bg-active: var(--surface-2);
+  --dsw-alias-interactive-bg-hover-accent: var(--accent-soft);
+  --dsw-alias-markdown-inline-code: var(--surface-2);
+  --dsw-alias-markdown-code-block: var(--surface-2);
+  --dsw-alias-markdown-code-block-banner: var(--surface-2);
+  --dsw-alias-markdown-citation: var(--accent-soft);
+  --dsw-alias-markdown-placeholder: var(--surface-2);
+  --dsw-alias-markdown-tag: var(--surface-2);
+  --dsw-alias-state-error-primary: var(--danger);
+  --dsw-alias-state-error-secondary: var(--danger);
+  --dsw-alias-toast-bg: var(--ink);
+
+  --message-list-max-width: 780px;
+
+  position: relative;
+  height: 100%;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* 官方 global.css 会把 body 设成 overflow:hidden；RDH 其余页面需要正常滚动。 */
+body {
+  overflow: auto;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+/* 官方用蓝色渐变做品牌点缀，统一成 RDH 的墨绿-浅绿。 */
+.rdh-chat-island [class*='welcome'] {
+  --dsw-alias-brand-primary: var(--accent);
+}
+
+/* 滚动条与 RDH 页面一致，避免深色模式下出现纯黑条。 */
+.rdh-chat-island * {
+  scrollbar-color: var(--line) transparent;
+}

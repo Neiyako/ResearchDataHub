@@ -52,9 +52,16 @@ sci = ["xarray>=2024.3", "netCDF4>=1.6"]
 # MCP Server（面向外部 AI Coding Agent 的唯一正式执行接口）使用官方 MCP Python SDK 的
 # stdio 传输。SDK 缺席时 server 模块仍可导入，调用会返回结构化 not_available。
 mcp = ["mcp>=1.2"]
+# RDH 2.0 本地应用：FastAPI 服务 + WebSocket 推送（uvicorn 的 standard 额外包提供 ws 实现）。
+# python-multipart 供官方聊天界面的附件上传（multipart/form-data）使用。
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9"]
+# 系统钥匙串（AI Provider API Key 的首选存储）。缺席时自动退化为 0600 本地文件。
+keyring = ["keyring>=24.0"]
 dev = [
   "pytest>=8,<10",
   "pytest-cov>=5,<8",
+  # 防止个别集成/子进程测试挂死拖垮整个套件；超时即失败，不静默跳过。
+  "pytest-timeout>=2.3,<3",
   "ruff>=0.6,<1.0",
   "mypy>=1.10,<2.0",
 ]
@@ -62,6 +69,7 @@ dev = [
 [project.scripts]
 rdh = "researchdatahub.cli.main:app"
 rdh-mcp = "researchdatahub.interfaces.mcp.server:main"
+rdh-api = "researchdatahub.api.app:main"
 
 [project.urls]
 Homepage = "https://github.com/Neiyako/ResearchDataHub"
@@ -125,6 +133,9 @@ testpaths = ["tests"]
 # 默认套件不跑真实外网测试：network 用例用 `pytest -m network` 显式触发。
 # 理由：默认套件必须可离线、可重复；把外网抖动算进 CI 红/绿会让"测试通过"失去意义。
 addopts = "-q --strict-markers --strict-config -m 'not network'"
+# 单个测试超过 5 分钟视为挂起：失败并打印堆栈，而不是无限等待。
+timeout = 300
+timeout_method = "signal"
 markers = [
   "network: 需要外网的测试（默认不跑：pytest -m network）",
   "integration: 集成测试（真实 CLI 子进程）",

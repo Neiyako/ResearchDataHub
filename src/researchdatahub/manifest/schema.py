@@ -263,6 +263,189 @@ _V2_STATEMENTS: Final[tuple[str, ...]] = (
     "CREATE INDEX idx_tasks_lease ON tasks(state, lease_expires_at)",
 )
 
+_V3_STATEMENTS: Final[tuple[str, ...]] = (
+    # -- RDH 2.0 计划工作室：可编辑计划 + 不可变版本快照 -------------------- #
+    """
+    CREATE TABLE studio_plans (
+        plan_id         TEXT PRIMARY KEY,
+        title           TEXT NOT NULL,
+        dataset_id      TEXT NOT NULL,
+        status          TEXT NOT NULL,
+        current_version INTEGER NOT NULL CHECK (current_version >= 1),
+        digest          TEXT NOT NULL,
+        plan_json       TEXT NOT NULL,
+        created_at      TEXT NOT NULL,
+        updated_at      TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX idx_studio_plans_status ON studio_plans(status, updated_at)",
+    """
+    CREATE TABLE studio_plan_versions (
+        version_id   TEXT PRIMARY KEY,
+        plan_id      TEXT NOT NULL REFERENCES studio_plans(plan_id),
+        version      INTEGER NOT NULL CHECK (version >= 1),
+        status       TEXT NOT NULL,
+        digest       TEXT NOT NULL,
+        snapshot     TEXT NOT NULL,
+        created_at   TEXT NOT NULL,
+        confirmed_at TEXT,
+        confirmed_by TEXT,
+        note         TEXT,
+        UNIQUE (plan_id, version)
+    )
+    """,
+    "CREATE INDEX idx_studio_versions_plan ON studio_plan_versions(plan_id, version)",
+    # -- 校验报告（按计划+摘要归档，便于证明"确认前校验过") ---------------- #
+    """
+    CREATE TABLE studio_plan_validations (
+        validation_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        plan_id       TEXT NOT NULL,
+        plan_digest   TEXT NOT NULL,
+        stage         TEXT NOT NULL,
+        passed        INTEGER NOT NULL CHECK (passed IN (0, 1)),
+        report_json   TEXT NOT NULL,
+        validated_at  TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX idx_studio_validations_plan ON studio_plan_validations(plan_id, validated_at)",
+    # -- 预分配存储目标：下载前就确定每个请求落在哪里 ---------------------- #
+    """
+    CREATE TABLE studio_storage_targets (
+        plan_id       TEXT NOT NULL,
+        version       INTEGER NOT NULL,
+        target_id     TEXT NOT NULL,
+        request_key   TEXT NOT NULL,
+        relative_dir  TEXT NOT NULL,
+        file_name     TEXT NOT NULL,
+        expected_bytes INTEGER NOT NULL CHECK (expected_bytes >= 0),
+        state         TEXT NOT NULL DEFAULT 'PLANNED',
+        final_path    TEXT,
+        updated_at    TEXT NOT NULL,
+        PRIMARY KEY (plan_id, version, target_id)
+    )
+    """,
+    "CREATE INDEX idx_studio_targets_plan ON studio_storage_targets(plan_id, version)",
+    # -- 执行作业：一次"确认的计划"对应一个作业，作业下有既有 tasks --------- #
+    """
+    CREATE TABLE studio_jobs (
+        job_id               TEXT PRIMARY KEY,
+        plan_id              TEXT NOT NULL,
+        plan_version         INTEGER NOT NULL,
+        acquisition_plan_id  TEXT,
+        state                TEXT NOT NULL,
+        error                TEXT,
+        created_at           TEXT NOT NULL,
+        updated_at           TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX idx_studio_jobs_plan ON studio_jobs(plan_id, created_at)",
+    "CREATE INDEX idx_studio_jobs_state ON studio_jobs(state, updated_at)",
+    # -- 多轮规划对话 ------------------------------------------------------- #
+    """
+    CREATE TABLE studio_conversations (
+        conversation_id TEXT PRIMARY KEY,
+        provider_id     TEXT,
+        model           TEXT,
+        title           TEXT NOT NULL,
+        messages_json   TEXT NOT NULL DEFAULT '[]',
+        draft_json      TEXT,
+        created_at      TEXT NOT NULL,
+        updated_at      TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX idx_studio_conversations_updated ON studio_conversations(updated_at)",
+    # -- 网络测速历史（只记录真实测量，不记录推测） ------------------------ #
+    """
+    CREATE TABLE benchmark_records (
+        record_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        target         TEXT NOT NULL,
+        route_id       TEXT,
+        source_id      TEXT,
+        method         TEXT NOT NULL,
+        status         TEXT NOT NULL,
+        dns_ms         REAL,
+        tcp_ms         REAL,
+        tls_ms         REAL,
+        ttfb_ms        REAL,
+        duration_ms    REAL,
+        bytes_read     INTEGER NOT NULL DEFAULT 0,
+        throughput_bps REAL,
+        error          TEXT,
+        created_at     TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX idx_benchmark_target ON benchmark_records(target, created_at)",
+)
+
+_V4_STATEMENTS: Final[tuple[str, ...]] = (
+    # -- 用户级任务视图：移除记录与清理文件是两个不同动作 ------------------ #
+    # 归档列只隐藏视图，不删除任何历史行（第三轮 §1.3「删除记录与清理文件分开」）。
+    "ALTER TABLE tasks ADD COLUMN archived_at TEXT",
+    "CREATE INDEX idx_tasks_archived ON tasks(archived_at)",
+    # 文件被清理后保留记录与校验和，只标记字节已不在原路径。
+    "ALTER TABLE files ADD COLUMN deleted_at TEXT",
+    # -- 数据源运行时状态：按源独立启停必须跨进程重启保持 ------------------ #
+    """
+    CREATE TABLE source_runtime (
+        source_id   TEXT PRIMARY KEY,
+        paused      INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
+        health      TEXT NOT NULL DEFAULT 'UNKNOWN',
+        last_error  TEXT,
+        updated_at  TEXT NOT NULL
+    )
+    """,
+)
+
+_V5_STATEMENTS: Final[tuple[str, ...]] = (
+    # -- 生命周期事件日志：只存状态类事件，进度事件不落库 ------------------ #
+    "CREATE TABLE IF NOT EXISTS progress_events ("
+    " sequence INTEGER PRIMARY KEY,"
+    " event_id TEXT NOT NULL UNIQUE,"
+    " event_type TEXT NOT NULL,"
+    " task_id TEXT,"
+    " plan_id TEXT,"
+    " job_id TEXT,"
+    " source_id TEXT,"
+    " request_id TEXT,"
+    " timestamp TEXT NOT NULL,"
+    " payload_json TEXT NOT NULL"
+    ")",
+    "CREATE INDEX IF NOT EXISTS idx_progress_plan_seq ON progress_events(plan_id, sequence)",
+    "CREATE INDEX IF NOT EXISTS idx_progress_task_seq ON progress_events(task_id, sequence)",
+    # -- RDH -> DBAS 交接：状态与两端引用分别保存，导入失败可重试 ---------- #
+    """
+    CREATE TABLE IF NOT EXISTS dbas_imports (
+        import_id        TEXT PRIMARY KEY,
+        view_id          TEXT NOT NULL,
+        plan_id          TEXT,
+        request_id       TEXT,
+        manifest_id      TEXT NOT NULL,
+        manifest_path    TEXT NOT NULL,
+        idempotency_key  TEXT NOT NULL,
+        dataset_id       TEXT NOT NULL,
+        dataset_name     TEXT,
+        mode             TEXT NOT NULL DEFAULT 'reference',
+        state            TEXT NOT NULL,
+        remote_dataset_id TEXT,
+        remote_volume_id TEXT,
+        files_total      INTEGER NOT NULL DEFAULT 0,
+        files_registered INTEGER NOT NULL DEFAULT 0,
+        files_verified   INTEGER NOT NULL DEFAULT 0,
+        files_failed     INTEGER NOT NULL DEFAULT 0,
+        error            TEXT,
+        attempts         INTEGER NOT NULL DEFAULT 0,
+        requested_at     TEXT NOT NULL,
+        started_at       TEXT,
+        finished_at      TEXT,
+        updated_at       TEXT NOT NULL
+    )
+    """,
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_dbas_import_manifest "
+    "ON dbas_imports(manifest_id)",
+    "CREATE INDEX IF NOT EXISTS idx_dbas_import_view "
+    "ON dbas_imports(view_id, updated_at)",
+)
+
 MIGRATIONS: Final[tuple[Migration, ...]] = (
     Migration(
         version=1,
@@ -274,6 +457,24 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
         description="M1 计划持久化（plans/plan_tasks）与任务租约字段"
         "（heartbeat_at/lease_expires_at）",
         statements=_V2_STATEMENTS,
+    ),
+    Migration(
+        version=3,
+        description="RDH 2.0 计划工作室：studio_plans/版本快照/校验报告/"
+        "预分配存储目标/执行作业/规划对话/测速记录",
+        statements=_V3_STATEMENTS,
+    ),
+    Migration(
+        version=4,
+        description="第三轮：任务归档列（移除记录不删历史）、文件清理标记、"
+        "数据源运行时启停状态表 source_runtime",
+        statements=_V4_STATEMENTS,
+    ),
+    Migration(
+        version=5,
+        description="第四轮：进度生命周期事件日志 progress_events、"
+        "RDH→DBAS 交接记录 dbas_imports",
+        statements=_V5_STATEMENTS,
     ),
 )
 """全部迁移，按版本号严格升序。新增迁移必须追加在末尾，禁止修改已发布的条目。"""

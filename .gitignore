@@ -70,3 +70,9 @@ benchmarks/m6/*/work/
 # 测速基准的下载样本与工作目录（体积可达数百 MB，不提交；保留 results.json / summary.md）
 benchmarks/speed/*/data/
 benchmarks/speed/*/work/
+
+# 前端依赖
+node_modules/
+
+# 本地工具配置（预览启动等）
+.claude/

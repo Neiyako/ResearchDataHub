@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -99,6 +100,7 @@ class DefaultTaskScheduler:
         worker_prefix: str = "rdh-worker",
         heartbeat_interval_seconds: float | None = None,
         lease_seconds: int | None = None,
+        progress: object | None = None,
     ) -> None:
         self._repo_factory = repo_factory
         self._storage = storage
@@ -106,6 +108,7 @@ class DefaultTaskScheduler:
         self._clock = clock or _utc_now
         self._pool = TransportPool(transports)
         self._backoff = BackoffPolicy(self._config.retry, random_source=random_source)
+        self._progress = progress
         self._executor = TaskExecutor(
             storage=storage,
             integrity=integrity,
@@ -113,6 +116,7 @@ class DefaultTaskScheduler:
             backoff=self._backoff,
             config=self._config,
             clock=self._clock,
+            progress=progress,
         )
         self._recovery = RecoveryService(
             repo_factory=repo_factory,
@@ -192,6 +196,7 @@ class DefaultTaskScheduler:
                     event="task_queued",
                     payload={"plan_id": plan.plan_id, "request_id": plan.request_id},
                 )
+                self._notify("task_queued", queued)
                 submitted += 1
             return submitted
         finally:
@@ -297,6 +302,14 @@ class DefaultTaskScheduler:
         return self._recovery.reconcile()
 
     # -- 内部实现 -------------------------------------------------------- #
+    def _notify(self, method: str, *args: object) -> None:
+        """发布进度事件；进度通道故障不中断调度。"""
+        progress = self._progress
+        if progress is None:
+            return
+        with contextlib.suppress(Exception):
+            getattr(progress, method)(*args)
+
     def _run_locked(
         self,
         *,
@@ -328,7 +341,16 @@ class DefaultTaskScheduler:
         threads = [
             threading.Thread(
                 target=self._worker_loop,
-                args=(index, run_stop, guard, counters, request_id, plan_id, max_tasks),
+                args=(
+                    index,
+                    run_stop,
+                    guard,
+                    counters,
+                    request_id,
+                    plan_id,
+                    max_tasks,
+                    self._config.concurrency.per_source_limit,
+                ),
                 name=f"{self._worker_prefix}-{index}",
                 daemon=True,
             )
@@ -372,8 +394,13 @@ class DefaultTaskScheduler:
         request_id: str | None,
         plan_id: str | None,
         max_tasks: int | None,
+        per_source_limit: int | None = None,
     ) -> None:
-        """一个 worker 线程：claim → execute → 循环（每线程独立 SQLite 连接）。"""
+        """一个 worker 线程：claim → execute → 循环（每线程独立 SQLite 连接）。
+
+        ``per_source_limit`` 交给仓储层在领取事务内执行，保证同一数据源的在途任务数
+        不超过配置值；不同来源互不阻塞。
+        """
         owner = f"{self._worker_prefix}-{index}"
         repo: ManifestRepository | None = None
         try:
@@ -391,6 +418,7 @@ class DefaultTaskScheduler:
                         lease_seconds=self._lease_seconds,
                         request_id=request_id,
                         plan_id=plan_id,
+                        per_source_limit=per_source_limit,
                     )
                 except RdhError as exc:
                     counters.error(f"worker {owner} claim failed: {exc}")
@@ -466,6 +494,7 @@ def build_scheduler(
     random_source: Callable[[], float] | None = None,
     heartbeat_interval_seconds: float | None = None,
     lease_seconds: int | None = None,
+    progress: object | None = None,
 ) -> DefaultTaskScheduler:
     """按配置装配调度器（``rdh task run`` 的 service 入口）。"""
     return DefaultTaskScheduler(
@@ -478,6 +507,7 @@ def build_scheduler(
         random_source=random_source,
         heartbeat_interval_seconds=heartbeat_interval_seconds,
         lease_seconds=lease_seconds,
+        progress=progress,
     )
 
 
