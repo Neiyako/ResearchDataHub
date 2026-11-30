@@ -337,6 +337,10 @@ def rename_files(
             serial += 1
         used.add(candidate)
         new_path = path.with_name(candidate)
+        if new_path.exists() and new_path != path:
+            # 另一个任务可能生成了同名文件；用文件标识尾部做区分，绝不覆盖。
+            candidate = f"{stem}_{str(item['file_id'])[-6:]}{ext}"
+            new_path = path.with_name(candidate)
         targets.append(
             {
                 "file_id": str(item["file_id"]),
