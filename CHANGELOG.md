@@ -3,6 +3,57 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.0] — 2026-11-30
+
+### Added
+
+- **统一生命周期命令**：`rdh init`（初始化存储与 Manifest）与 `rdh status`（只读状态）。
+- **`rdh doctor`**：只读体检 Python、平台、配置、存储根、磁盘、Manifest、可选依赖与凭据名称；
+  存在阻断项时退出码 1。
+- **`rdh agent list|config`**：列出 Claude Code / Codex / OpenCode / DSH 的配置路径，
+  打印 MCP stdio 配置片段、注册/移除命令与 Skill 安装方式；默认不改写客户端配置。
+- **跨平台模块** `researchdatahub.platform`：系统/架构识别、用户级配置/数据/缓存/日志目录、
+  磁盘剩余空间与可写性判断。
+- **安装与卸载脚本**：`scripts/install.sh`、`scripts/install.ps1`、
+  `scripts/uninstall.sh`、`scripts/uninstall.ps1`；支持 dry-run，保留 `~/.rdh`。
+- **产品文档**：安装（Windows/macOS/Linux）、Agent 接入（Claude Code/Codex/OpenCode/DSH/
+  排障）、配置、运维、架构目录，以及重写的根 README。
+- **仓库规范**：`.gitattributes`、`.editorconfig`；sdist 纳入 `skills/`、`scripts/`、`docs/`。
+
+### Changed
+
+- 版本统一为 **1.3.0**（`pyproject.toml`、`__version__` 回退值、CITATION、数据契约文档）。
+- 包分类从 Alpha 调整为 Beta，并声明 Windows 平台。
+- MCP 注册示例统一为各客户端真实命令（移除不存在的 `rdh profile add` 写法）。
+- 平台支持文档区分"已实现"与"未验证"。
+
+### Removed
+
+- 开发期基准产物：`benchmarks/m6/`、`benchmarks/speed/` 及其一次性脚本。
+- 开发报告与调研草稿：M0/M6 验证、效率基准、链速基准、开发计划、工程报告、仓库审计、
+  路线图、测试策略、架构迁移/目标/审计、`docs/research/`。
+- 一次性恢复脚本 `scripts/plan_from_external_urls.py`。
+- 指向上述已删文件的文档死链（历史 CHANGELOG 条目改为文字说明）。
+
+### Platform Support
+
+- 代码与脚本按 Linux、macOS、Windows 实现；新增平台识别与目录约定。
+- **本版本未执行跨平台测试、安装验证或运行验证；不声称任何平台"已验证"。**
+
+### Agent Integration
+
+- 支持 Claude Code、Codex、OpenCode、DSH 及其它 MCP stdio 客户端。
+- 保留 4 个 canonical Skills：`data-discovery`、`environment-setup`、`data-acquisition`、
+  `data-validation`。
+- MCP 工具仍为 18 个；本版本**没有**新增 `agent_bootstrap` 工具。
+
+### Known Limitations
+
+- 无图形界面、无 REST/HTTP API；产品入口为 CLI 与 MCP over stdio。
+- 未运行测试，未验证安装、构建或任何客户端端到端连接。
+- CDS 真实取数、Earthdata/CDSE 受保护资源下载未在本版本重新验证。
+- OpenCode/DSH 的配置格式以各自文档为准，本仓库不承诺自动配置成功。
+
 ## [1.2.1] — 2026-11-27
 
 ### Added
@@ -54,8 +105,8 @@
 - **新增** `scripts/chain_speed_bench.py`：80% 响应率停止规则的全链路测速基准，
   支持 `local` / `ncar` / `earthdata` / `gee` / `cds` / `copernicus` 模式，
   每条路径输出响应率、中位/P95 耗时、吞吐与逐样本原始记录。
-- **新增** [`docs/chain-speed-benchmark.md`](docs/chain-speed-benchmark.md)：三条链路实测对比报告
-  （Earthdata / GEE / NCAR），含方法、口径与未测项登记。
+- **新增** `docs/chain-speed-benchmark.md`（历史报告，已在 v1.3.0 产品化清理中移除）：
+  三条链路实测对比报告（Earthdata / GEE / NCAR），含方法、口径与未测项登记。
 - **新增** `redact_url()`：日志/事件写入前对签名类查询参数（`Signature`/`X-Amz-Credential`/
   `token` 等）脱敏并截断，修复**凭据泄露到 `transfer_logs`** 的安全问题（7 个安全用例）。
 - **新增** `HttpTransportAdapter(extra_headers=...)`：支持需要 Bearer token 的科研数据源
@@ -134,7 +185,7 @@ GEE 上仅慢 3.7%（瓶颈是云端排队）。
 - **M7 端到端场景 A–F**：`tests/integration/test_m7_scenarios.py` 10 个测试通过
   （ERA5 全链路 / NCAR 全链路 / 缺凭据引导 / 节点失败 / 中断续传 / 目标已存在）。
 - **CDS 真实取数本轮未重测**：按用户明确指令不做 cdsapi 抓取测试（ADR-0014）；
-  上次实测 2026-11-04，见 `benchmarks/m6/`。
+  上次实测 2026-11-04（历史基准目录已在 v1.3.0 清理中移除，见 git 历史 v1.2.1）。
 - **NASA Earthdata / Copernicus Dataspace 真实下载 `UNVERIFIED`**（需各自账户）。
 - **GEE 未实现**：本机对 Google 认证域不可达，且需 Cloud 项目资格验证。
 - **真实公网远程 Worker 节点 `NOT_RUN`**（本机环回的远程协议已真实验证）。
@@ -142,11 +193,10 @@ GEE 上仅慢 3.7%（瓶颈是云端排队）。
 
 ### 文档
 
-- 新增 [`docs/roadmap.md`](docs/roadmap.md)（里程碑真实状态 + 阻塞原因）、
-  [`docs/repository-audit.md`](docs/repository-audit.md)（M0 审计）、
-  [`docs/decisions/`](docs/decisions/)（9 份 ADR）、[`docs/mcp.md`](docs/mcp.md)、
-  [`docs/skills.md`](docs/skills.md)、[`docs/workers.md`](docs/workers.md)、
-  [`docs/environment-setup.md`](docs/environment-setup.md)、`docs/research/`（3 份调研）。
+- 新增 `docs/roadmap.md`、`docs/repository-audit.md`、[`docs/decisions/`](docs/decisions/)、
+  [`docs/mcp.md`](docs/mcp.md)、[`docs/skills.md`](docs/skills.md)、[`docs/workers.md`](docs/workers.md)、
+  [`docs/environment-setup.md`](docs/environment-setup.md) 与 `docs/research/` 调研
+  （其中纯开发向文档已在 v1.3.0 产品化清理中移除）。
 - README 按真实能力重写（Agent-native 定位 + 逐项标注已验证/未验证/未实现）。
 
 ---

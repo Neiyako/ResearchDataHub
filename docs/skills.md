@@ -2,8 +2,8 @@
 
 > 面向使用者：把 ResearchDataHub 的四个 Agent Skill 装进 **Claude Code** 与 **OpenAI Codex**，
 > 并让它们通过 `rdh-mcp` 这 18 个 MCP 工具真正干活。
-> Skill 源码在 [`skills/`](../skills/)，双端规范与限制的调研见
-> [`docs/research/agent-skills-landscape.md`](research/agent-skills-landscape.md)。
+> Skill 源码在 [`skills/`](../skills/)，各客户端安装方式见
+> [`docs/agents/overview.md`](agents/overview.md)。
 
 ---
 

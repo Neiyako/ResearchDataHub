@@ -11,8 +11,8 @@ ResearchDataHub 是一个**模块化单体（modular monolith）**：单个 Pyth
 > `manifest`（SQLite + 租约/心跳）、`transfer`（HTTP/S3）、`sources`（CDS/NCAR/Registry）、
 > `planner`（YAML → 计划）、`scheduler`（原子领取 + 心跳 + 恢复 + 对账）、
 > `integrity`（六层检查链）、`storage`（staging→raw 原子提交）、`reporting`（报告/交付清单）。
-> 真实能力的边界（哪些已验证、哪些 NOT RUN）见 [README §2](../README.md) 与
-> [`docs/engineering-report.md`](engineering-report.md)。
+> 真实能力的边界（哪些已验证、哪些 NOT RUN）见 [README](../README.md) 与
+> [平台支持](platform-support.md)。
 
 ---
 
@@ -492,5 +492,5 @@ CLI 层（`cli/_console.py`）只把 `RdhError` 渲染为中文可读信息并�
 - 任务恢复（租约+心跳）：[`ADR-0004`](adr/ADR-0004-task-recovery-lease-heartbeat.md)
 - 存储布局与原子提交：[`ADR-0005`](adr/ADR-0005-staging-raw-quarantine-storage.md)
 - 完整性与 checksum 策略：[`ADR-0006`](adr/ADR-0006-integrity-check-layering.md)
-- 工程验收报告：[`docs/engineering-report.md`](engineering-report.md)
-- 测试策略：[`docs/testing-strategy.md`](testing-strategy.md)
+- 任务运行时：[`docs/architecture/task-runtime.md`](architecture/task-runtime.md)
+- Agent 协议：[`docs/architecture/agent-protocol.md`](architecture/agent-protocol.md)

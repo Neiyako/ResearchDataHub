@@ -31,7 +31,7 @@ CDS 不是静态文件目录，而是"提交请求 → 服务端排队生成 →
 * ``area`` 数组顺序：本实现采用 ``[north, west, south, east]``。**2026-11-04 已用真实
   产物验证**：提交非对称 bbox ``area=[45, 100, 30, 120]`` 的 t2m 请求，返回文件经 xarray
   校验 ``latitude ∈ [30, 45]``、``longitude ∈ [100, 120]``（61×81 格），与 [N,W,S,E] 一致。
-  证据：[`docs/M6-efficiency-benchmark.md`](../../../docs/M6-efficiency-benchmark.md) §3.1。
+  证据：2026-11-04 的真实产物测量（历史基准已从产品仓库移除，见 git 历史 v1.2.1）。
 * 结果校验和 ``file:checksum`` 的具体格式：无凭证时看不到结果对象，不能假设它是
   ``sha256:<hex>``；因此仅当它符合核心模型 ``<algo>:<hex>`` 形式时才填
   ``SourceAsset.checksum``，否则原样保留在 extensions 并标记未知。
@@ -128,7 +128,7 @@ _TEMPORAL_GRANULARITY: Final[dict[str, str]] = {
 }
 _AREA_ORDER: Final[tuple[str, ...]] = ("north", "west", "south", "east")
 # 2026-11-04 由真实产物反证（非对称 bbox [45,100,30,120] → lat 30..45 / lon 100..120），
-# 证据见 docs/M6-efficiency-benchmark.md §3.1。
+# 证据：2026-11-04 真实产物测量（历史基准见 git 历史 v1.2.1）。
 _AREA_ORDER_VERIFIED: Final[bool] = True
 _POLL_INTERVAL_SECONDS: Final[float] = 2.0
 _UNPROBED: Final[object] = object()

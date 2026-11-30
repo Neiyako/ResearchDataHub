@@ -30,9 +30,12 @@ import sys
 import typer
 
 from researchdatahub.cli._console import render_error
+from researchdatahub.cli.agent_cmd import register_agent_commands
 from researchdatahub.cli.config_cmd import register_config_commands
 from researchdatahub.cli.db_cmd import register_db_commands
+from researchdatahub.cli.doctor_cmd import register_doctor_command
 from researchdatahub.cli.file_cmd import register_file_commands
+from researchdatahub.cli.lifecycle_cmd import register_lifecycle_commands
 from researchdatahub.cli.plan_cmd import register_plan_commands
 from researchdatahub.cli.report_cmd import register_report_commands
 from researchdatahub.cli.request_cmd import register_request_commands
@@ -45,8 +48,7 @@ from researchdatahub.core.errors import RdhError
 __all__ = ["app", "main", "register_commands"]
 
 _HELP_EPILOG = (
-    "M1–M5 命令：version / config validate / source list / route / db / request / plan / "
-    "task / file verify / report。\n"
+    "入门：rdh init → rdh doctor → rdh agent list。\n"
     "采集链路：request validate → route plan → route evaluate → route select → "
     "plan create → task run → report generate。"
 )
@@ -54,7 +56,7 @@ _HELP_EPILOG = (
 app: typer.Typer = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="ResearchDataHub：多源科研数据采集与同步（M1–M5）。",
+    help="ResearchDataHub：多源科研数据采集与同步。",
     epilog=_HELP_EPILOG,
 )
 
@@ -68,6 +70,9 @@ def register_commands(target: typer.Typer) -> None:
         目标根应用；传入独立实例即可在不触碰全局 :data:`app` 的前提下构造子应用（便于测试）。
     """
     register_version_command(target)
+    register_lifecycle_commands(target)
+    register_doctor_command(target)
+    register_agent_commands(target)
     register_config_commands(target)
     register_source_commands(target)
     register_db_commands(target)

@@ -205,7 +205,7 @@ naive（无时区）时间直接拒绝。实测：`TemporalExtent(start=datetime
 | `MODELS_VERSION` | `"1.0"` | [`models.py:66`](../src/researchdatahub/core/models.py#L66) | 整套数据契约的版本，`rdh version` 期望打印它 |
 | `SCHEMA_VERSION` | `"1.0"` | [`models.py:69`](../src/researchdatahub/core/models.py#L69) | 单个模型的默认 `schema_version` 字段值 |
 | 每个模型的 `schema_version` | `Literal["1.0"] = "1.0"` | [`models.py:196`](../src/researchdatahub/core/models.py#L196) | 所有继承 `_Contract` 的模型都带这个字段 |
-| 包版本 `__version__` | `"1.2.1"` | [`src/researchdatahub/__init__.py`](../src/researchdatahub/__init__.py) | 软件版本，与契约版本**独立演进** |
+| 包版本 `__version__` | `"1.3.0"` | [`src/researchdatahub/__init__.py`](../src/researchdatahub/__init__.py) | 软件版本，与契约版本**独立演进** |
 
 校验逻辑在 `_check_schema_version`（[`models.py:102`](../src/researchdatahub/core/models.py#L102)）：
 值不等于 `MODELS_VERSION` 就直接抛错，错误信息里点名“Run the migration described in docs/data-contract.md”。
@@ -359,8 +359,8 @@ def scientific_identity(self) -> tuple[object, ...]:
 - `VariableSpec.long_name` / `standard_name` / `cell_methods`：描述性文字，不参与判等。
   > ⚠️ 已知局限：`cell_methods`（如 `time: mean`）在 CF 规范中**确实**影响统计含义。
   > 当前 `scientific_identity()` 不包含它；若两个源对同一变量填了不同的 `cell_methods`，可能被判等价。
-  > 这是 M0 的已知取舍，缓解手段是 `time_definition` 字段承载主要的时间统计约定。M1 是否纳入，
-  > 见 [`docs/development-plan.md`](development-plan.md) 的风险条目；**它尚未实现，不要假定已覆盖**。
+  > 这是 M0 的已知取舍，缓解手段是 `time_definition` 字段承载主要的时间统计约定；
+  > **它尚未实现，不要假定已覆盖**。
 
 ### 9.5 `fingerprint()` 不是科学等价判定
 

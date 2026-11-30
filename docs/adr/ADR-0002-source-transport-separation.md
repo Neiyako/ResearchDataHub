@@ -114,8 +114,9 @@ CDS 看似打破了"传输就是 GET"的假设。处理方式是：
 如果 URL 在下载过程中过期（CDS 常见），传输层抛 `RetryableTransportError`，
 状态机进入 `RETRY_WAIT`；重试前调度器会**重新走一次发现**以获得新 URL。
 
-> **注意**：上面描述的是契约允许的形态，`CdsApiSource` 与 `CdsApiTransport` 在 M0 **尚未实现**，
-> 计划在 M1 交付（见 [`docs/development-plan.md`](../development-plan.md)）。
+> **注意**：上面描述的是契约允许的形态；当前实现见
+> [`src/researchdatahub/sources/cds.py`](../../src/researchdatahub/sources/cds.py) 与
+> [`src/researchdatahub/transfer/cds_api.py`](../../src/researchdatahub/transfer/cds_api.py)。
 
 ---
 

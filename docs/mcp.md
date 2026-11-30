@@ -20,7 +20,8 @@
 
 ```bash
 pip install -e '.[mcp]'      # 装 MCP SDK（可选依赖，缺席时服务器报结构化错误而不是崩溃）
-rdh profile add rdh --command rdh-mcp   # 以 Claude Code 为例，把本服务注册为 MCP server
+claude mcp add --transport stdio --env RDH_ROOT="$HOME/.rdh" rdh-mcp -- rdh-mcp
+# 查看其它客户端的配置片段：rdh agent config --client codex
 ```
 
 ### 1.2 `python -m`（开发态，支持 `--root`）

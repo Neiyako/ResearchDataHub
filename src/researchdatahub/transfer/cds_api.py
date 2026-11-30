@@ -34,7 +34,7 @@
   请求正文；但 ``origin_uri`` 会作为续传身份写进本地 sidecar（``~/.rdh`` 暂存区）。
   不要把这类 URL 粘贴进文档、issue 或聊天记录。
 * 本次**没有**用真实 CDS 请求在调度器内跑过端到端（需要 CDS 凭证与实际排队），因此
-  README 与 ``docs/development-plan.md`` 里该链路仍如实标为 NOT RUN。
+  README 与 [平台支持](../../../docs/platform-support.md) 里该链路仍如实标为未验证。
 """
 
 from __future__ import annotations

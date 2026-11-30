@@ -36,8 +36,9 @@ from rich.table import Table
 
 from researchdatahub.cli._console import con_console, err_console, render_error
 from researchdatahub.core.errors import RdhError
+from researchdatahub.core.models import DatabaseStatus
 
-__all__ = ["DEFAULT_DEFAULTS_PATH", "register_db_commands"]
+__all__ = ["DEFAULT_DEFAULTS_PATH", "register_db_commands", "render_status"]
 
 #: 默认的全局配置文件路径（相对当前工作目录）。
 DEFAULT_DEFAULTS_PATH: Path = Path("configs/defaults.yaml")
@@ -84,6 +85,29 @@ def _prepare_storage_dirs(defaults_path: Path | None, storage_root: str | None) 
         str(backend.temp_dir),
         str(backend.archive_dir),
     )
+
+
+def render_status(snapshot: DatabaseStatus) -> None:
+    """打印数据库状态快照（``rdh db status`` 与 ``rdh status`` 共用）。"""
+    table = Table(title="Manifest 数据库状态")
+    table.add_column("项", style="bold")
+    table.add_column("值")
+    table.add_row("路径", snapshot.db_path)
+    table.add_row("schema 版本", str(snapshot.db_schema_version))
+    table.add_row("journal_mode", snapshot.journal_mode)
+    table.add_row("foreign_keys", "on" if snapshot.foreign_keys else "off")
+    table.add_row("文件记录", str(snapshot.file_count))
+    table.add_row("校验失败", str(snapshot.integrity_failures))
+    counts = ", ".join(
+        f"{state}={count}" for state, count in snapshot.task_counts.items() if count
+    )
+    table.add_row("任务状态", counts or "（无任务）")
+    con_console.print(table)
+    if snapshot.delivery_ready_requests:
+        con_console.print(
+            "可交付请求：" + ", ".join(snapshot.delivery_ready_requests),
+        )
+    err_console.print("[dim]提示：status 只读，不修改任何数据。[/]", highlight=False)
 
 
 def register_db_commands(app: typer.Typer) -> None:
@@ -158,22 +182,4 @@ def register_db_commands(app: typer.Typer) -> None:
             render_error(exc)
             raise typer.Exit(code=EXIT_FAILED) from exc
 
-        table = Table(title="Manifest 数据库状态")
-        table.add_column("项", style="bold")
-        table.add_column("值")
-        table.add_row("路径", snapshot.db_path)
-        table.add_row("schema 版本", str(snapshot.db_schema_version))
-        table.add_row("journal_mode", snapshot.journal_mode)
-        table.add_row("foreign_keys", "on" if snapshot.foreign_keys else "off")
-        table.add_row("文件记录", str(snapshot.file_count))
-        table.add_row("校验失败", str(snapshot.integrity_failures))
-        counts = ", ".join(
-            f"{state}={count}" for state, count in snapshot.task_counts.items() if count
-        )
-        table.add_row("任务状态", counts or "（无任务）")
-        con_console.print(table)
-        if snapshot.delivery_ready_requests:
-            con_console.print(
-                "可交付请求：" + ", ".join(snapshot.delivery_ready_requests),
-            )
-        err_console.print("[dim]提示：db status 只读，不修改任何数据。[/]", highlight=False)
+        render_status(snapshot)

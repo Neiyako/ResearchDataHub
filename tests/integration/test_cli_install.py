@@ -34,7 +34,7 @@ def test_entry_point_is_installed() -> None:
     """安装后 rdh 必须存在于 PATH 或项目 venv/bin 中。"""
     assert RDH is not None, (
         "未找到 rdh：请先执行 `.venv/bin/pip install -e .`。"
-        "若仓库缺少 README.md，hatchling 会拒绝构建（见 docs/M0-verification.md）。"
+        "若仓库缺少 README.md，hatchling 会拒绝构建。"
     )
 
 

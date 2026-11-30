@@ -54,7 +54,7 @@ data-discovery ──→ environment-setup ──→ data-acquisition ──→ 
 
 ## 同一份 SKILL.md 双端复用的已知限制
 
-调研细节见 [`docs/research/agent-skills-landscape.md`](../docs/research/agent-skills-landscape.md)，此处只列必然影响的几条：
+安装与客户端差异见 [`docs/agents/overview.md`](../docs/agents/overview.md)。
 
 1. **frontmatter 只用标准字段**：本仓库四个 SKILL.md 只用 `name` + `description` + `metadata`（标准 6 字段的子集），
    因此同时通过 Claude Code 的 frontmatter 校验与 Codex 的校验器。
