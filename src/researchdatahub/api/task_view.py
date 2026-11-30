@@ -113,7 +113,9 @@ def _year_month_range(start: object, end: object) -> str:
         return ""
     if last is not None:
         last = last - timedelta(days=1)
-    if last is None or (first.year == last.year and first.month == last.month):
+    if last is None or last < first:
+        last = first
+    if last.year == first.year and last.month == first.month:
         return f"{first.year}年{first.month}月"
     return f"{first.year}年{first.month}月-{last.year}年{last.month}月"
 
