@@ -202,6 +202,11 @@ export const api = {
       `/api/downloads/views/${viewId}/cleanup-files`,
       { confirm }
     ),
+  renameFiles: (viewId: string, confirm = false) =>
+    post<{ dry_run: boolean; files: number; message: string; failed?: string[] }>(
+      `/api/downloads/views/${viewId}/rename-files`,
+      { confirm }
+    ),
 
   sourceStatus: () =>
     get<{ sources: SourceRuntimeStatus[]; config_ready: boolean; config_error: string | null }>(

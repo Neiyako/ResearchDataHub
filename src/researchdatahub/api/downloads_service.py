@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -281,6 +282,110 @@ def cleanup_files(
                 if archived
                 else "；记录保留，可重试清理。"
             )
+        ),
+    }
+
+
+_UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\s]+')
+
+
+def _safe_stem(text: str) -> str:
+    return _UNSAFE_NAME.sub("_", text).strip("._-") or "download"
+
+
+def rename_files(
+    ctx: AppContext, view_id: str, *, confirm: bool = False
+) -> dict[str, object]:
+    """按任务标题重命名已完成文件；``confirm=False`` 只预演。"""
+    detail = _require_view(ctx, view_id)
+    active = [
+        str(task["task_id"])
+        for task in detail["tasks"]
+        if str(task["state"]) in _ACTIVE_STATES
+    ]
+    if active:
+        raise RdhError(
+            "cannot rename files while the task is still downloading",
+            detail={"view_id": view_id, "active_tasks": active[:10]},
+        )
+    view = detail.get("view") or {}
+    title = str(view.get("title") or "").strip()
+    if not title:
+        raise RdhError("download view has no title", detail={"view_id": view_id})
+    stem = _safe_stem(title)[:150]
+    roots = _allowed_roots(ctx, detail)
+
+    targets: list[dict[str, object]] = []
+    used: set[str] = set()
+    index = 0
+    for item in detail["files"]:
+        if item.get("deleted"):
+            continue
+        path = Path(str(item["local_path"]))
+        if not path.is_file() or not _under_any_root(path, roots):
+            continue
+        index += 1
+        ext = "".join(path.suffixes) or ""
+        candidate = f"{stem}{ext}" if index == 1 else f"{stem}_{index}{ext}"
+        serial = 2
+        while candidate in used:
+            candidate = f"{stem}_{index}_{serial}{ext}"
+            serial += 1
+        used.add(candidate)
+        new_path = path.with_name(candidate)
+        targets.append(
+            {
+                "file_id": str(item["file_id"]),
+                "old_path": str(path),
+                "new_path": str(new_path),
+                "conflict": new_path.exists() and new_path != path,
+            }
+        )
+    if not confirm:
+        return {
+            "view_id": view_id,
+            "dry_run": True,
+            "files": len(targets),
+            "targets": targets[:50],
+            "message": (
+                f"将重命名 {len(targets)} 个文件，例如："
+                f"{targets[0]['new_path'] if targets else '-'}"
+            ),
+        }
+    renamed: list[str] = []
+    failed: list[str] = []
+    repository = ctx.repository()
+    try:
+        for item in targets:
+            old = Path(str(item["old_path"]))
+            new = Path(str(item["new_path"]))
+            if old == new:
+                continue
+            if new.exists():
+                failed.append(f"{new}: 目标已存在，已跳过")
+                continue
+            try:
+                old.rename(new)
+                sidecar = old.with_name(old.name + ".commit.json")
+                if sidecar.is_file():
+                    sidecar.rename(new.with_name(new.name + ".commit.json"))
+                repository.relocate_file(str(item["file_id"]), new_path=str(new))
+            except OSError as exc:
+                failed.append(f"{new}: {exc}")
+                continue
+            renamed.append(str(new))
+    finally:
+        repository.close()
+    return {
+        "view_id": view_id,
+        "dry_run": False,
+        "files": len(renamed),
+        "renamed": renamed[:50],
+        "failed": failed,
+        "message": (
+            f"已重命名 {len(renamed)} 个文件"
+            + (f"，{len(failed)} 个失败" if failed else "")
+            + "。"
         ),
     }
 

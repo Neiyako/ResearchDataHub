@@ -500,6 +500,21 @@ async function cleanup(view: DownloadView) {
   })
 }
 
+async function renameFiles(view: DownloadView) {
+  await withBusy(async () => {
+    const preview = await api.renameFiles(view.view_id, false)
+    if (!preview.files) {
+      flash.value = '没有可重命名的文件。'
+      return
+    }
+    const ok = window.confirm(`${preview.message}\n\n按任务名称重命名磁盘文件，继续？`)
+    if (!ok) return
+    const result = await api.renameFiles(view.view_id, true)
+    flash.value = result.message
+    await reloadViews()
+  })
+}
+
 async function batchRetryFailed() {
   const chosen = views.value.filter((view) => selected.value.has(view.view_id))
   await withBusy(async () => {
@@ -744,6 +759,14 @@ async function batchArchive() {
               </button>
               <button class="btn sm" :disabled="busy" @click="revalidate(view)">重新验证</button>
               <button class="btn sm ghost" :disabled="busy" @click="reveal(view)">打开存储目录</button>
+              <button
+                v-if="view.completed_files"
+                class="btn sm ghost"
+                :disabled="busy"
+                @click="renameFiles(view)"
+              >
+                重命名文件
+              </button>
               <button
                 v-if="view.failed_files || view.quarantined_files"
                 class="btn sm"

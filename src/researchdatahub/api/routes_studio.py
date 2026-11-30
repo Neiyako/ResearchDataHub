@@ -883,6 +883,16 @@ def cleanup_download_files(
     return cleanup_files(ctx, view_id, confirm=body.confirm)
 
 
+@router.post("/downloads/views/{view_id}/rename-files")
+def rename_download_files(
+    view_id: str, body: CleanupRequest, ctx: Context
+) -> dict[str, object]:
+    """按任务标题重命名已完成文件（``confirm=false`` 只预演）。"""
+    from researchdatahub.api.downloads_service import rename_files
+
+    return rename_files(ctx, view_id, confirm=body.confirm)
+
+
 # --------------------------------------------------------------------------- #
 # 数据源隔离执行状态（第三轮 §3.4）
 # --------------------------------------------------------------------------- #

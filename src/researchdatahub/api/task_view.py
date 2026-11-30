@@ -105,6 +105,34 @@ def _years(start: object, end: object) -> str:
     return f"{first.year}–{last.year}"
 
 
+def _year_month_range(start: object, end: object) -> str:
+    """把闭开时间区间压成中文年月；``end`` 往前一天，避免显示成下一个月。"""
+    first = _parse_iso(start)
+    last = _parse_iso(end)
+    if first is None:
+        return ""
+    if last is not None:
+        last = last - timedelta(days=1)
+    if last is None or (first.year == last.year and first.month == last.month):
+        return f"{first.year}年{first.month}月"
+    return f"{first.year}年{first.month}月-{last.year}年{last.month}月"
+
+
+def _region_label(metadata: dict[str, Any]) -> str:
+    """把空间范围写成可读坐标，例如 ``25–40°N, 70–105°E``。"""
+    spatial = metadata.get("spatial_extent")
+    if not isinstance(spatial, dict):
+        return ""
+    try:
+        west = float(spatial["west"])
+        east = float(spatial["east"])
+        south = float(spatial["south"])
+        north = float(spatial["north"])
+    except (KeyError, TypeError, ValueError):
+        return ""
+    return f"{south:g}–{north:g}°N, {west:g}–{east:g}°E"
+
+
 def derive_title(metadata: dict[str, Any], fallback: str) -> tuple[str, str]:
     """生成用户可读标题，返回 ``(title, description)``。
 
@@ -133,9 +161,12 @@ def derive_title(metadata: dict[str, Any], fallback: str) -> tuple[str, str]:
     coverage = metadata.get("temporal_coverage")
     period = ""
     if isinstance(coverage, dict):
-        period = _years(coverage.get("start"), coverage.get("end"))
-    parts = [part for part in (product, variable_part, period) if part]
-    title = " · ".join(parts) if parts else fallback
+        period = _year_month_range(coverage.get("start"), coverage.get("end"))
+    region = _region_label(metadata)
+    head = " ".join(
+        part for part in (product, region, f"{period}数据" if period else "") if part
+    )
+    title = (head + (f"（变量：{variable_part}）" if variable_part else "")).strip() or fallback
     description_parts = []
     if fallback and fallback not in title:
         description_parts.append(fallback)
