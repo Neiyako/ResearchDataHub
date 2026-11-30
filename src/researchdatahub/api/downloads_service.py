@@ -287,7 +287,7 @@ def cleanup_files(
 
 
 _UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\s]+')
-_NAME_SEPARATORS = re.compile(r"[（），,、–—]+")
+_NAME_SEPARATORS = re.compile(r"[（），,、–—：]+")
 
 
 def _safe_stem(text: str) -> str:
