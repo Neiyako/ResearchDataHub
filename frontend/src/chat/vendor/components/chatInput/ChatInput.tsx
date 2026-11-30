@@ -62,6 +62,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
+  // 组词结束后的短保护窗口：某些浏览器先结束 composition 再派发 keydown，
+  // 紧接的那次 Enter 仍是选词确认，不能当成发送。
+  const compositionEndAtRef = useRef(0)
+  const IME_COMMIT_GUARD_MS = 150
 
   useLayoutEffect(() => {
     const toggles = togglesRef.current
@@ -179,6 +183,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           disabled={importingHistory}
           value={text}
           onChange={(event) => setText(event.target.value)}
+          onCompositionStart={() => {
+            compositionEndAtRef.current = 0
+          }}
+          onCompositionEnd={() => {
+            compositionEndAtRef.current = Date.now()
+          }}
           onMouseDown={(event) => {
             // 首次点击时手动聚焦，避免 Safari 把整个页面滚到输入框位置。
             if (isMobile && event.button === 0 && document.activeElement !== event.currentTarget) {
@@ -187,8 +197,21 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             }
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (event.key !== 'Enter' || event.shiftKey) {
+              return
+            }
+            const native = event.nativeEvent
+            // 输入法正在选词：这次 Enter 属于输入法，绝不能发送。
+            if (native.isComposing || native.keyCode === 229) {
+              return
+            }
+            // 组词刚结束：这一次 Enter 只用于确认候选，不发送也不换行。
+            if (Date.now() - compositionEndAtRef.current < IME_COMMIT_GUARD_MS) {
               event.preventDefault()
+              return
+            }
+            event.preventDefault()
+            if (text.trim() && canSend) {
               send()
             }
           }}

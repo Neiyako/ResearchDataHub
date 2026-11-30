@@ -3,6 +3,42 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] — Google Earth Engine 数据源适配器
+
+### Added
+
+- **GEE 数据源适配器**（`researchdatahub.sources.gee`）：把 `DatasetRequest` 翻译为
+  `GeeExportSpec`，走 `submit → poll → result` 生命周期，支持 Service Account JSON
+  （路径或环境变量内容）与 OAuth authorized-user JSON；凭据只在本机读取，不进入日志/响应。
+- **新访问路径 `gee_export`**：GEE 产物是 Export 任务（Drive / Cloud Storage），
+  不是静态 HTTP 文件；计划器把它与 `cds_api` 一样视为服务端生成型路由。
+- **类型化 GEE 配置**（`GeeSourceConfig`）：`project`、`service_account_file` /
+  `service_account_env` / `oauth_credentials_file`、`export_destination`、
+  `gcs_bucket`、`drive_folder`、`scale_meters`、`file_format`、`asset_ids`、
+  `asset_kinds`、`collection_reducer`、`band_names`。
+- **结构化失败分类**：`missing_dependency` / `missing_credentials` / `missing_project` /
+  `authentication` / `permission` / `dataset_not_found` / `export_failed` / `timeout` /
+  `artifact_size_unknown` / `unsupported_asset_kind` / `invalid_response`，写入
+  `detail["gee.classification"]`；产物大小未知时拒绝把 0 当成已知大小。
+- 可选依赖：`pip install "researchdatahub[gee]"`（`earthengine-api`）。
+- 测试：`tests/unit/test_sources/test_gee.py` 覆盖请求翻译、认证引用、提交/轮询/结果、
+  失败分类、配置加载与凭据不泄漏；全部使用本地假桥接，**不访问真实 GEE**。
+- 文档：`docs/guides/DATA_SOURCE_SETUP.md` GEE 章节、
+  `docs/architecture/GEE_EXPORT_ROUTE.md`。
+
+### Changed
+
+- `sources/registry.py` 注册 `"gee"` 工厂；`planner` 将 `GEE_EXPORT` 纳入生成型路由，
+  并把 `gs://` 结果地址视为可获取的真实产物。
+- `source_setup` 的 GEE 预置改为 `implemented=true`；未配置 project / 凭据引用时显示
+  「未配置（缺少凭据）」，测试连通性只代表网络可达。
+
+### Notes
+
+- 真实 GEE 认证、Export 提交与 Drive/GCS 产物查询在本工作区**未执行（NOT_RUN）**：
+  需要用户提供 Google Cloud 项目与 Service Account 后才可验证。
+- Drive/GCS 产物的传输与完整性校验仍由后续传输层负责；当前只验证到"拿到产物 URI 与大小"。
+
 ## [Unreleased] — DeepSeek 官方聊天集成与凭据向导（第四轮盲测）
 
 ### Added

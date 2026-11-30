@@ -70,7 +70,9 @@ __all__ = [
 DEFAULT_MAX_ATTEMPTS: Final[int] = 3
 """``retry.max_attempts`` 缺省值；计划里每个任务都必须显式携带该值。"""
 
-_GENERATED_ROUTES: Final[frozenset[AccessRoute]] = frozenset({AccessRoute.CDS_API})
+_GENERATED_ROUTES: Final[frozenset[AccessRoute]] = frozenset(
+    {AccessRoute.CDS_API, AccessRoute.GEE_EXPORT}
+)
 """服务端生成型访问路径：资产代表"一次远端请求"，不是静态文件。"""
 
 _SECONDS_PER_YEAR: Final[float] = 365.25 * 86400.0
@@ -675,15 +677,16 @@ def _task_id(plan_stub: str, asset: SourceAsset) -> str:
 
 
 def _is_live_result_url(asset: SourceAsset) -> bool:
-    """判断资产是否已携带**可直接下载的真实结果地址**。
+    """判断资产是否已携带**可直接获取的真实结果地址**。
 
-    区分两种 ``cds_api`` 资产：
+    区分两种生成型资产：
 
-    * **结果资产**：``CDSAdapter._discover_assets`` 已经走完 submit→poll→results，
-      ``origin_uri`` 是 CDS 返回的签名下载 URL，且 ``size_bytes`` 已知（> 0）。
+    * **结果资产**：适配器已经走完 submit→poll→result，``origin_uri`` 是 CDS 返回的
+      签名下载 URL 或 GEE 的 Drive/GCS 产物地址，且 ``size_bytes`` 已知（> 0）。
       这类资产**必须原样保留**——改写 ``origin_uri`` 会让传输层拿不到可下载地址。
     * **请求模板**：调用方只给了"要什么"（时间范围/数据集），还没有提交任何请求。
-      这类资产需要在这里生成请求单元（``cds://`` + 生命周期扩展），由后续流程提交。
+      这类资产需要在这里生成请求单元（``cds://`` / ``gee://`` + 生命周期扩展），
+      由后续流程提交。
 
     判别依据是"有没有真实的字节数"：结果地址必然带已知 ``size_bytes``，
     模板资产的尺寸在请求提交前无从得知（``size_bytes == 0``）。
@@ -691,10 +694,10 @@ def _is_live_result_url(asset: SourceAsset) -> bool:
     Returns
     -------
     bool
-        ``True`` 表示已有可直接 GET 的地址（不得再改写）。
+        ``True`` 表示已有可直接获取的地址（不得再改写）。
     """
     parts = urlsplit(asset.origin_uri)
-    if parts.scheme not in {"http", "https"} or not parts.hostname:
+    if parts.scheme not in {"http", "https", "gs"} or not parts.hostname:
         return False
     return asset.size_bytes > 0
 
@@ -718,7 +721,7 @@ def _split_asset(
     # 已有签名结果 URL 的资产（数据源已完成 submit→poll→results）**必须原样保留**：
     # 把它改写成 ``cds://`` 模板会让传输层拿不到可下载的地址，任务必然失败。
     # 只有"尚未提交的模板资产"才需要在这里生成请求单元。
-    if asset.access_route is AccessRoute.CDS_API and _is_live_result_url(asset):
+    if asset.access_route in _GENERATED_ROUTES and _is_live_result_url(asset):
         extensions: dict[str, JsonValue] = dict(asset.metadata.extensions)
         extensions["planner.split_granularity"] = granularity.value
         extensions["planner.time_window"] = {
@@ -732,7 +735,12 @@ def _split_asset(
 
     suffix_start = f"{start.year:04d}{start.month:02d}{start.day:02d}"
     suffix_end = f"{end.year:04d}{end.month:02d}{end.day:02d}"
-    scheme = "cds" if asset.access_route is AccessRoute.CDS_API else "generated"
+    if asset.access_route is AccessRoute.CDS_API:
+        scheme = "cds"
+    elif asset.access_route is AccessRoute.GEE_EXPORT:
+        scheme = "gee"
+    else:
+        scheme = "generated"
     origin_uri = f"{scheme}://{asset.source_id}/{asset.dataset_id}/{suffix_start}-{suffix_end}"
     extensions = dict(asset.metadata.extensions)
     extensions["planner.split_granularity"] = granularity.value
@@ -753,6 +761,14 @@ def _split_asset(
             "note": "服务端生成型数据：提交请求→轮询→结果文件；不是静态 URL",
         }
         extensions["cds.request_lifecycle"] = lifecycle
+    elif asset.access_route is AccessRoute.GEE_EXPORT:
+        extensions["gee.request_lifecycle"] = {
+            "mode": "submit_poll_result",
+            "submit": "gee_export.submit",
+            "poll": "gee_export.poll",
+            "result": "gee_export.destination",
+            "note": "GEE Export 任务：提交→轮询→Drive/GCS 产物；不是静态 URL",
+        }
     metadata = asset.metadata.model_copy(
         update={"origin_uri": origin_uri, "extensions": extensions}
     )

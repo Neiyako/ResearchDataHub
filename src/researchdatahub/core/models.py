@@ -122,6 +122,7 @@ class AccessRoute(StrEnum):
     GLOBUS = "globus"
     ZARR = "zarr"
     CDS_API = "cds_api"
+    GEE_EXPORT = "gee_export"
     LOCAL = "local"
 
 

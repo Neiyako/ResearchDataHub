@@ -327,27 +327,41 @@ class LocalToolbox:
     def _configured_ids(self) -> set[str]:
         return set(self._ctx.sources_config.sources) if self._ctx.sources_config else set()
 
+    def _preset_view(self, preset: object) -> dict[str, object]:
+        """单个预置源的状态：把该源的加载错误合并成 ``CONFIG_ERROR``。
+
+        配置是按源隔离加载的，因此这里只影响出错的那一个源；模型看到的状态与
+        数据源页一致，不会因为一个源缺凭据而认为"所有源都不可用"。
+        """
+        source_id = str(getattr(preset, "source_id", ""))
+        view = dict(
+            preset_status(
+                preset,  # type: ignore[arg-type]
+                configured=self._ctx.sources_config is not None,
+                configured_ids=self._configured_ids(),
+                error=self._ctx.sources_error,
+            )
+        )
+        reason = self._ctx.sources_errors.get(source_id)
+        if reason is not None:
+            view.update(status="CONFIG_ERROR", status_label="配置错误", next_action=reason)
+        return view
+
     def _list_data_sources(self, _arguments: Mapping[str, object]) -> dict[str, object]:
         described = describe_sources(self._ctx)
         raw_sources = described.get("sources")
         sources = raw_sources if isinstance(raw_sources, list) else []
-        configured_ids = self._configured_ids()
-        presets = [
-            preset_status(
-                preset,
-                configured=self._ctx.sources_config is not None,
-                configured_ids=configured_ids,
-                error=self._ctx.sources_error,
-            )
-            for preset in SOURCE_PRESETS
-        ]
+        presets = [self._preset_view(preset) for preset in SOURCE_PRESETS]
         return {
             "config_ready": described.get("ready", False),
             "config_error": described.get("error"),
+            "config_errors": dict(self._ctx.sources_errors),
             "presets": [
                 {
                     "source_id": item["source_id"],
                     "status": item["status"],
+                    "status_label": item.get("status_label"),
+                    "next_action": item.get("next_action"),
                     "implemented": item["implemented"],
                 }
                 for item in presets
@@ -368,13 +382,7 @@ class LocalToolbox:
         preset = next((item for item in SOURCE_PRESETS if item.source_id == source_id), None)
         if preset is None:
             raise RdhError("unknown source", detail={"source_id": source_id})
-        configured_ids = self._configured_ids()
-        return preset_status(
-            preset,
-            configured=self._ctx.sources_config is not None,
-            configured_ids=configured_ids,
-            error=self._ctx.sources_error,
-        )
+        return self._preset_view(preset)
 
     def _test_source_connection(self, arguments: Mapping[str, object]) -> dict[str, object]:
         source_id = str(arguments.get("source_id") or "")
@@ -461,16 +469,7 @@ class LocalToolbox:
     # -- 环境与动作 ------------------------------------------------------ #
     def _get_environment_status(self, _arguments: Mapping[str, object]) -> dict[str, object]:
         described = describe_sources(self._ctx)
-        configured_ids = self._configured_ids()
-        presets = [
-            preset_status(
-                preset,
-                configured=self._ctx.sources_config is not None,
-                configured_ids=configured_ids,
-                error=self._ctx.sources_error,
-            )
-            for preset in SOURCE_PRESETS
-        ]
+        presets = [self._preset_view(preset) for preset in SOURCE_PRESETS]
         usage = shutil.disk_usage(self._ctx.storage_root)
         proxy = describe_proxy(self._ctx.ai_home)
         proxy_system = proxy.get("system")

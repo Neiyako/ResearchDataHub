@@ -136,7 +136,10 @@ qualification/benchmark 经验。`probe=true` 只对 https endpoint 做低字节
 | reanalysis-era5-pressure-levels | cds | ✅ clwc/ciwc/t/u/v | 1940→近实时 | 全球 0.25° | pressure | cds_api | 已验证（真实下载） |
 | ds633.0 | ncar | ✅（整文件） | … | 全球 0.25° | pressure | https | 已验证（整文件） |
 
-**建议**：小区域子集走 CDS（服务端生成、体积小）；需要整月全域原始文件走 NCAR。
+**建议（实测 2026-11-30）**：小区域子集、时间 ≤ 1 个月、要立即开始 → **NCAR**（NCSS 子集，
+无队列）；整年/多年、多变量、可挂机等待、要官方权威版本 → **CDS**。CDS 单请求 ≤ 6 天 × 全层
+（约 5,300 场 / 0.2 GB），超过即 403；NCAR 子集单请求 ≤ 6 小时 × 全层（约 222 场 / 8 MB），
+并发 ≤ 2。完整裁剪规则见 `data-acquisition` §1.2。
 **请确认**：用下面这个方案继续吗？（确认后我进入 environment-setup，检查凭证与依赖）
 ```
 

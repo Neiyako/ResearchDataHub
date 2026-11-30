@@ -88,9 +88,18 @@ def _dataset_entries(
 
 
 def _configuration_note(context: McpContext) -> str | None:
+    notes: list[str] = []
     if context.sources_config is None:
-        return "no sources configuration is loaded; dataset discovery is unavailable"
-    return None
+        notes.append("no sources configuration is loaded; dataset discovery is unavailable")
+    if context.sources_errors:
+        detail = "; ".join(
+            f"{source_id}: {reason}" for source_id, reason in sorted(context.sources_errors.items())
+        )
+        notes.append(
+            "some data sources failed to load and are unavailable (other sources are unaffected): "
+            + detail
+        )
+    return "; ".join(notes) or None
 
 
 def search_datasets(context: McpContext, arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -124,6 +133,7 @@ def search_datasets(context: McpContext, arguments: Mapping[str, Any]) -> dict[s
         "total": len(matched),
         "truncated": len(matched) > limit,
         "source": "configuration",
+        "config_errors": dict(context.sources_errors),
     }
     if note is not None:
         payload["note"] = note
@@ -274,6 +284,7 @@ def get_provider_capabilities(context: McpContext, arguments: Mapping[str, Any])
     payload: dict[str, Any] = {
         "providers": providers,
         "optional_capabilities": describe_available_capabilities(),
+        "config_errors": dict(context.sources_errors),
         "credential_policy": (
             "credentials are never returned; only missing credential KEY NAMES are reported"
         ),
@@ -328,6 +339,7 @@ def get_route_status(context: McpContext, arguments: Mapping[str, Any]) -> dict[
         "routes": routes,
         "total": len(routes),
         "probe": {"requested": probe, "performed": False},
+        "config_errors": dict(context.sources_errors),
     }
     if probe:
         payload["probe"] = _probe_routes(routes, timeout_seconds=timeout)

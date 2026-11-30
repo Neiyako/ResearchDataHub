@@ -222,10 +222,12 @@ class LocalRouteProvider(RouteProvider):
 def describe_sources(ctx: AppContext) -> dict[str, object]:
     """Source & Route 页面数据：每个源的实现状态与可用传输。"""
     entries: list[dict[str, object]] = []
+    errors = dict(ctx.sources_errors)
     if ctx.sources_config is None:
         return {
             "ready": False,
             "error": ctx.sources_error,
+            "config_errors": errors,
             "sources": entries,
         }
     for source_id, config in sorted(ctx.sources_config.sources.items()):
@@ -236,6 +238,7 @@ def describe_sources(ctx: AppContext) -> dict[str, object]:
                 "adapter": getattr(config, "adapter", "unknown"),
                 "enabled": bool(getattr(config, "enabled", False)),
                 "implemented": bool(getattr(config, "implemented", False)),
+                "config_error": errors.get(source_id),
                 "transports": [
                     {
                         "route": binding.route.value,
@@ -248,4 +251,18 @@ def describe_sources(ctx: AppContext) -> dict[str, object]:
                 ),
             }
         )
-    return {"ready": True, "error": None, "sources": entries}
+    # 加载失败的源没有配置对象，也要出现在列表里，否则界面会"少一行"而不是"报一行错"。
+    for source_id, reason in sorted(errors.items()):
+        entries.append(
+            {
+                "source_id": source_id,
+                "display_name": source_id,
+                "adapter": "unavailable",
+                "enabled": False,
+                "implemented": False,
+                "config_error": reason,
+                "transports": [],
+                "usable_routes": [],
+            }
+        )
+    return {"ready": True, "error": None, "config_errors": errors, "sources": entries}

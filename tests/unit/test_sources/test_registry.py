@@ -88,10 +88,10 @@ def _test_config(source_id: str = "src_a", *, healthy: bool = True) -> SourceCon
 
 
 def test_default_factories_cover_known_adapters():
-    """内建工厂表是唯一源类型清单（cds + rda/ncar 别名）。"""
-    assert set(DEFAULT_FACTORIES) == {"cds", "rda", "ncar"}
+    """内建工厂表是唯一源类型清单（cds + gee + rda/ncar 别名）。"""
+    assert set(DEFAULT_FACTORIES) == {"cds", "gee", "rda", "ncar"}
     registry = SourceRegistry.with_defaults()
-    assert registry.adapter_types == ("cds", "ncar", "rda")
+    assert registry.adapter_types == ("cds", "gee", "ncar", "rda")
 
 
 def test_registration_rules():
@@ -272,5 +272,5 @@ def test_registry_has_no_per_source_if_branches():
             for item in [node.left, *node.comparators]
             if isinstance(item, ast.Constant) and isinstance(item.value, str)
         ]
-        offenders.extend(value for value in constants if value in {"ncar", "cds", "rda"})
+        offenders.extend(value for value in constants if value in {"ncar", "cds", "rda", "gee"})
     assert offenders == []

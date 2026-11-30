@@ -55,7 +55,8 @@ sources:
         implemented: false
         options:
           zarr.chunk_cache_mb: 256
-    endpoint: https://rda.ucar.edu
+    # 实际数据与 API 主机是 GDEX；旧门户 rda.ucar.edu 仅用于账号与受限数据集授权，可能 503。
+    endpoint: https://gdex.ucar.edu
     rate_limit_per_minute: 30
     extensions:
       # 逻辑数据集 -> GDEX 文件组（gindex）。变量到 gindex 没有机器可读映射，
@@ -107,3 +108,45 @@ sources:
     extensions:
       # 逻辑数据集 -> CDS 数据集名。单个 data 源名可直接给；多数据集用 cds.dataset_names 映射。
       cds.dataset_name: reanalysis-era5-pressure-levels
+
+  # ------------------------------------------------------------------------- #
+  # Google Earth Engine（默认注释：取消注释前先设置环境变量）
+  #
+  #   export GOOGLE_APPLICATION_CREDENTIALS="$HOME/.config/rdh/gee-service-account.json"
+  #
+  # 关键点：
+  #   * service_account_file 只写 env: 引用，Service Account JSON 不进入本文件；
+  #   * 也可以写 service_account_env（只写变量名，内容由环境变量提供）；
+  #   * GEE 产物是 Export 任务，export_destination=gcs 时必须给 gcs_bucket；
+  #   * image_collection 必须显式给 collection_reducer，不替用户决定归约方式。
+  # ------------------------------------------------------------------------- #
+  # gee:
+  #   provider: Google Earth Engine
+  #   display_name: Google Earth Engine
+  #   adapter: gee
+  #   implemented: true
+  #   datasets:
+  #     - gee-sst
+  #   transports:
+  #     - route: gee_export
+  #       adapter: gee_export
+  #       implemented: true
+  #       options:
+  #         gee_export.request_timeout_seconds: 3600
+  #   gee:
+  #     project: your-gcp-project
+  #     service_account_file: env:GOOGLE_APPLICATION_CREDENTIALS
+  #     # service_account_env: GEE_SA_JSON
+  #     # oauth_credentials_file: env:GEE_OAUTH_CREDENTIALS
+  #     export_destination: gcs
+  #     gcs_bucket: your-export-bucket
+  #     # drive_folder: rdh-exports
+  #     scale_meters: 1000
+  #     file_format: GeoTIFF
+  #     asset_ids:
+  #       gee-sst: ECMWF/ERA5_LAND/HOURLY
+  #     asset_kinds:
+  #       gee-sst: image
+  #     # collection_reducer: median
+  #     # band_names:
+  #     #   temperature_2m: temperature_2m

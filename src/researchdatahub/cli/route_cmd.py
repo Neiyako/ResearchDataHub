@@ -16,8 +16,8 @@ import typer
 from rich.table import Table
 
 from researchdatahub.cli._console import con_console, err_console, render_error
-from researchdatahub.config.loader import load_defaults, load_sources
-from researchdatahub.core.errors import RdhError
+from researchdatahub.config.loader import load_defaults, load_sources_isolated
+from researchdatahub.core.errors import ConfigError, RdhError
 from researchdatahub.core.models import DatasetRequest, RouteQualification
 from researchdatahub.routing.engine import RouteIntelligence
 from researchdatahub.routing.errors import NoQualifiedRouteError
@@ -54,7 +54,19 @@ def _load_route_context(
     if not chosen_sources.is_file():
         raise FileNotFoundError(chosen_sources)
     defaults = load_defaults(defaults_path)
-    sources_config = load_sources(chosen_sources)
+    # 按源隔离：一个源缺凭据只让它缺席候选路线，不影响其它源。
+    loaded = load_sources_isolated(chosen_sources)
+    if loaded.config is None:
+        raise ConfigError(
+            loaded.error or "没有可用的数据源配置",
+            detail={"path": str(chosen_sources), "sources_errors": loaded.errors},
+        )
+    if loaded.errors:
+        failed = "; ".join(
+            f"{source_id}: {reason}" for source_id, reason in sorted(loaded.errors.items())
+        )
+        err_console.print(f"[yellow]提示[/] 以下数据源配置加载失败，已跳过：{failed}")
+    sources_config = loaded.config
     registry = SourceRegistry.with_defaults().build(sources_config)
     root = Path(defaults.defaults.storage.root).expanduser()
     routing = defaults.defaults.routing

@@ -36,7 +36,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
 
-from researchdatahub.config.loader import load_defaults, load_sources
+from researchdatahub.config.loader import (
+    SourcesLoadResult,
+    load_defaults,
+    load_sources_isolated,
+)
 from researchdatahub.config.models import AppConfig, DefaultsConfig, SourcesConfig
 from researchdatahub.core.errors import ConfigError
 from researchdatahub.core.ports import DataSourceAdapter, ManifestRepository
@@ -163,6 +167,10 @@ class McpContext:
     db_target: DbTarget
     registry: SourceRegistry
     adapters: tuple[DataSourceAdapter, ...] = ()
+    #: 文件级加载错误（文件缺失 / YAML 语法 / 顶层结构）。
+    sources_error: str | None = None
+    #: 单个数据源加载失败的原因（source_id → 不含密钥的说明）；其它源照常工作。
+    sources_errors: dict[str, str] = field(default_factory=dict)
     storage: SchedulerStorage | None = None
     integrity: IntegrityChecker | None = None
     transports: tuple[TransferExecutor, ...] = field(default_factory=tuple)
@@ -286,7 +294,14 @@ def build_context(
         str(root) if root is not None else app_config.defaults.storage.root
     ).expanduser()
 
-    sources_config = _load_sources_config(sources_path)
+    loaded_sources = _load_sources_config(sources_path)
+    sources_config = None if loaded_sources is None else loaded_sources.config
+    sources_error = None if loaded_sources is None else loaded_sources.error
+    sources_errors = {} if loaded_sources is None else dict(loaded_sources.errors)
+    if sources_errors:
+        logger.warning(
+            "部分数据源配置不可用（其它源照常工作）：%s", ", ".join(sorted(sources_errors))
+        )
     registry, adapters = _build_registry(sources_config)
 
     db_target = DbTarget(
@@ -309,6 +324,8 @@ def build_context(
     context = McpContext(
         app_config=effective_config,
         sources_config=sources_config,
+        sources_error=sources_error,
+        sources_errors=sources_errors,
         storage_root=storage_root,
         db_target=db_target,
         registry=registry,
@@ -358,8 +375,12 @@ def _db_path(storage_root: Path, app_config: AppConfig) -> Path:
     return (storage_root / app_config.defaults.manifest.db_filename).expanduser().resolve()
 
 
-def _load_sources_config(explicit: str | Path | None) -> SourcesConfig | None:
-    """加载数据源配置；不存在时返回 ``None``（由工具如实报告，而不是启动失败）。"""
+def _load_sources_config(explicit: str | Path | None) -> SourcesLoadResult | None:
+    """按源隔离加载数据源配置；文件不存在时返回 ``None``（由工具如实报告）。
+
+    缺一个源的凭据只让该源不可用，**不**清空其它源——否则 CDS 缺 key 时
+    NCAR 也会被 MCP 工具报成未配置。
+    """
     candidate: Path
     if explicit is not None:
         candidate = Path(explicit)
@@ -371,11 +392,7 @@ def _load_sources_config(explicit: str | Path | None) -> SourcesConfig | None:
         candidate = DEFAULT_SOURCES_PATH
     else:
         return None
-    try:
-        return load_sources(candidate)
-    except ConfigError:
-        logger.warning("sources config %s is invalid; dataset tools will report empty", candidate)
-        return None
+    return load_sources_isolated(candidate)
 
 
 def _ensure_approval_table(context: McpContext) -> None:

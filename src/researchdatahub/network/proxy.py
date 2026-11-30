@@ -233,7 +233,7 @@ def _socks_available() -> bool:
 
 
 def probe_proxy(
-    home: Path, *, target: str = "https://rda.ucar.edu/", timeout: float = 8.0
+    home: Path, *, target: str = "https://gdex.ucar.edu/", timeout: float = 8.0
 ) -> dict[str, object]:
     """用**当前生效的代理**请求目标；只报可达性与耗时，不返回响应正文。
 
