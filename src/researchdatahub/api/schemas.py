@@ -159,6 +159,14 @@ class TaskAction(_Body):
     priority: str | None = Field(default=None, pattern=r"^(low|normal|high)$")
 
 
+class QuickDownloadRequest(_Body):
+    """快速下载：把一个显式 URL 作为完整采集任务派发。"""
+
+    url: str = Field(min_length=8, max_length=4096)
+    size_bytes: int = Field(gt=0, le=8 * 1024 * 1024 * 1024)
+    name: str = Field(default="download.bin", min_length=1, max_length=255)
+
+
 class BenchmarkRunRequest(_Body):
     """测速请求。``target`` 必须是 http/https URL。"""
 

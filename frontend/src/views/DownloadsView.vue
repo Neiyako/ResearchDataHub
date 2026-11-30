@@ -373,6 +373,41 @@ async function openDetail(view: DownloadView) {
   await router.push(`/downloads/${encodeURIComponent(view.view_id)}`)
 }
 
+const QUICK_URL = 'https://speed.cloudflare.com/__down?bytes=31457280'
+const QUICK_SIZE = 31457280
+const TERMINAL_STATES = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'SKIPPED', 'QUARANTINED'])
+
+async function quickDownload() {
+  await withBusy(async () => {
+    const result = await api.quickDownload({
+      url: QUICK_URL,
+      size_bytes: QUICK_SIZE,
+      name: 'rdh-quick-30mb.bin'
+    })
+    flash.value = `已派发 30 MB 测试下载（${result.task_ids.length} 个任务），下方会实时显示进度。`
+    await reloadViews()
+  })
+}
+
+async function controlView(view: DownloadView, action: 'pause' | 'resume' | 'cancel') {
+  await withBusy(async () => {
+    const detail = await api.downloadView(view.view_id)
+    const tasks = (detail.tasks ?? []).filter((task) => !TERMINAL_STATES.has(task.state))
+    if (!tasks.length) {
+      flash.value = '当前没有可控的未完成任务。'
+      return
+    }
+    for (const task of tasks) await api.taskAction(task.task_id, action)
+    flash.value =
+      action === 'pause'
+        ? `已提交暂停（${tasks.length} 个任务，在途数据块结束后停止）`
+        : action === 'resume'
+          ? `已继续 ${tasks.length} 个任务`
+          : `已终止 ${tasks.length} 个任务`
+    await reloadViews()
+  })
+}
+
 async function revalidate(view: DownloadView) {
   await withBusy(async () => {
     const result = await api.revalidateView(view.view_id)
@@ -457,15 +492,6 @@ async function batchArchive() {
     await reloadViews()
   })
 }
-
-const plans = ref<Array<{ plan_id: string; title: string; status: string; version: number; updated_at: string }>>([])
-onMounted(async () => {
-  try {
-    plans.value = (await api.plans()).plans
-  } catch {
-    plans.value = []
-  }
-})
 </script>
 
 <template>
@@ -478,6 +504,7 @@ onMounted(async () => {
     </div>
     <div class="row">
       <span class="badge" :class="socketState === '实时连接' ? 'ok' : 'warn'">{{ socketState }}</span>
+      <button class="btn primary" :disabled="busy" @click="quickDownload">30 MB 测试下载</button>
       <button class="btn ghost" @click="reloadViews">刷新</button>
     </div>
   </div>
@@ -623,6 +650,30 @@ onMounted(async () => {
 
             <div class="row wrap" style="margin-top: 8px">
               <button class="btn sm primary" @click="openDetail(view)">查看详情</button>
+              <button
+                v-if="['RUNNING', 'QUEUED'].includes(view.status)"
+                class="btn sm ghost"
+                :disabled="busy"
+                @click="controlView(view, 'pause')"
+              >
+                暂停
+              </button>
+              <button
+                v-if="view.status === 'PAUSED'"
+                class="btn sm primary"
+                :disabled="busy"
+                @click="controlView(view, 'resume')"
+              >
+                继续
+              </button>
+              <button
+                v-if="['RUNNING', 'QUEUED', 'PAUSED'].includes(view.status)"
+                class="btn sm danger"
+                :disabled="busy"
+                @click="controlView(view, 'cancel')"
+              >
+                终止
+              </button>
               <button class="btn sm" :disabled="busy" @click="revalidate(view)">重新验证</button>
               <button class="btn sm ghost" :disabled="busy" @click="reveal(view)">打开存储目录</button>
               <button
@@ -643,28 +694,6 @@ onMounted(async () => {
         </template>
       </div>
     </template>
-  </section>
-
-  <section class="card" style="margin-top: 14px">
-    <div class="card-head">
-      <h2>下载计划</h2>
-      <RouterLink to="/assistant" class="small">用 AI 生成新计划 →</RouterLink>
-    </div>
-    <div v-if="!plans.length" class="empty">还没有计划。在 AI 助手里描述需求即可生成。</div>
-    <table v-else>
-      <thead><tr><th>计划</th><th>状态</th><th class="num">版本</th><th>更新时间</th></tr></thead>
-      <tbody>
-        <tr v-for="plan in plans" :key="plan.plan_id">
-          <td>
-            <RouterLink :to="`/plans/${plan.plan_id}`">{{ plan.title }}</RouterLink>
-            <div class="mono small muted">{{ plan.plan_id }}</div>
-          </td>
-          <td><span class="badge" :class="plan.status === 'CONFIRMED' ? 'ok' : 'muted'">{{ plan.status }}</span></td>
-          <td class="num">{{ plan.version }}</td>
-          <td class="mono small">{{ new Date(plan.updated_at).toLocaleString() }}</td>
-        </tr>
-      </tbody>
-    </table>
   </section>
 </template>
 

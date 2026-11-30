@@ -25,6 +25,7 @@ from researchdatahub.api.schemas import (
     ProviderDiscoverRequest,
     ProviderFromPresetRequest,
     ProviderUpdateRequest,
+    QuickDownloadRequest,
     RouteQualifyRequest,
     SourcePauseRequest,
     TaskAction,
@@ -683,6 +684,16 @@ def stop_job(job_id: str, ctx: Context, runner: Runner) -> dict[str, object]:
     if found:
         ctx.studio.mark_job(job_id, state="PAUSED")
     return {"job_id": job_id, "stop_requested": found}
+
+
+@router.post("/downloads/quick", status_code=202)
+def quick_download(body: QuickDownloadRequest, ctx: Context) -> dict[str, object]:
+    """把一个显式 URL 作为完整采集任务派发（计划→调度→传输→校验→提交）。"""
+    from researchdatahub.api.quick_download import start_quick_download
+
+    return start_quick_download(
+        ctx, url=body.url, size_bytes=body.size_bytes, name=body.name
+    )
 
 
 @router.get("/downloads/snapshot")
