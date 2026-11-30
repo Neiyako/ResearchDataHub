@@ -287,10 +287,14 @@ def cleanup_files(
 
 
 _UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\s]+')
+_NAME_SEPARATORS = re.compile(r"[（），,、–—]+")
 
 
 def _safe_stem(text: str) -> str:
-    return _UNSAFE_NAME.sub("_", text).strip("._-") or "download"
+    cleaned = _NAME_SEPARATORS.sub("_", text)
+    cleaned = _UNSAFE_NAME.sub("_", cleaned)
+    cleaned = re.sub(r"_+", "_", cleaned)
+    return cleaned.strip("._-") or "download"
 
 
 def rename_files(
