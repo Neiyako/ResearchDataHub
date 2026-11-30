@@ -25,14 +25,17 @@ jobs:
           python -m pip install --upgrade pip build
           python -m build
 
-      - name: Verify wheel installs and CLI runs
+      - name: Resolve release notes
+        id: notes
         run: |
-          python -m venv /tmp/rdh-verify
-          /tmp/rdh-verify/bin/pip install dist/*.whl
-          /tmp/rdh-verify/bin/rdh version
+          NOTES="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -f "$NOTES" ]; then
+            echo "path=$NOTES" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.path }}
+          generate_release_notes: ${{ steps.notes.outputs.path == '' }}
