@@ -108,6 +108,11 @@ include = [
   "LICENSE",
   "pyproject.toml",
 ]
+# 源码分发包只排除前端依赖缓存；dist 需随 sdist 一起提供给 wheel 打包。
+exclude = [
+  "frontend/node_modules",
+  "frontend/.vite",
+]
 
 [tool.ruff]
 line-length = 100
