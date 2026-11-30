@@ -125,6 +125,29 @@ def create_app(
         def index() -> str:
             return _PLACEHOLDER
 
+    @app.on_event("startup")
+    def _recover_stale_tasks() -> None:
+        """收敛上次进程崩溃遗留的 RUNNING/VERIFYING（心跳过期 → 可重试或失败）。
+
+        没有这一步，僵尸任务会让下载中心永远停在「下载中」，并阻断文件清理。
+        """
+        try:
+            from datetime import UTC, datetime
+
+            repo = app_context.repository()
+            try:
+                repo.release_expired(
+                    now=datetime.now(UTC),
+                    stale_timeout_seconds=(
+                        app_context.app_config.defaults.integrity.stale_timeout_seconds
+                    ),
+                    lease_seconds=app_context.app_config.defaults.scheduler.lease_seconds,
+                )
+            finally:
+                repo.close()
+        except Exception:  # noqa: BLE001 - 恢复失败不阻止服务启动
+            logging.getLogger(__name__).warning("startup recovery skipped", exc_info=True)
+
     return app
 
 

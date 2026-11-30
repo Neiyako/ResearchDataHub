@@ -193,20 +193,19 @@ def cleanup_files(
     界面必须先展示影响面再让用户确认。
     """
     detail = _require_view(ctx, view_id)
-    active = [
+    active = {
         str(task["task_id"])
         for task in detail["tasks"]
         if str(task["state"]) in _ACTIVE_STATES
-    ]
-    if active:
-        raise RdhError(
-            "cannot clean up files while the task is still downloading",
-            detail={"view_id": view_id, "active_tasks": active[:10]},
-        )
+    }
     targets: list[dict[str, object]] = []
     roots = _allowed_roots(ctx, detail)
+    skipped_active = 0
     for item in detail["files"]:
         if item.get("deleted"):
+            continue
+        if str(item.get("task_id")) in active:
+            skipped_active += 1
             continue
         path = Path(str(item["local_path"]))
         targets.append(
@@ -221,6 +220,7 @@ def cleanup_files(
     total_bytes = sum(
         _int_of(item.get("size_bytes")) for item in targets if item.get("exists") is True
     )
+    note = f"（跳过 {skipped_active} 个仍在下载的文件）" if skipped_active else ""
     if not confirm:
         return {
             "view_id": view_id,
@@ -228,7 +228,8 @@ def cleanup_files(
             "files": len(targets),
             "bytes": total_bytes,
             "targets": targets[:50],
-            "message": f"将删除 {len(targets)} 个文件（{total_bytes} 字节）。确认后不可恢复。",
+            "skipped_active": skipped_active,
+            "message": f"将删除 {len(targets)} 个文件（{total_bytes} 字节）{note}。确认后不可恢复。",
         }
     removed: list[str] = []
     failed: list[str] = []
@@ -262,6 +263,7 @@ def cleanup_files(
         "message": (
             f"已删除 {len(removed)} 个文件"
             + (f"，{len(failed)} 个删除失败" if failed else "")
+            + (f"，跳过 {skipped_active} 个仍在下载的文件" if skipped_active else "")
             + "；下载记录与校验历史保留。"
         ),
     }
