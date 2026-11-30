@@ -3,56 +3,201 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [1.3.0] — 2026-11-30
+## [Unreleased] — Google Earth Engine 数据源适配器
 
 ### Added
 
-- **统一生命周期命令**：`rdh init`（初始化存储与 Manifest）与 `rdh status`（只读状态）。
-- **`rdh doctor`**：只读体检 Python、平台、配置、存储根、磁盘、Manifest、可选依赖与凭据名称；
-  存在阻断项时退出码 1。
-- **`rdh agent list|config`**：列出 Claude Code / Codex / OpenCode / DSH 的配置路径，
-  打印 MCP stdio 配置片段、注册/移除命令与 Skill 安装方式；默认不改写客户端配置。
-- **跨平台模块** `researchdatahub.platform`：系统/架构识别、用户级配置/数据/缓存/日志目录、
-  磁盘剩余空间与可写性判断。
-- **安装与卸载脚本**：`scripts/install.sh`、`scripts/install.ps1`、
-  `scripts/uninstall.sh`、`scripts/uninstall.ps1`；支持 dry-run，保留 `~/.rdh`。
-- **产品文档**：安装（Windows/macOS/Linux）、Agent 接入（Claude Code/Codex/OpenCode/DSH/
-  排障）、配置、运维、架构目录，以及重写的根 README。
-- **仓库规范**：`.gitattributes`、`.editorconfig`；sdist 纳入 `skills/`、`scripts/`、`docs/`。
+- **GEE 数据源适配器**（`researchdatahub.sources.gee`）：把 `DatasetRequest` 翻译为
+  `GeeExportSpec`，走 `submit → poll → result` 生命周期，支持 Service Account JSON
+  （路径或环境变量内容）与 OAuth authorized-user JSON；凭据只在本机读取，不进入日志/响应。
+- **新访问路径 `gee_export`**：GEE 产物是 Export 任务（Drive / Cloud Storage），
+  不是静态 HTTP 文件；计划器把它与 `cds_api` 一样视为服务端生成型路由。
+- **类型化 GEE 配置**（`GeeSourceConfig`）：`project`、`service_account_file` /
+  `service_account_env` / `oauth_credentials_file`、`export_destination`、
+  `gcs_bucket`、`drive_folder`、`scale_meters`、`file_format`、`asset_ids`、
+  `asset_kinds`、`collection_reducer`、`band_names`。
+- **结构化失败分类**：`missing_dependency` / `missing_credentials` / `missing_project` /
+  `authentication` / `permission` / `dataset_not_found` / `export_failed` / `timeout` /
+  `artifact_size_unknown` / `unsupported_asset_kind` / `invalid_response`，写入
+  `detail["gee.classification"]`；产物大小未知时拒绝把 0 当成已知大小。
+- 可选依赖：`pip install "researchdatahub[gee]"`（`earthengine-api`）。
+- 测试：`tests/unit/test_sources/test_gee.py` 覆盖请求翻译、认证引用、提交/轮询/结果、
+  失败分类、配置加载与凭据不泄漏；全部使用本地假桥接，**不访问真实 GEE**。
+- 文档：`docs/guides/DATA_SOURCE_SETUP.md` GEE 章节、
+  `docs/architecture/GEE_EXPORT_ROUTE.md`。
 
 ### Changed
 
-- 版本统一为 **1.3.0**（`pyproject.toml`、`__version__` 回退值、CITATION、数据契约文档）。
-- 包分类从 Alpha 调整为 Beta，并声明 Windows 平台。
-- MCP 注册示例统一为各客户端真实命令（移除不存在的 `rdh profile add` 写法）。
-- 平台支持文档区分"已实现"与"未验证"。
+- `sources/registry.py` 注册 `"gee"` 工厂；`planner` 将 `GEE_EXPORT` 纳入生成型路由，
+  并把 `gs://` 结果地址视为可获取的真实产物。
+- `source_setup` 的 GEE 预置改为 `implemented=true`；未配置 project / 凭据引用时显示
+  「未配置（缺少凭据）」，测试连通性只代表网络可达。
 
-### Removed
+### Notes
 
-- 开发期基准产物：`benchmarks/m6/`、`benchmarks/speed/` 及其一次性脚本。
-- 开发报告与调研草稿：M0/M6 验证、效率基准、链速基准、开发计划、工程报告、仓库审计、
-  路线图、测试策略、架构迁移/目标/审计、`docs/research/`。
-- 一次性恢复脚本 `scripts/plan_from_external_urls.py`。
-- 指向上述已删文件的文档死链（历史 CHANGELOG 条目改为文字说明）。
+- 真实 GEE 认证、Export 提交与 Drive/GCS 产物查询在本工作区**未执行（NOT_RUN）**：
+  需要用户提供 Google Cloud 项目与 Service Account 后才可验证。
+- Drive/GCS 产物的传输与完整性校验仍由后续传输层负责；当前只验证到"拿到产物 URI 与大小"。
 
-### Platform Support
+## [Unreleased] — DeepSeek 官方聊天集成与凭据向导（第四轮盲测）
 
-- 代码与脚本按 Linux、macOS、Windows 实现；新增平台识别与目录约定。
-- **本版本未执行跨平台测试、安装验证或运行验证；不声称任何平台"已验证"。**
+### Added
 
-### Agent Integration
+- **集成官方 DeepSeek chat-demo**（v0.1.4，commit `cdf9617`，MIT）：以 React 岛屿方式挂载在
+  Vue 的 `/assistant`，保留多会话、流式回复、编辑/重新生成/分支、Markdown/KaTeX/Mermaid、
+  附件、中英文与明暗主题；上游 LICENSE 与说明完整保留（`frontend/src/chat/`）。
+- **RDH Chat Adapter**（`researchdatahub.chat`）：`/api/ai/chat/v1/*` 提供 Anthropic 兼容的
+  SSE 对话、附件与模型探测；Provider 选择、密钥注入、超时与错误分类全部由后端完成，
+  浏览器不再持有任何 Provider Key。
+- **Agent 运行时**（`researchdatahub.agent`）：参考 turn/step 生命周期，支持多步工具回路、
+  `update_todo_list` 待办、同参数调用抑制（>2 次）、最大步数守卫与结构化工具失败；
+  RDH 扩展内容块把工具调用/结果/步骤/待办渲染为可回看的执行轨迹。
+- **能力登记表**：`SUPPORTED/UNSUPPORTED/UNKNOWN/NOT_CONFIGURED` 四态；UNKNOWN 不折叠成可用，
+  不支持的工具调用会降级为纯对话；思考/搜索/语音/附件控件按能力显示。
+- **会话迁移与服务端持久化**：官方 Session 结构落在 `<ai_home>/chat/sessions`（0700/0600，
+  写入前深度脱敏）；旧规划对话一键导入；浏览器旧会话首次打开时上迁。
+- **「凭据与连接」中心**（`/connections`）：AI / 科研数据源 / RDH Local API / 可选集成四类分开展示。
+- **新手 AI 配置向导**：选服务商 → 官方入口 → 粘贴 Key → 测试并发现模型 → 保存；
+  Base URL/协议/模型 ID 默认折叠在「高级设置」。
+- **首次启动向导**：6 步、可逐步跳过、状态实时取自 `/api/setup/status`。
+- 文档：`docs/architecture/DEEPSEEK_CHAT_INTEGRATION.md`、`AI_PROVIDER_ARCHITECTURE.md`、
+  `docs/guides/AI_PROVIDER_SETUP.md`、`DATA_SOURCE_SETUP.md`、`FIRST_START_WIZARD.md`、
+  `docs/security/CREDENTIAL_SECURITY.md`、`docs/testing/FOURTH_ROUND_TEST_REPORT.md`。
 
-- 支持 Claude Code、Codex、OpenCode、DSH 及其它 MCP stdio 客户端。
-- 保留 4 个 canonical Skills：`data-discovery`、`environment-setup`、`data-acquisition`、
-  `data-validation`。
-- MCP 工具仍为 18 个；本版本**没有**新增 `agent_bootstrap` 工具。
+### Changed
 
-### Known Limitations
+- `studio.llm` 流式客户端：支持空工具集（纯文本流）与 `reasoning_content`/`thinking_delta`
+  推理增量，作为 agent 与「深度思考」展示的基础；原有调用方行为不变。
+- Provider 预置目录新增 `capabilities`、`console_url`、`last_verified_at`，仍不写死模型 ID。
 
-- 无图形界面、无 REST/HTTP API；产品入口为 CLI 与 MCP over stdio。
-- 未运行测试，未验证安装、构建或任何客户端端到端连接。
-- CDS 真实取数、Earthdata/CDSE 受保护资源下载未在本版本重新验证。
-- OpenCode/DSH 的配置格式以各自文档为准，本仓库不承诺自动配置成功。
+### Security
+
+- 前端不再保存或发送 AI Key（`localStorage` 实测为空）；会话文件深度丢弃凭据字段；
+  会话 id 走白名单正则；附件与密钥目录 0700、文件 0600。
+
+## [Unreleased] — 第四轮（实时下载、磁盘选择器、DBAS 集成）
+
+### Added
+
+- **事件驱动实时进度**：`progress/` 新增事件信封、进程内 `EventBroker`（序号/event_id/
+  有界订阅）、250 ms 采样与 EWMA 速度/ETA、SQLite 生命周期事件日志；
+  传输层 `on_progress` 接入 worker，WebSocket 改为「快照 + `since` 回放 + 事件推送」，
+  不再每秒重读整库；前端按 `event_id` 去重、断线退避重连并保留 `lastSeq`。
+- **磁盘选择器**：跨平台真实磁盘发现（macOS `diskutil`+`statvfs`、Windows `ctypes`、
+  Linux `/proc/mounts`），结构化磁盘状态与容量、安装程序式两阶段 UI（先磁盘后目录）、
+  目录浏览/创建/手动路径/剩余空间；后端拒绝 `..` 与符号链接逃逸。
+- **RDH → DBAS 交接**：`RDH Dataset Export Manifest v1` JSON Schema；清单生成
+  （确定性幂等、拒绝未验证文件与凭据字段）；DBAS CLI 客户端、交接状态表
+  `dbas_imports`、`/api/integrations/dbas/*`；任务详情「DBAS 数据交接」与设置页配置。
+- **DBAS 侧导入命令**：`dbas import rdh <manifest> --json`（reference/copy、逐文件
+  SHA-256、幂等、v3 迁移、`dataset_manifests`/`dataset_integrity`）；
+  `dbas dataset show` 展示文件/变量/维度/时间/空间/来源。
+- **SQLite schema v5**：`progress_events`、`dbas_imports`（纯增量）。
+
+### Fixed
+
+- 用户级视图对**没有 `rdh.plan_id` 扩展**的原始计划会丢失文件字节与完整性汇总
+  （按 `request_id` 重算视图键导致与任务键不一致）。
+- macOS APFS 卷容量曾优先采用 `diskutil` 的容器值（可用 0 B）；改为以 `statvfs`
+  挂载文件系统为准，系统盘默认路径改为 `~/ResearchData`（根卷只读）。
+- 手动输入路径后目录浏览未同步，导致「新建文件夹」落在旧目录。
+
+## [Unreleased] — 第三轮（产品精炼与架构纠正）
+
+### Added
+
+- **用户级任务视图**：`api/task_view.py` 把文件级任务聚合为"一份计划一条任务"，
+  标题自动生成（`产品 · 变量 · 时间范围`），派生状态 / 进度 / 速度 / 完整性结论；
+  新端点 `/api/downloads/views`、`/api/downloads/views/{id}`；旧端点语义不变。
+- **验证并入下载生命周期**：任务卡片与详情直接展示完整性结论；新增
+  `integrity/revalidation.py`（重新验证追加报告、失败文件派生新任务重试）。
+- **数据源隔离执行**：`scheduler/source_isolation.py` 每源独立线程组、并发额度、
+  连接池与代理、限流窗口、熔断器、健康状态与指标；`claim_tasks(source_id=)`；
+  `source_runtime` 表持久化按源暂停；`/api/sources/status` 与按源暂停/恢复端点。
+- **存储位置用户可控**：`storage/settings.py` 提供运行时数据根设置（0600 文件）、
+  结构化路径体检（7 种状态 + 空间 + 挂载/外置卷）、真实目录浏览、目录创建与结构预览；
+  `/api/storage/settings|probe|browse|create-dir|preview`。
+- **AI 诊断工具**：工具白名单 12 → 26，新增按源指标/队列/Worker、失败文件、任务错误、
+  全源探测、按源测速、存储诊断与五个 `diagnose_*`；新增审批动作
+  `retry_failed_files` / `pause_source` / `set_storage_root` / `cleanup_task_files` /
+  `archive_task_record`。
+- **SQLite schema v4**：`tasks.archived_at`（移除记录，软删除）、`files.deleted_at`
+  （清理文件，保留记录）、`source_runtime` 表。纯增量，旧库可直接升级。
+
+### Changed
+
+- **导航精简为五项**：首页 / 下载中心 / AI 助手 / 数据源 / 设置。独立「验证报告」
+  「高级诊断」「计划列表」页移除（后者并入下载中心），旧路径保留重定向；
+  网络与代理从数据源页移到设置页。
+- 数据根与应用状态根分离：修改数据位置不再与数据库/日志位置耦合。
+
+### Fixed
+
+- `toolbox.get_download_snapshot` 读取了不存在的字段（`bytes_total` /
+  `rate_bytes_per_second`），始终返回 `null`。
+- `cli/app_cmd.py` 调用 `render_error(err_console, exc)` 的参数错误（运行时会 TypeError）。
+- `claim_tasks` 内层循环变量遮蔽 `source_id` 形参，加入源过滤后会造成
+  `UnboundLocalError`。
+
+## [Unreleased] — RDH 2.0（2026-11-29）
+
+### Added
+
+- **本地应用**：`api/`（FastAPI + WebSocket）与 `frontend/`（Vue 3 + TypeScript + Vite），
+  覆盖总览、AI 规划工作室、计划审核、下载中心、数据源、Provider、存储、测速、验证九页。
+- **计划工作室 `studio/`**：`DownloadPlan` 契约、证据分级（VERIFIED / DECLARED / INFERRED /
+  UNSUPPORTED / NEEDS_CONFIRMATION）、本地校验器、不可变 `PlanVersion` 快照、人工确认闸门。
+- **存储规划**：目录/命名模板、每请求 `StorageTarget` 预分配、空间探测；`storage/migration.py`
+  提供 dry-run、校验和验证与失败回滚的安全迁移。
+- **AI Provider 管理**：只保存凭据引用，优先系统钥匙串，退化时 0600 文件；前端与日志不返回明文。
+- **多轮规划对话**：严格 JSON（`extra=forbid`）、路线由本地发现、AI 不生成 URL/路线/代码。
+- **网络测速 `benchmark/`**：真实 DNS / TCP / TLS / TTFB / 吞吐 / 稳定性 / 并发吞吐，
+  硬性字节上限与取消，历史持久化。
+- **路由策略**：`bulk-first`（默认）/ `official-first` / `best-qualified` / `user-pinned` /
+  `cds-restricted`；CDS 不再是默认入口，禁止策略下不会自动回退。
+- **SQLite schema v3**：7 张新表（计划/版本/校验/存储目标/作业/对话/测速），只追加不改表。
+
+### Changed
+
+- 应用启动等价于 `rdh db init`（建目录 + 幂等迁移），缺失目录不再报错退出。
+- 新增可选依赖 `[api]`、`[keyring]` 与 `rdh-api` 命令；CLI 与 MCP 入口未改动。
+
+### Notes
+- 真实 AI 厂商调用、真实 NCAR/CDS 取数为 `UNVERIFIED` / `NOT_RUN`（需用户凭据，且不发起
+  大规模真实下载）；详见 `docs/rdh2/acceptance.md`。
+
+## [Unreleased] — 第二轮（盲测反馈）
+
+### Added
+
+- **极简 AI 服务配置**：7 家厂商预置（地址经无凭据 `/models` 探测核实），
+  模型列表运行时拉取，不写死模型 ID；保留折叠的高级参数。
+- **RDH Local API Key**：`rdh app init` 自动生成 0600 密钥；`/api/*`、`/ws/*` 默认校验，
+  同源网页放行，外部 Agent 用 `X-RDH-Key`；新增 `rdh app key|rotate-key`。
+- **预置数据源卡片**：NCAR / CDS / GEE 的配置状态、认证方式、下一步与真实连通性探测；
+  GEE 如实标 `NOT_IMPLEMENTED`。
+- **代理设置**：读取环境变量与 macOS 系统代理、手动配置、真实链路测试；不改系统配置。
+- **Chat + 本地工具**：OpenAI / Anthropic 双协议原生工具调用与 **SSE 流式输出**；
+  DeepSeek 风格对话页（会话历史、Markdown、工具卡片、计划卡片）；12 个本地工具
+  （数据源、存储、Provider、下载任务/快照、计划列表、环境诊断、路径校验、网络测试）。
+- **Agent 审批动作**：模型可提议 `dispatch_download` / `set_default_provider` / `set_proxy`，
+  界面生成一次性审批卡片，用户确认后由 `POST /api/approvals/{id}/confirm` 执行。
+- **计划一键派发**：对话里的计划卡片按「本地校验 → 人工确认 → 创建作业」顺序执行，
+  校验不通过不会开始下载。
+- **按源并发限流**：`claim_tasks(per_source_limit=...)` 在写事务内执行，
+  同一数据源在途任务不超过配置值。
+- **部署文档**：`docs/AGENT_DEPLOYMENT.md`、`docs/AGENT_FIRST_INSTALL_PROMPT.md`、
+  `docs/rdh2/round2-status.md`。
+
+### Changed
+
+- 路线选择改为 **资格 → 能力 → 来源优先级（NCAR > GEE > CDS）**；不合格的 NCAR
+  不会压过合格的 CDS。
+- 「AI Provider」页改名为「AI 服务」并重做为厂商卡片流程；「网络测速」入口改名「高级诊断」。
+
+### Notes
+- GEE 接入、HTTP `/mcp`、原生目录选择器、代理注入传输、动态并发、流式输出仍为
+  `NOT_IMPLEMENTED`，见 `docs/rdh2/round2-status.md`。
 
 ## [1.2.1] — 2026-11-27
 
@@ -96,8 +241,6 @@
 - Route Intelligence 已提供 policy/materialize 接口，但默认 `download()` 仍要求组合根注入
   现有 scheduler/transport executor，不能绕过执行层直接调用平台 SDK。
 
-## [Unreleased]
-
 ## [1.1.0] — 2026-11-06
 
 ### v1.1.0 增补（真实链路效率基准）
@@ -105,8 +248,8 @@
 - **新增** `scripts/chain_speed_bench.py`：80% 响应率停止规则的全链路测速基准，
   支持 `local` / `ncar` / `earthdata` / `gee` / `cds` / `copernicus` 模式，
   每条路径输出响应率、中位/P95 耗时、吞吐与逐样本原始记录。
-- **新增** `docs/chain-speed-benchmark.md`（历史报告，已在 v1.3.0 产品化清理中移除）：
-  三条链路实测对比报告（Earthdata / GEE / NCAR），含方法、口径与未测项登记。
+- **新增** [`docs/chain-speed-benchmark.md`](docs/chain-speed-benchmark.md)：三条链路实测对比报告
+  （Earthdata / GEE / NCAR），含方法、口径与未测项登记。
 - **新增** `redact_url()`：日志/事件写入前对签名类查询参数（`Signature`/`X-Amz-Credential`/
   `token` 等）脱敏并截断，修复**凭据泄露到 `transfer_logs`** 的安全问题（7 个安全用例）。
 - **新增** `HttpTransportAdapter(extra_headers=...)`：支持需要 Bearer token 的科研数据源
@@ -185,7 +328,7 @@ GEE 上仅慢 3.7%（瓶颈是云端排队）。
 - **M7 端到端场景 A–F**：`tests/integration/test_m7_scenarios.py` 10 个测试通过
   （ERA5 全链路 / NCAR 全链路 / 缺凭据引导 / 节点失败 / 中断续传 / 目标已存在）。
 - **CDS 真实取数本轮未重测**：按用户明确指令不做 cdsapi 抓取测试（ADR-0014）；
-  上次实测 2026-11-04（历史基准目录已在 v1.3.0 清理中移除，见 git 历史 v1.2.1）。
+  上次实测 2026-11-04，见 `benchmarks/m6/`。
 - **NASA Earthdata / Copernicus Dataspace 真实下载 `UNVERIFIED`**（需各自账户）。
 - **GEE 未实现**：本机对 Google 认证域不可达，且需 Cloud 项目资格验证。
 - **真实公网远程 Worker 节点 `NOT_RUN`**（本机环回的远程协议已真实验证）。
@@ -193,10 +336,11 @@ GEE 上仅慢 3.7%（瓶颈是云端排队）。
 
 ### 文档
 
-- 新增 `docs/roadmap.md`、`docs/repository-audit.md`、[`docs/decisions/`](docs/decisions/)、
-  [`docs/mcp.md`](docs/mcp.md)、[`docs/skills.md`](docs/skills.md)、[`docs/workers.md`](docs/workers.md)、
-  [`docs/environment-setup.md`](docs/environment-setup.md) 与 `docs/research/` 调研
-  （其中纯开发向文档已在 v1.3.0 产品化清理中移除）。
+- 新增 [`docs/roadmap.md`](docs/roadmap.md)（里程碑真实状态 + 阻塞原因）、
+  [`docs/repository-audit.md`](docs/repository-audit.md)（M0 审计）、
+  [`docs/decisions/`](docs/decisions/)（9 份 ADR）、[`docs/mcp.md`](docs/mcp.md)、
+  [`docs/skills.md`](docs/skills.md)、[`docs/workers.md`](docs/workers.md)、
+  [`docs/environment-setup.md`](docs/environment-setup.md)、`docs/research/`（3 份调研）。
 - README 按真实能力重写（Agent-native 定位 + 逐项标注已验证/未验证/未实现）。
 
 ---

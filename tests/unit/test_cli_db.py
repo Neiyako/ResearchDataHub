@@ -18,6 +18,7 @@ import pytest
 from typer.testing import CliRunner
 
 from researchdatahub.cli.main import app
+from researchdatahub.manifest.schema import SCHEMA_VERSION
 
 REPO = Path(__file__).resolve().parents[2]
 DEFAULTS = REPO / "configs" / "defaults.yaml"
@@ -48,7 +49,7 @@ def test_db_init_creates_database_and_storage_dirs(tmp_path: Path) -> None:
     assert (root / "manifest.db").is_file()
     for subdir in ("raw", "staging", "quarantine", "temp", "archive"):
         assert (root / subdir).is_dir(), f"{subdir} 未创建"
-    assert "schema：v0 -> v2" in output
+    assert f"schema：v0 -> v{SCHEMA_VERSION}" in output
 
 
 def test_db_init_is_idempotent_over_cli(tmp_path: Path) -> None:
@@ -57,7 +58,7 @@ def test_db_init_is_idempotent_over_cli(tmp_path: Path) -> None:
     code, output = invoke("db", "init", "--root", str(root))
     assert code == 0, output
     assert "新建：否" in output
-    assert "v2 -> v2" in output
+    assert f"v{SCHEMA_VERSION} -> v{SCHEMA_VERSION}" in output
 
 
 def test_db_init_twice_keeps_existing_rows(tmp_path: Path) -> None:
@@ -116,7 +117,7 @@ def test_db_migrate_on_missing_database_creates_and_migrates(tmp_path: Path) -> 
     code, output = invoke("db", "migrate", "--root", str(root))
     assert code == 0, output
     assert (root / "manifest.db").is_file()
-    assert "v0 -> v2" in output
+    assert f"v0 -> v{SCHEMA_VERSION}" in output
 
 
 def test_db_migrate_is_idempotent_after_init(tmp_path: Path) -> None:

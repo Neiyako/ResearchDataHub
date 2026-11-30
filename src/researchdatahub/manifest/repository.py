@@ -307,8 +307,12 @@ class SqliteManifestRepository:
         plan_id: str | None = None,
         limit: int | None = None,
         offset: int = 0,
+        include_archived: bool = False,
     ) -> Iterator[AcquisitionTask]:
         """惰性流式列出任务（查询一次、逐行解码，不一次性载入内存）。
+
+        ``include_archived=False`` 时跳过被用户"移除记录"（``archived_at`` 非空）的任务；
+        归档只影响视图，历史行与文件记录都还在库里。
 
         Raises
         ------
@@ -331,6 +335,8 @@ class SqliteManifestRepository:
         if plan_id is not None:
             clauses.append("t.plan_id = ?")
             params.append(plan_id)
+        if not include_archived:
+            clauses.append("t.archived_at IS NULL")
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += " ORDER BY t.task_id ASC"
@@ -345,6 +351,124 @@ class SqliteManifestRepository:
             for row in cursor:
                 yield task_from_row(row)
 
+    def set_archived(
+        self, task_ids: Sequence[str], *, archived: bool, now: datetime | None = None
+    ) -> int:
+        """把任务标记为"已移除记录"（软删除）或恢复。
+
+        这是**视图动作**，不是删除：任务行、事件、文件记录、校验报告全部保留，
+        因此审计链不会被破坏（第三轮 §7「不得删除历史下载记录」）。返回实际变化的行数。
+        """
+        ids = [task_id for task_id in task_ids if task_id]
+        if not ids:
+            return 0
+        stamp = to_iso(normalize_now(now))
+        archived_stamp = stamp if archived else None
+
+        def operation(connection: sqlite3.Connection) -> int:
+            placeholders = ",".join("?" for _ in ids)
+            cursor = connection.execute(
+                "UPDATE tasks SET archived_at = ?, updated_at = ? "
+                f"WHERE task_id IN ({placeholders})",
+                (archived_stamp, stamp, *ids),
+            )
+            return int(cursor.rowcount)
+
+        with self._guard():
+            return self._factory.run_write(operation, connection=self._connection_or_raise())
+
+    def archived_task_ids(self, *, limit: int = 500) -> list[str]:
+        """列出已归档任务 ID（供"已移除"视图与恢复操作使用）。"""
+        with self._guard() as connection:
+            rows = connection.execute(
+                "SELECT task_id FROM tasks WHERE archived_at IS NOT NULL "
+                "ORDER BY archived_at DESC LIMIT ?",
+                (max(1, limit),),
+            ).fetchall()
+        return [str(row[0]) for row in rows]
+
+    def mark_files_deleted(
+        self, file_ids: Sequence[str], *, now: datetime | None = None
+    ) -> int:
+        """标记文件字节已被清理（记录保留，``deleted_at`` 非空）。
+
+        调用方必须在**删除磁盘文件成功之后**调用本方法；顺序反了会留下
+        "记录说已删除、磁盘还在"的不一致。
+        """
+        ids = [file_id for file_id in file_ids if file_id]
+        if not ids:
+            return 0
+        stamp = to_iso(normalize_now(now))
+
+        def operation(connection: sqlite3.Connection) -> int:
+            placeholders = ",".join("?" for _ in ids)
+            cursor = connection.execute(
+                f"UPDATE files SET deleted_at = ? WHERE file_id IN ({placeholders})",
+                (stamp, *ids),
+            )
+            return int(cursor.rowcount)
+
+        with self._guard():
+            return self._factory.run_write(operation, connection=self._connection_or_raise())
+
+    def source_runtime(self) -> dict[str, dict[str, object]]:
+        """读取全部数据源运行时状态（暂停、健康、最近错误）。"""
+        with self._guard() as connection:
+            try:
+                rows = connection.execute(
+                    "SELECT source_id, paused, health, last_error, updated_at FROM source_runtime"
+                ).fetchall()
+            except sqlite3.OperationalError:
+                # 旧库尚未迁移：如实返回空，不伪造状态。
+                return {}
+        return {
+            str(row[0]): {
+                "paused": bool(row[1]),
+                "health": str(row[2]),
+                "last_error": None if row[3] is None else str(row[3]),
+                "updated_at": str(row[4]),
+            }
+            for row in rows
+        }
+
+    def set_source_paused(
+        self,
+        source_id: str,
+        *,
+        paused: bool,
+        health: str | None = None,
+        last_error: str | None = None,
+        now: datetime | None = None,
+    ) -> None:
+        """设置单个数据源的暂停开关（幂等 upsert）。
+
+        只影响该源的领取行为；其它源的执行域不受影响（第三轮 §3.4）。
+        """
+        if not source_id.strip():
+            raise ManifestError("source_id must not be empty")
+        stamp = to_iso(normalize_now(now))
+
+        def operation(connection: sqlite3.Connection) -> None:
+            existing = connection.execute(
+                "SELECT health, last_error FROM source_runtime WHERE source_id = ?",
+                (source_id,),
+            ).fetchone()
+            effective_health = health or (str(existing[0]) if existing else "UNKNOWN")
+            effective_error = (
+                last_error if last_error is not None else (existing[1] if existing else None)
+            )
+            connection.execute(
+                "INSERT INTO source_runtime (source_id, paused, health, last_error, updated_at) "
+                "VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(source_id) DO UPDATE SET paused = excluded.paused, "
+                "health = excluded.health, last_error = excluded.last_error, "
+                "updated_at = excluded.updated_at",
+                (source_id, to_bool(paused), effective_health, effective_error, stamp),
+            )
+
+        with self._guard():
+            self._factory.run_write(operation, connection=self._connection_or_raise())
+
     def claim_tasks(
         self,
         *,
@@ -354,8 +478,17 @@ class SqliteManifestRepository:
         lease_seconds: int = DEFAULT_LEASE_SECONDS,
         request_id: str | None = None,
         plan_id: str | None = None,
+        per_source_limit: int | None = None,
+        source_id: str | None = None,
     ) -> Sequence[AcquisitionTask]:
         """原子领取至多 ``limit`` 个可执行任务（``QUEUED`` 或到期的 ``RETRY_WAIT``）。
+
+        ``per_source_limit`` 非空时，同一 ``source_id`` 的 ``RUNNING`` 任务数不会超过该值；
+        超出的候选会被跳过，让其它来源的任务继续被领取。
+
+        ``source_id`` 非空时只领取该数据源的任务。这是**数据源隔离执行域**的基础：
+        每个源自己的 worker 线程只领自己的任务，一个源的排队/卡死不会占住别的源的线程
+        （见 :mod:`researchdatahub.scheduler.source_isolation`）。
 
         实现方式：单个 ``BEGIN IMMEDIATE`` 事务内“查候选 → :func:`transition` →
         ``UPDATE ... WHERE task_id=? AND state=?``”。写锁保证读到的候选不会被其它
@@ -377,11 +510,18 @@ class SqliteManifestRepository:
             raise ManifestError(f"claim_tasks limit must be >= 1, got {limit}")
         if lease_seconds < 1:
             raise ManifestError(f"lease_seconds must be >= 1, got {lease_seconds}")
+        if per_source_limit is not None and per_source_limit < 1:
+            raise ManifestError(
+                f"per_source_limit must be >= 1, got {per_source_limit}"
+            )
+        if source_id is not None and not source_id.strip():
+            raise ManifestError("source_id filter must be non-empty when provided")
         stamp = normalize_now(now)
 
         def operation(connection: sqlite3.Connection) -> Sequence[AcquisitionTask]:
             sql = (
-                "SELECT t.task_id FROM tasks AS t WHERE "
+                "SELECT t.task_id, a.source_id FROM tasks AS t "
+                "JOIN assets AS a ON a.asset_id = t.asset_id WHERE "
                 "(t.state = ? OR (t.state = ? AND t.scheduled_at IS NOT NULL "
                 "AND t.scheduled_at <= ?))"
             )
@@ -396,15 +536,44 @@ class SqliteManifestRepository:
             if plan_id is not None:
                 sql += " AND t.plan_id = ?"
                 params.append(plan_id)
+            if source_id is not None:
+                sql += " AND a.source_id = ?"
+                params.append(source_id)
+            if per_source_limit is not None:
+                # 在 SQL 里先排除已饱和的来源，避免 LIMIT 1 的 worker 抽到饱和来源后
+                # 直接退出、把其它来源的任务饿死。
+                sql += (
+                    " AND (SELECT COUNT(*) FROM tasks AS rt "
+                    "JOIN assets AS ra ON ra.asset_id = rt.asset_id "
+                    "WHERE rt.state = ? AND ra.source_id = a.source_id) < ?"
+                )
+                params.extend([TaskState.RUNNING.value, per_source_limit])
             sql += (
                 " ORDER BY t.priority DESC, COALESCE(t.scheduled_at, ?) ASC, t.task_id ASC LIMIT ?"
             )
             params.extend([_EPOCH_ISO, limit])
-            candidate_ids = [
-                str(row[0]) for row in connection.execute(sql, tuple(params)).fetchall()
+            candidates = [
+                (str(row[0]), str(row[1]))
+                for row in connection.execute(sql, tuple(params)).fetchall()
             ]
+            running: dict[str, int] = {}
+            if per_source_limit is not None:
+                # 单写事务内计数：``BEGIN IMMEDIATE`` 保证读到的 RUNNING 数不会被其它连接抢先改变。
+                rows = connection.execute(
+                    "SELECT a.source_id, COUNT(*) FROM tasks AS t "
+                    "JOIN assets AS a ON a.asset_id = t.asset_id "
+                    "WHERE t.state = ? GROUP BY a.source_id",
+                    (TaskState.RUNNING.value,),
+                ).fetchall()
+                running = {str(row[0]): int(row[1]) for row in rows}
+            admitted: dict[str, int] = {}
             claimed: list[AcquisitionTask] = []
-            for task_id in candidate_ids:
+            for task_id, candidate_source in candidates:
+                if per_source_limit is not None and (
+                    running.get(candidate_source, 0) + admitted.get(candidate_source, 0)
+                    >= per_source_limit
+                ):
+                    continue
                 task = self._load_task_by_id(connection, task_id)
                 if task.state is TaskState.RETRY_WAIT:
                     # 状态机里 RETRY_WAIT 只能先回 QUEUED（RETRY_WAIT -> RUNNING 不是合法边）。
@@ -437,6 +606,7 @@ class SqliteManifestRepository:
                     },
                 )
                 claimed.append(claimed_task)
+                admitted[candidate_source] = admitted.get(candidate_source, 0) + 1
             return claimed
 
         with self._guard():
@@ -909,6 +1079,30 @@ class SqliteManifestRepository:
                 "is_read_only = excluded.is_read_only, extensions = excluded.extensions",
                 payload,
             )
+
+        with self._guard():
+            self._factory.run_write(operation, connection=self._connection_or_raise())
+
+    def relocate_file(self, file_id: str, *, new_path: str) -> None:
+        """更新文件记录的本地路径（仅供**已验证**的安全迁移使用）。
+
+        迁移流程必须在调用本方法之前完成"复制 → 校验和一致 → 原子替换"；
+        这里只改事实，不搬字节。
+
+        Raises
+        ------
+        ManifestError
+            路径为空、记录不存在，或目标路径已被另一条记录占用。
+        """
+        if not new_path.strip():
+            raise ManifestError("new_path must not be empty")
+
+        def operation(connection: sqlite3.Connection) -> None:
+            cursor = connection.execute(
+                "UPDATE files SET local_path = ? WHERE file_id = ?", (new_path, file_id)
+            )
+            if cursor.rowcount == 0:
+                raise ManifestError(f"file record {file_id!r} is not registered")
 
         with self._guard():
             self._factory.run_write(operation, connection=self._connection_or_raise())

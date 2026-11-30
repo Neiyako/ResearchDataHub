@@ -26,6 +26,7 @@ from researchdatahub.core.errors import ConfigError, SourceNotFoundError, Source
 from researchdatahub.core.models import DatasetRequest, SourceAsset, SourceMetadata
 from researchdatahub.sources.base import AdapterCapabilities, SourceAdapter
 from researchdatahub.sources.cds import cds_adapter_from_config
+from researchdatahub.sources.gee import gee_adapter_from_config
 from researchdatahub.sources.ncar import ncar_adapter_from_config
 
 __all__ = [
@@ -45,6 +46,7 @@ DEFAULT_FACTORIES: Final[dict[str, AdapterFactory]] = {
     # ``rda`` 是配置示例使用的名称；``ncar`` 作为同一实现的别名保留，避免配置拼写差异
     # 变成两套代码。
     "cds": cds_adapter_from_config,
+    "gee": gee_adapter_from_config,
     "rda": ncar_adapter_from_config,
     "ncar": ncar_adapter_from_config,
 }

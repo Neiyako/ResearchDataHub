@@ -22,6 +22,14 @@ from researchdatahub.sources.cds import (
     CdsRequestTranslator,
     CdsSubmission,
 )
+from researchdatahub.sources.gee import (
+    GEEAdapter,
+    GeeExportLifecycle,
+    GeeExportResult,
+    GeeExportSpec,
+    GeeSubmission,
+    GeeTaskState,
+)
 from researchdatahub.sources.ncar import GdexCatalogClient, NCARAdapter
 from researchdatahub.sources.registry import SourceEntry, SourceRegistry
 
@@ -34,7 +42,13 @@ __all__ = [
     "CdsRequestLifecycle",
     "CdsRequestTranslator",
     "CdsSubmission",
+    "GEEAdapter",
     "GdexCatalogClient",
+    "GeeExportLifecycle",
+    "GeeExportResult",
+    "GeeExportSpec",
+    "GeeSubmission",
+    "GeeTaskState",
     "NCARAdapter",
     "SourceAdapter",
     "SourceEntry",

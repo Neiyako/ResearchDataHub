@@ -1,0 +1,25 @@
+schema_version: "1"
+policy_id: ncar-source-defaults
+version: 1
+title: NCAR 数据源默认限制
+scope: source
+source: ncar
+hard:
+  max_concurrency: 2
+soft:
+  declared_rate_limit_per_minute: 30
+  probe_size_allowed: false
+  probe_head_allowed: false
+evidence:
+  - note: configs/sources.example.yaml 声明 rate_limit_per_minute=30；该值目前仅声明，未在代码中强制执行。
+    source: configs/sources.example.yaml
+    verified: true
+  - note: NCAR 实测并发为 2；HEAD 探测可能触发昂贵子集生成。
+    source: NCAR 实测
+    observed_at: "2026-11-30T00:00:00Z"
+    verified: true
+notes: >-
+  rate_limit_per_minute 目前没有执行代码，因此放在 soft 并标记 enforced=false；
+  不要把它当作硬限制展示给用户。
+status: active
+last_verified_at: "2026-11-30T00:00:00Z"

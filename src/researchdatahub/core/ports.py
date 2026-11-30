@@ -439,6 +439,23 @@ class ManifestRepository(Protocol):
         """流式列出任务（可按状态/请求过滤）。惰性迭代，避免一次载入全部。"""
         ...
 
+    # -- 数据源运行时状态（按源独立启停） --------------------------------- #
+    def source_runtime(self) -> dict[str, dict[str, object]]:
+        """读取全部数据源运行时状态（``paused`` / ``health`` / ``last_error``）。"""
+        ...
+
+    def set_source_paused(
+        self,
+        source_id: str,
+        *,
+        paused: bool,
+        health: str | None = None,
+        last_error: str | None = None,
+        now: datetime | None = None,
+    ) -> None:
+        """设置单个数据源的暂停开关（幂等 upsert，只影响该源）。"""
+        ...
+
     def claim_tasks(
         self,
         *,
@@ -448,8 +465,13 @@ class ManifestRepository(Protocol):
         lease_seconds: int = DEFAULT_LEASE_SECONDS,
         request_id: str | None = None,
         plan_id: str | None = None,
+        per_source_limit: int | None = None,
+        source_id: str | None = None,
     ) -> Sequence[AcquisitionTask]:
         """原子领取至多 ``limit`` 个可执行任务，返回已是 ``RUNNING`` 且持有租约的任务。
+
+        ``source_id`` 非空时只领取该数据源的任务：这是数据源隔离执行域的领取边界
+        （一个源的 worker 不会领到别的源的任务）。
 
         实现必须用单条 ``UPDATE ... RETURNING`` 或等价的 ``BEGIN IMMEDIATE`` 事务，
         保证**同一个任务不会被两个 worker 同时领取**；返回的任务已持久化。

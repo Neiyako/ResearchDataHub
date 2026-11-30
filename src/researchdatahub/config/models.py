@@ -38,6 +38,7 @@ __all__ = [
     "DefaultsConfig",
     "Environment",
     "FileValidation",
+    "GeeSourceConfig",
     "IntegrityConfig",
     "LogFormat",
     "LoggingConfig",
@@ -507,6 +508,130 @@ class TransportBinding(_ConfigModel):
         return value
 
 
+class GeeSourceConfig(_ConfigModel):
+    """Google Earth Engine 的认证与导出参数。
+
+    安全边界
+    --------
+    本模型**只保存引用，不保存密钥内容**：
+
+    * ``service_account_file`` 是本机 JSON 路径，配置里应写成 ``env:VAR`` 由 loader 展开；
+    * ``service_account_env`` 只保存环境变量名，适配器运行时从该变量读取 JSON 内容；
+    * ``oauth_credentials_file`` 是 OAuth 用户授权 JSON 的本机路径。
+
+    任何字段值都不会被写进日志或 API 响应。``export_destination`` 决定 Export 任务
+    落到 Drive 还是 Cloud Storage；后者必须显式给出 ``gcs_bucket``。
+    """
+
+    project: str | None = Field(
+        default=None, max_length=256, description="Google Cloud / Earth Engine 项目 ID"
+    )
+    service_account_file: str | None = Field(
+        default=None,
+        max_length=4096,
+        description="Service Account JSON 的本机路径；配置里用 env: 引用，不写明文",
+    )
+    service_account_env: str | None = Field(
+        default=None,
+        max_length=128,
+        description="保存 Service Account JSON 内容的环境变量名（只出现变量名）",
+    )
+    oauth_credentials_file: str | None = Field(
+        default=None, max_length=4096, description="OAuth 用户授权 JSON 的本机路径"
+    )
+    export_destination: Literal["drive", "gcs"] = Field(
+        default="drive", description="Export 任务的目的地：Google Drive 或 Cloud Storage"
+    )
+    gcs_bucket: str | None = Field(
+        default=None, max_length=256, description="export_destination=gcs 时必填的桶名"
+    )
+    drive_folder: str | None = Field(
+        default=None, max_length=256, description="Drive 导出目录（可选，默认根目录）"
+    )
+    scale_meters: int = Field(
+        default=1000, ge=10, le=100_000, description="Export 的空间分辨率（米）"
+    )
+    file_format: Literal["GeoTIFF", "CSV", "TFRecord"] = Field(
+        default="GeoTIFF", description="Export 文件格式"
+    )
+    max_pixels: int = Field(
+        default=10**13, ge=1, le=10**14, description="单次 Export 允许的最大像素数"
+    )
+    asset_ids: dict[str, str] = Field(
+        default_factory=dict, description="逻辑数据集 ID → Earth Engine asset ID"
+    )
+    asset_kinds: dict[str, Literal["image", "image_collection"]] = Field(
+        default_factory=dict, description="逻辑数据集 ID → asset 类型；缺省按 image 处理"
+    )
+    collection_reducer: Literal["to_bands", "median", "mean", "mosaic"] | None = Field(
+        default=None,
+        description=(
+            "image_collection 的归约方式；不设置时适配器拒绝导出，"
+            "因为选哪种归约会改变科学含义"
+        ),
+    )
+    band_names: dict[str, str] = Field(
+        default_factory=dict, description="请求变量名 → Earth Engine 波段名；缺省按变量名原样使用"
+    )
+
+    @field_validator("project")
+    @classmethod
+    def _project_shape(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if not text or any(char.isspace() for char in text):
+            raise ValueError("gee.project must be a non-empty project id without whitespace")
+        return text
+
+    @field_validator("service_account_env")
+    @classmethod
+    def _env_name_shape(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if text.startswith("env:"):
+            raise ValueError(
+                "gee.service_account_env must be the environment variable NAME, not an env: value; "
+                "use gee.service_account_file: env:VAR for a path"
+            )
+        if not text.replace("_", "").isalnum() or not text.isupper():
+            raise ValueError("gee.service_account_env must be an UPPER_SNAKE_CASE variable name")
+        return text
+
+    @field_validator("asset_ids", "band_names")
+    @classmethod
+    def _non_empty_mapping(cls, value: dict[str, str]) -> dict[str, str]:
+        for key, item in value.items():
+            if not key.strip() or not item.strip():
+                raise ValueError("gee asset_ids/band_names entries must be non-empty")
+        return value
+
+    @model_validator(mode="after")
+    def _destination_consistent(self) -> GeeSourceConfig:
+        if self.export_destination == "gcs" and not (self.gcs_bucket or "").strip():
+            raise ValueError(
+                "gee.gcs_bucket is required when gee.export_destination is 'gcs'"
+            )
+        for dataset_id, kind in self.asset_kinds.items():
+            if not dataset_id.strip():
+                raise ValueError("gee.asset_kinds keys must be non-empty dataset ids")
+            if kind not in {"image", "image_collection"}:
+                raise ValueError(
+                    f"unsupported gee.asset_kinds value {kind!r}; use 'image' or 'image_collection'"
+                )
+        return self
+
+    @property
+    def credential_reference_configured(self) -> bool:
+        """是否声明了任意一种认证引用（不读取、不验证凭据内容）。"""
+        return bool(
+            (self.service_account_file or "").strip()
+            or (self.service_account_env or "").strip()
+            or (self.oauth_credentials_file or "").strip()
+        )
+
+
 class SourceConfig(_ConfigModel):
     """一个数据源的声明。**只声明，不实现**：``implemented=false`` 必须被 CLI 与计划器识别。"""
 
@@ -526,6 +651,9 @@ class SourceConfig(_ConfigModel):
     endpoint: str | None = Field(default=None, max_length=4096)
     rate_limit_per_minute: int | None = Field(default=None, ge=1, le=100_000)
     enabled: bool = Field(default=True, description="false 时计划器完全忽略该源")
+    gee: GeeSourceConfig | None = Field(
+        default=None, description="Google Earth Engine 专用参数（仅 adapter=gee 时使用）"
+    )
     extensions: dict[str, JsonValue] = Field(default_factory=dict)
 
     @field_validator("transports")

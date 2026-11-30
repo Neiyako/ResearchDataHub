@@ -31,12 +31,15 @@ import typer
 
 from researchdatahub.cli._console import render_error
 from researchdatahub.cli.agent_cmd import register_agent_commands
+from researchdatahub.cli.app_cmd import register_app_commands
 from researchdatahub.cli.config_cmd import register_config_commands
 from researchdatahub.cli.db_cmd import register_db_commands
 from researchdatahub.cli.doctor_cmd import register_doctor_command
 from researchdatahub.cli.file_cmd import register_file_commands
 from researchdatahub.cli.lifecycle_cmd import register_lifecycle_commands
 from researchdatahub.cli.plan_cmd import register_plan_commands
+from researchdatahub.cli.policy_cmd import register_policy_commands
+from researchdatahub.cli.profile_cmd import register_profile_commands
 from researchdatahub.cli.report_cmd import register_report_commands
 from researchdatahub.cli.request_cmd import register_request_commands
 from researchdatahub.cli.route_cmd import register_route_commands
@@ -70,9 +73,9 @@ def register_commands(target: typer.Typer) -> None:
         目标根应用；传入独立实例即可在不触碰全局 :data:`app` 的前提下构造子应用（便于测试）。
     """
     register_version_command(target)
+    register_app_commands(target)
     register_lifecycle_commands(target)
     register_doctor_command(target)
-    register_agent_commands(target)
     register_config_commands(target)
     register_source_commands(target)
     register_db_commands(target)
@@ -82,6 +85,9 @@ def register_commands(target: typer.Typer) -> None:
     register_route_commands(target)
     register_plan_commands(target)
     register_task_commands(target)
+    register_agent_commands(target)
+    register_profile_commands(target)
+    register_policy_commands(target)
 
 
 register_commands(app)

@@ -25,12 +25,16 @@ from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 from researchdatahub.interfaces.mcp.context import McpContext
+from researchdatahub.interfaces.mcp.tools import agent_tools as agent_tools
 
 # 子模块用``from ... import x as x``的冗余别名形式导入：这是 mypy strict 认可的
 # "显式再导出"写法（隐式 re-export 会报 attr-defined），同时让测试可以按名字引用子模块。
 from researchdatahub.interfaces.mcp.tools import catalog_tools as catalog_tools
 from researchdatahub.interfaces.mcp.tools import environment_tools as environment_tools
 from researchdatahub.interfaces.mcp.tools import planning_tools as planning_tools
+from researchdatahub.interfaces.mcp.tools import policy_tools as policy_tools
+from researchdatahub.interfaces.mcp.tools import profile_tools as profile_tools
+from researchdatahub.interfaces.mcp.tools import research_tools as research_tools
 from researchdatahub.interfaces.mcp.tools import status_tools as status_tools
 from researchdatahub.interfaces.mcp.tools import verification_tools as verification_tools
 from researchdatahub.interfaces.mcp.tools import worker_tools as worker_tools
@@ -67,6 +71,32 @@ TOOL_HANDLERS: Final[Mapping[str, ToolHandler]] = {
     # 只读：校验与交付
     "verify_dataset": verification_tools.verify_dataset,
     "get_manifest": verification_tools.get_manifest,
+    # Agent Enablement：Bootstrap / Skills / 环境 / 兼容性
+    "rdh_agent_bootstrap": agent_tools.bootstrap,
+    "rdh_agent_manifest": agent_tools.manifest,
+    "rdh_agent_instructions": agent_tools.instructions,
+    "rdh_agent_skills_list": agent_tools.skills_list,
+    "rdh_agent_skills_get": agent_tools.skills_get,
+    "rdh_agent_environment": agent_tools.environment,
+    "rdh_agent_compatibility": agent_tools.compatibility,
+    "rdh_agent_health": agent_tools.health,
+    # Scientific Profiles
+    "rdh_profile_search": profile_tools.search,
+    "rdh_profile_inspect": profile_tools.inspect,
+    "rdh_profile_create": profile_tools.create,
+    "rdh_profile_update": profile_tools.update,
+    "rdh_profile_validate": profile_tools.validate,
+    "rdh_profile_version": profile_tools.profile_version,
+    # Research requirement resolution
+    "rdh_research_resolve": research_tools.resolve,
+    "rdh_research_validate": research_tools.validate,
+    "rdh_research_inspect": research_tools.inspect,
+    "rdh_research_update": research_tools.update,
+    # Policies 与计划预检
+    "rdh_policy_list": policy_tools.list_policies,
+    "rdh_policy_inspect": policy_tools.inspect,
+    "rdh_policy_evaluate": policy_tools.evaluate,
+    "rdh_plan_validate": planning_tools.plan_validate,
 }
 """``工具名 -> 处理函数``。键集合与 ``schemas.TOOL_NAMES`` 必须完全一致（单测守护）。"""
 

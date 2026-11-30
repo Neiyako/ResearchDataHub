@@ -50,7 +50,7 @@ $RepoRoot   = Split-Path -Parent $PSScriptRoot
 $SkillsSrc  = Join-Path $RepoRoot 'skills'
 $Checker    = Join-Path $RepoRoot 'scripts/check_skills_frontmatter.py'
 $Marker     = '.rdh-skill.json'
-$SkillNames = @('data-discovery', 'environment-setup', 'data-acquisition', 'data-validation')
+$SkillNames = @('data-discovery', 'environment-setup', 'data-acquisition', 'data-validation', 'rdh-core', 'rdh-research-intake', 'rdh-task-handoff', 'rdh-dbas-integration')
 
 function Write-Step([string]$Text) { Write-Host $Text }
 function Write-Warn([string]$Text) { Write-Warning $Text }

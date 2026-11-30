@@ -27,7 +27,7 @@ SKILLS_SRC="${REPO_ROOT}/skills"
 CHECKER="${REPO_ROOT}/scripts/check_skills_frontmatter.py"
 MARKER=".rdh-skill.json"
 
-SKILL_NAMES=(data-discovery environment-setup data-acquisition data-validation)
+SKILL_NAMES=(data-discovery environment-setup data-acquisition data-validation rdh-core rdh-research-intake rdh-task-handoff rdh-dbas-integration)
 
 DRY_RUN=0
 UNINSTALL=0

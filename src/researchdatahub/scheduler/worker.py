@@ -25,10 +25,12 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from researchdatahub.config.models import DefaultsConfig
 from researchdatahub.core.errors import (
@@ -60,6 +62,8 @@ from researchdatahub.scheduler.transport_pool import TransportPool
 
 __all__ = ["TaskExecutionError", "TaskExecutor"]
 
+_LOG = logging.getLogger(__name__)
+
 _MAX_ERROR_LENGTH = 2000
 
 
@@ -90,6 +94,7 @@ class TaskExecutor:
         backoff: BackoffPolicy,
         config: DefaultsConfig | None = None,
         clock: Callable[[], datetime] | None = None,
+        progress: Any | None = None,
     ) -> None:
         self._storage = storage
         self._integrity = integrity
@@ -97,6 +102,7 @@ class TaskExecutor:
         self._backoff = backoff
         self._config = config or DefaultsConfig()
         self._clock = clock or _utc_now
+        self._progress = progress
 
     # -- 公开入口 -------------------------------------------------------- #
     def execute(
@@ -114,6 +120,8 @@ class TaskExecutor:
             current = self._ensure_lease(repo, task_id, owner, lease_lost)
         except _LeaseLost as exc:
             return self._lost_record(repo, task_id, exc.detail)
+
+        self._notify("task_started", current)
 
         # 幂等保护：任务已是 COMPLETED 时绝不重复传输/提交（重复执行保护）。
         if current.state is TaskState.COMPLETED:
@@ -255,6 +263,7 @@ class TaskExecutor:
         except ManifestError as exc:
             return self._lost_record(repo, task.task_id, f"state write conflict: {exc.message}")
 
+        self._notify("file_completed", verifying, result)
         path = Path(result.destination_path) if result.destination_path else destination
         if not path.is_file():
             return self._finish_quarantine(
@@ -289,6 +298,7 @@ class TaskExecutor:
             now=now,
         )
         kinds = self._checks_for(repo, task.request_id)
+        self._notify("validation_started", verifying)
         try:
             report = self._integrity.check(
                 record,
@@ -306,6 +316,8 @@ class TaskExecutor:
                 reason=f"integrity check cannot proceed: {exc.message}",
                 report=None,
             )
+
+        self._notify("validation_completed", verifying, report)
 
         if not report.permits_completion:
             return self._finish_quarantine(
@@ -457,7 +469,7 @@ class TaskExecutor:
         outcome = (
             TaskOutcome.COMPLETED if publish.committed else TaskOutcome.STORAGE_SKIPPED_IDENTICAL
         )
-        return ExecutionRecord(
+        execution = ExecutionRecord(
             task_id=task.task_id,
             outcome=outcome,
             state=TaskState.COMPLETED,
@@ -471,6 +483,8 @@ class TaskExecutor:
             resumed=transfer_result.resumed,
             bytes_transferred=transfer_result.bytes_transferred,
         )
+        self._notify("task_completed", task, execution)
+        return execution
 
     def _finish_quarantine(
         self,
@@ -510,6 +524,7 @@ class TaskExecutor:
             return self._lost_record(repo, task.task_id, exc.detail)
         except ManifestError as exc:
             return self._lost_record(repo, task.task_id, f"state write conflict: {exc.message}")
+        self._notify("task_quarantined", task, reason=reason, report=report)
         return ExecutionRecord(
             task_id=task.task_id,
             outcome=TaskOutcome.QUARANTINED,
@@ -545,6 +560,7 @@ class TaskExecutor:
                 "transfer_cancelled",
                 {"error_code": error_code, "state": current.state.value},
             )
+            self._notify("task_cancelled", current, reason="transfer cancelled by caller")
             return ExecutionRecord(
                 task_id=task.task_id,
                 outcome=TaskOutcome.CANCELLED,
@@ -619,6 +635,15 @@ class TaskExecutor:
                     event="retry_scheduled",
                     payload=payload,
                 )
+                self._notify(
+                    "task_failed",
+                    task,
+                    error_code=error_code,
+                    error=error[:_MAX_ERROR_LENGTH],
+                    retry=True,
+                    retry_at=payload.get("scheduled_at"),
+                    state=TaskState.RETRY_WAIT.value,
+                )
                 return ExecutionRecord(
                     task_id=task.task_id,
                     outcome=TaskOutcome.RETRY_WAIT,
@@ -645,6 +670,15 @@ class TaskExecutor:
             return self._lost_record(repo, task.task_id, exc.detail)
         except (ManifestError, StateTransitionError) as exc:
             return self._lost_record(repo, task.task_id, f"failure persist conflict: {exc}")
+        self._notify(
+            "task_failed",
+            task,
+            error_code=error_code,
+            error=error[:_MAX_ERROR_LENGTH],
+            retry=False,
+            retry_at=None,
+            state=TaskState.FAILED.value,
+        )
         return ExecutionRecord(
             task_id=task.task_id,
             outcome=outcome or TaskOutcome.FAILED,
@@ -745,6 +779,15 @@ class TaskExecutor:
             return True
         except RdhError:
             return False
+
+    def _notify(self, method: str, *args: Any, **kwargs: Any) -> None:
+        """发布进度事件；进度通道故障绝不能中断下载或状态推进。"""
+        if self._progress is None:
+            return
+        try:
+            getattr(self._progress, method)(*args, **kwargs)
+        except Exception:  # pragma: no cover - 进度是旁路，失败只记录
+            _LOG.debug("progress callback %s failed", method, exc_info=True)
 
     def _record_report(
         self, repo: ManifestRepository, report: IntegrityReport, *, file_id: str | None

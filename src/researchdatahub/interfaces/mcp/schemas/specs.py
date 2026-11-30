@@ -19,6 +19,7 @@ from typing import Any, Final
 type Schema = dict[str, Any]
 
 __all__ = [
+    "AGENT_EMPTY_SCHEMA",
     "CANCEL_TASK_SCHEMA",
     "CHECK_ENVIRONMENT_SCHEMA",
     "COMPARE_DATASETS_SCHEMA",
@@ -32,6 +33,22 @@ __all__ = [
     "GET_TASK_STATUS_SCHEMA",
     "INSPECT_DATASET_SCHEMA",
     "LIST_WORKERS_SCHEMA",
+    "RDH_AGENT_INSTRUCTIONS_SCHEMA",
+    "RDH_AGENT_SKILLS_GET_SCHEMA",
+    "RDH_PLAN_VALIDATE_SCHEMA",
+    "RDH_POLICY_EVALUATE_SCHEMA",
+    "RDH_POLICY_INSPECT_SCHEMA",
+    "RDH_POLICY_LIST_SCHEMA",
+    "RDH_PROFILE_CREATE_SCHEMA",
+    "RDH_PROFILE_INSPECT_SCHEMA",
+    "RDH_PROFILE_SEARCH_SCHEMA",
+    "RDH_PROFILE_UPDATE_SCHEMA",
+    "RDH_PROFILE_VALIDATE_SCHEMA",
+    "RDH_PROFILE_VERSION_SCHEMA",
+    "RDH_RESEARCH_INSPECT_SCHEMA",
+    "RDH_RESEARCH_RESOLVE_SCHEMA",
+    "RDH_RESEARCH_UPDATE_SCHEMA",
+    "RDH_RESEARCH_VALIDATE_SCHEMA",
     "SEARCH_DATASETS_SCHEMA",
     "SUBMIT_ACQUISITION_SCHEMA",
     "VALIDATE_ENVIRONMENT_SCHEMA",
@@ -322,6 +339,10 @@ CREATE_EXECUTION_PLAN_SCHEMA: Final[Schema] = _object(
             "maximum": 86400,
             "description": "审批令牌有效期（秒），默认 3600。",
         },
+        "probe_size": {
+            "type": "boolean",
+            "description": "是否请求尺寸探测；默认 false，策略通常禁止（HEAD 与 GET 成本相当）。",
+        },
     }
 )
 
@@ -365,4 +386,245 @@ CANCEL_TASK_SCHEMA: Final[Schema] = _object(
         "reason": {"type": "string", "maxLength": 512, "description": "取消原因（写入审计事件）。"},
     },
     required=["task_ids"],
+)
+
+# --------------------------------------------------------------------------- #
+# 4. Agent Enablement / Profile / Policy / Research
+# --------------------------------------------------------------------------- #
+_PAYLOAD: Final[Schema] = {
+    "type": "object",
+    "additionalProperties": True,
+    "description": "结构化对象；字段由对应 service 的 pydantic 模型严格校验。",
+}
+
+AGENT_EMPTY_SCHEMA: Final[Schema] = _object({})
+
+RDH_AGENT_INSTRUCTIONS_SCHEMA: Final[Schema] = _object(
+    {
+        "level": {
+            "type": "string",
+            "enum": ["compact", "detailed"],
+            "description": "compact 约 40 行；detailed 用于执行下载或排障。默认 compact。",
+        }
+    }
+)
+
+RDH_AGENT_SKILLS_GET_SCHEMA: Final[Schema] = _object(
+    {
+        "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Skill 名称（rdh-core / rdh-research-intake / ...）。",
+        }
+    },
+    required=["name"],
+)
+
+RDH_PROFILE_SEARCH_SCHEMA: Final[Schema] = _object(
+    {
+        "query": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "自由文本关键词（变量名、区域名、产品族等）。",
+        },
+        "dataset_id": {"type": "string", "maxLength": 128, "description": "按逻辑数据集过滤。"},
+        "variable": {"type": "string", "maxLength": 64, "description": "按变量名过滤。"},
+        "region": {"type": "string", "maxLength": 128, "description": "按命名区域过滤。"},
+        "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "返回上限，默认 20。",
+        },
+    }
+)
+
+RDH_PROFILE_INSPECT_SCHEMA: Final[Schema] = _object(
+    {
+        "profile_id": {**_IDENTIFIER, "description": "Profile ID。"},
+        "version": {"type": "integer", "minimum": 1, "description": "省略时取最高版本。"},
+    },
+    required=["profile_id"],
+)
+
+RDH_PROFILE_CREATE_SCHEMA: Final[Schema] = _object(
+    {"profile": _PAYLOAD}, required=["profile"]
+)
+
+RDH_PROFILE_UPDATE_SCHEMA: Final[Schema] = _object(
+    {
+        "profile_id": {**_IDENTIFIER, "description": "要更新的 Profile ID。"},
+        "changes": _PAYLOAD,
+        "expected_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "乐观并发：当前最新版本；不一致时拒绝写入。",
+        },
+    },
+    required=["profile_id", "changes"],
+)
+
+RDH_PROFILE_VALIDATE_SCHEMA: Final[Schema] = _object(
+    {
+        "profile_id": {**_IDENTIFIER, "description": "要校验的 Profile ID。"},
+        "version": {"type": "integer", "minimum": 1, "description": "省略时取最高版本。"},
+    },
+    required=["profile_id"],
+)
+
+RDH_PROFILE_VERSION_SCHEMA: Final[Schema] = _object(
+    {"profile_id": {**_IDENTIFIER, "description": "Profile ID。"}},
+    required=["profile_id"],
+)
+
+_VARIABLES: Final[Schema] = {
+    "type": "array",
+    "items": {"type": "string", "maxLength": 64},
+    "maxItems": 64,
+    "description": "变量名列表。",
+}
+
+RDH_RESEARCH_RESOLVE_SCHEMA: Final[Schema] = _object(
+    {
+        "profile_id": {**_IDENTIFIER, "description": "显式指定 Profile；省略时按文本匹配。"},
+        "profile_version": {"type": "integer", "minimum": 1, "description": "省略时取最高版本。"},
+        "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "用户原始需求文本；只抽取年份/月份，不推断未给出的值。",
+        },
+        "variables": _VARIABLES,
+        "overrides": {
+            **_PAYLOAD,
+            "description": (
+                "当前任务的显式指令（优先级最高），"
+                '如 {"temporal": {"years": [2010]}}。'
+            ),
+        },
+    }
+)
+
+RDH_RESEARCH_VALIDATE_SCHEMA: Final[Schema] = RDH_RESEARCH_RESOLVE_SCHEMA
+
+RDH_RESEARCH_INSPECT_SCHEMA: Final[Schema] = RDH_RESEARCH_RESOLVE_SCHEMA
+
+RDH_RESEARCH_UPDATE_SCHEMA: Final[Schema] = _object(
+    {
+        "profile_id": {**_IDENTIFIER, "description": "显式指定 Profile。"},
+        "profile_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Profile 版本；省略时取最高版本。",
+        },
+        "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "用户原始需求文本；用于抽取年份/月份与匹配 Profile。",
+        },
+        "variables": _VARIABLES,
+        "overrides": _PAYLOAD,
+    },
+    required=["overrides"],
+)
+
+RDH_POLICY_LIST_SCHEMA: Final[Schema] = _object(
+    {
+        "source": {"type": "string", "maxLength": 64, "description": "按数据源过滤。"},
+        "dataset": {"type": "string", "maxLength": 128, "description": "按数据集过滤。"},
+        "scope": {
+            "type": "string",
+            "enum": [
+                "global",
+                "source",
+                "dataset",
+                "dataset_version",
+                "project",
+                "storage_target",
+                "task_type",
+            ],
+            "description": "按作用域过滤。",
+        },
+    }
+)
+
+RDH_POLICY_INSPECT_SCHEMA: Final[Schema] = _object(
+    {
+        "policy_id": {**_IDENTIFIER, "description": "Policy ID。"},
+        "version": {"type": "integer", "minimum": 1, "description": "省略时取最高版本。"},
+    },
+    required=["policy_id"],
+)
+
+RDH_POLICY_EVALUATE_SCHEMA: Final[Schema] = _object(
+    {
+        "source_ids": {
+            "type": "array",
+            "items": {"type": "string", "maxLength": 64},
+            "maxItems": 8,
+            "description": "涉及的数据源 ID。",
+        },
+        "dataset_id": {"type": "string", "maxLength": 128, "description": "逻辑数据集 ID。"},
+        "dataset_version": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "数据集版本/发布批次；未知时省略。",
+        },
+        "variables": _VARIABLES,
+        "level_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "description": "垂直层数；用于估算单请求字段数。",
+        },
+        "total_window_hours": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "计划覆盖的总时间窗（小时）。",
+        },
+        "request_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1_000_000,
+            "description": "拆分后的请求数。",
+        },
+        "concurrency": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "请求的全局并发 worker 数。",
+        },
+        "per_source_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32,
+            "description": "单数据源并发上限。",
+        },
+        "split_granularity": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "拆分粒度（如 hour / 6h / day / year-variable）。",
+        },
+        "probe_size": {"type": "boolean", "description": "是否请求尺寸探测；默认 false。"},
+        "active_counts": {
+            "type": "object",
+            "additionalProperties": {"type": "integer", "minimum": 0},
+            "description": "各数据源当前在途任务数。",
+        },
+    }
+)
+
+RDH_PLAN_VALIDATE_SCHEMA: Final[Schema] = _object(
+    {
+        "request": {**_PAYLOAD, "description": "需求对象（与 validate_request 相同）。"},
+        "request_path": _PATH,
+        "split_granularity": {
+            "type": "string",
+            "enum": ["auto", "file", "year", "month", "request"],
+            "description": "拆分粒度；默认 auto。",
+        },
+        "probe_size": {
+            "type": "boolean",
+            "description": "是否请求尺寸探测（默认 false）；策略通常禁止。",
+        },
+    }
 )

@@ -45,6 +45,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -1057,6 +1058,25 @@ class NCARAdapter(SourceAdapter):
                 "rda.ncss.time_stride must be a positive integer",
                 detail={"observed": json_safe(stride_raw)},
             )
+        segment_hours_raw = config.get("segment_hours", 6)
+        if (
+            isinstance(segment_hours_raw, bool)
+            or not isinstance(segment_hours_raw, (int, float))
+            or segment_hours_raw <= 0
+        ):
+            raise MetadataError(
+                "rda.ncss.segment_hours must be a positive number",
+                detail={"observed": json_safe(segment_hours_raw)},
+            )
+        segment = timedelta(hours=float(segment_hours_raw))
+        # HEAD 探测与 GET 下载在 TDS 上成本相同（都现场生成子集），默认不探测：
+        # 直接生成下载任务，大小以下载实际字节为准。
+        probe_size_raw = config.get("probe_size", False)
+        if not isinstance(probe_size_raw, bool):
+            raise MetadataError(
+                "rda.ncss.probe_size must be a boolean",
+                detail={"observed": json_safe(probe_size_raw)},
+            )
 
         catalog = self.catalog()
         time_filter = self._time_filter()
@@ -1076,7 +1096,10 @@ class NCARAdapter(SourceAdapter):
         license_text = self._cached_license(dsid, catalog)
         spatial = request.metadata.spatial_extent
         assets: list[SourceAsset] = []
-        seen_files: set[tuple[str, str]] = set()
+        seen_files: set[tuple[str, str, datetime]] = set()
+        # TDS 的 HEAD 会现场生成整个子集才能给出 Content-Length；同变量、同区域、
+        # 同层、同时长的子集大小一致（实测逐字节相同），按形状缓存，避免逐日重探。
+        size_cache: dict[tuple[object, ...], int] = {}
         for rule in rules:
             matched_rule_file = False
             for year in years:
@@ -1084,9 +1107,6 @@ class NCARAdapter(SourceAdapter):
                     if rule.filename_contains not in item.file_name:
                         continue
                     matched_rule_file = True
-                    key = (rule.logical_name, item.url)
-                    if key in seen_files:
-                        continue
                     overlap = _file_time_overlap(
                         item.file_name,
                         request.metadata.temporal_coverage.start,
@@ -1097,81 +1117,127 @@ class NCARAdapter(SourceAdapter):
                     if overlap is None:
                         continue
                     window_start, window_end, file_end = overlap
-                    url = _build_ncss_url(
-                        endpoint=endpoint,
-                        dsid=dsid,
-                        data_path=item.data_path or urlsplit(item.url).path,
-                        parameter=rule.parameter,
-                        request=request,
-                        start=window_start,
-                        end=min(window_end, file_end + timedelta(seconds=1))
+                    effective_end = (
+                        min(window_end, file_end + timedelta(seconds=1))
                         if file_end is not None
-                        else window_end,
-                        time_stride=stride_raw,
+                        else window_end
                     )
-                    size = self._ncss_content_length(url, max_bytes, timeout_seconds)
-                    metadata_extensions: dict[str, JsonValue] = {
-                        "rda.dsid": dsid,
-                        "rda.gindex": item.gindex,
-                        "rda.service": "THREDDS-NetcdfSubset",
-                        "rda.variable": rule.parameter,
-                        "rda.variable_names": [rule.logical_name],
-                        "rda.no_cds": True,
-                        "rda.file_name": item.file_name,
-                        "rda.size_source": "ncss_head",
-                        "rda.checksum": "unknown",
-                        "rda.subset.lat": [spatial.south, spatial.north],
-                        "rda.subset.lon": [spatial.west, spatial.east],
-                        "rda.subset.levels_hpa": list(request.metadata.vertical_levels.levels),
-                        "rda.subset.time": [window_start.isoformat(), window_end.isoformat()],
-                        "rda.ncss.max_bytes": max_bytes,
-                        "transfer.head_probe": "skip",
-                    }
-                    metadata = build_source_metadata(
-                        source_id=self.source_id,
-                        display_name=(
-                            self._config.display_name
-                            if self._config is not None
-                            else f"RDA {dsid} NCSS"
-                        ),
-                        provider=(
-                            self._config.provider if self._config is not None else "NSF NCAR RDA"
-                        ),
-                        access_route=AccessRoute.HTTPS,
-                        dataset_id=dsid,
-                        origin_uri=url,
-                        retrieved_at=self.clock(),
-                        protocol_version="rda-thredds-ncss/1.0",
-                        license=license_text,
-                        citation="ECMWF ERA5; NSF NCAR RDA THREDDS NetcdfSubset",
-                        extensions=metadata_extensions,
-                    )
-                    file_name = (
-                        f"ncar_{dsid}_{rule.logical_name}_"
-                        f"{window_start:%Y%m%dT%H%MZ}_{window_end:%Y%m%dT%H%MZ}_ncss.nc"
-                    )
-                    assets.append(
-                        build_asset(
-                            source_id=self.source_id,
-                            dataset_id=request.dataset_id,
-                            access_route=AccessRoute.HTTPS,
-                            origin_uri=url,
-                            file_name=file_name,
-                            size_bytes=size,
-                            metadata=metadata,
-                            discovered_at=self.clock(),
-                            asset_id=asset_id_for(self.source_id, f"ncss:{key[0]}:{url}"),
-                            checksum=None,
-                            content_type="application/x-netcdf",
-                            time_slice=TemporalExtent(start=window_start, end=window_end),
-                            level_slice=(
-                                list(request.metadata.vertical_levels.levels)
-                                if request.metadata.vertical_levels.levels
-                                else None
-                            ),
+                    seg_start = window_start
+                    while seg_start < effective_end:
+                        seg_end = min(seg_start + segment, effective_end)
+                        key = (rule.logical_name, item.url, seg_start)
+                        if key in seen_files:
+                            seg_start = seg_end
+                            continue
+                        url = _build_ncss_url(
+                            endpoint=endpoint,
+                            dsid=dsid,
+                            data_path=item.data_path or urlsplit(item.url).path,
+                            parameter=rule.parameter,
+                            request=request,
+                            start=seg_start,
+                            end=seg_end,
+                            time_stride=stride_raw,
                         )
-                    )
-                    seen_files.add(key)
+                        if probe_size_raw:
+                            shape_key = (
+                                rule.parameter,
+                                spatial.north,
+                                spatial.west,
+                                spatial.east,
+                                spatial.south,
+                                tuple(request.metadata.vertical_levels.levels),
+                                stride_raw,
+                                (seg_end - seg_start).total_seconds(),
+                            )
+                            cached_size = size_cache.get(shape_key)
+                            if cached_size is None:
+                                size = self._ncss_content_length(url, max_bytes, timeout_seconds)
+                                self._ncss_rate_pause()
+                                size_cache[shape_key] = size
+                                size_source = "ncss_head"
+                            else:
+                                size = cached_size
+                                size_source = "ncss_head_shared"
+                        else:
+                            size = 0
+                            size_source = "not_probed"
+                        metadata_extensions: dict[str, JsonValue] = {
+                            "rda.dsid": dsid,
+                            "rda.gindex": item.gindex,
+                            "rda.service": "THREDDS-NetcdfSubset",
+                            "rda.variable": rule.parameter,
+                            "rda.variable_names": [rule.logical_name],
+                            "rda.no_cds": True,
+                            "rda.file_name": item.file_name,
+                            "rda.size_source": size_source,
+                            "rda.checksum": "unknown",
+                            "rda.subset.lat": [spatial.south, spatial.north],
+                            "rda.subset.lon": [spatial.west, spatial.east],
+                            "rda.subset.levels_hpa": list(request.metadata.vertical_levels.levels),
+                            "rda.subset.time": [seg_start.isoformat(), seg_end.isoformat()],
+                            "rda.ncss.max_bytes": max_bytes,
+                            "rda.ncss.probe_size": probe_size_raw,
+                            "transfer.head_probe": "skip",
+                        }
+                        metadata = build_source_metadata(
+                            source_id=self.source_id,
+                            display_name=(
+                                self._config.display_name
+                                if self._config is not None
+                                else f"RDA {dsid} NCSS"
+                            ),
+                            provider=(
+                                self._config.provider
+                                if self._config is not None
+                                else "NSF NCAR RDA"
+                            ),
+                            access_route=AccessRoute.HTTPS,
+                            dataset_id=dsid,
+                            origin_uri=url,
+                            retrieved_at=self.clock(),
+                            protocol_version="rda-thredds-ncss/1.0",
+                            license=license_text,
+                            citation="ECMWF ERA5; NSF NCAR RDA THREDDS NetcdfSubset",
+                            extensions=metadata_extensions,
+                        )
+                        file_name = (
+                            f"ncar_{dsid}_{rule.logical_name}_"
+                            f"{seg_start:%Y%m%dT%H%MZ}_{seg_end:%Y%m%dT%H%MZ}_ncss.nc"
+                        )
+                        assets.append(
+                            build_asset(
+                                source_id=self.source_id,
+                                dataset_id=request.dataset_id,
+                                access_route=AccessRoute.HTTPS,
+                                origin_uri=url,
+                                file_name=file_name,
+                                size_bytes=size,
+                                metadata=metadata,
+                                discovered_at=self.clock(),
+                                asset_id=asset_id_for(
+                                    self.source_id,
+                                    f"ncss:{key[0]}:{seg_start.isoformat()}:{url}",
+                                ),
+                                checksum=None,
+                                content_type="application/x-netcdf",
+                                time_slice=TemporalExtent(start=seg_start, end=seg_end),
+                                level_slice=(
+                                    list(request.metadata.vertical_levels.levels)
+                                    if request.metadata.vertical_levels.levels
+                                    else None
+                                ),
+                            )
+                        )
+                        seen_files.add(key)
+                        if len(assets) > self._max_web_files:
+                            raise SourceUnavailableError(
+                                f"NCSS discovery produced more than {self._max_web_files} assets; "
+                                "narrow the time range or raise max_web_files",
+                                source_id=self.source_id,
+                                detail={"dsid": dsid, "assets": len(assets)},
+                            )
+                        seg_start = seg_end
                     if len(assets) > self._max_web_files:
                         raise SourceUnavailableError(
                             f"NCSS discovery produced more than {self._max_web_files} assets; "
@@ -1192,17 +1258,55 @@ class NCARAdapter(SourceAdapter):
             )
         return tuple(assets)
 
+    def _ncss_rate_pause(self) -> None:
+        """两次 NCSS 探测之间按 rate_limit_per_minute 留间隔，避免 TDS 429。"""
+        rate = self._config.rate_limit_per_minute if self._config is not None else None
+        time.sleep(60.0 / rate if rate else 1.0)
+
     def _ncss_content_length(self, url: str, max_bytes: int, timeout_seconds: float) -> int:
-        """HEAD 一次 NCSS 生成结果，并执行单请求大小闸门。"""
+        """HEAD 一次 NCSS 生成结果，并执行单请求大小闸门。
+
+        TDS 对连续子集生成请求会返回 429；按 Retry-After 或指数退避重试，
+        否则一次限流就会让整个发现阶段判定源不可用。
+        """
+        attempts = 5
+        response: httpx.Response | None = None
+        # TDS 在 HEAD 后常直接关闭连接；不复用 keep-alive，避免后续请求连续报
+        # RemoteProtocolError。
+        headers = {"Connection": "close"}
         try:
-            response = self.http.head(url, timeout=httpx.Timeout(timeout_seconds))
-        except httpx.HTTPError as exc:
-            raise SourceUnavailableError(
-                "NCAR NCSS HEAD failed",
-                source_id=self.source_id,
-                detail={"url": url, "error_type": type(exc).__name__},
-            ) from exc
-        try:
+            for attempt in range(attempts):
+                try:
+                    response = self.http.head(
+                        url,
+                        headers=headers,
+                        timeout=httpx.Timeout(timeout_seconds),
+                    )
+                except httpx.HTTPError as exc:
+                    if attempt == attempts - 1:
+                        raise SourceUnavailableError(
+                            "NCAR NCSS HEAD failed",
+                            source_id=self.source_id,
+                            detail={"url": url, "error_type": type(exc).__name__},
+                        ) from exc
+                    time.sleep(min(5.0 * (2.0**attempt), 60.0))
+                    continue
+                if response.status_code != httpx.codes.TOO_MANY_REQUESTS and (
+                    response.status_code < 500
+                ):
+                    break
+                if attempt == attempts - 1:
+                    break
+                delay = _ncss_retry_delay(response, attempt)
+                response.close()
+                response = None
+                time.sleep(delay)
+            if response is None:  # pragma: no cover - 循环必然赋值
+                raise SourceUnavailableError(
+                    "NCAR NCSS HEAD returned no response",
+                    source_id=self.source_id,
+                    detail={"url": url},
+                )
             if response.status_code != httpx.codes.OK:
                 raise SourceUnavailableError(
                     f"NCAR NCSS HEAD returned HTTP {response.status_code}",
@@ -1230,7 +1334,8 @@ class NCARAdapter(SourceAdapter):
                 )
             return size
         finally:
-            response.close()
+            if response is not None:
+                response.close()
 
     # -- 分组/时间过滤 ----------------------------------------------------- #
     def _resolve_gindex(self, request: DatasetRequest) -> int:
@@ -1372,6 +1477,17 @@ def _file_time_overlap(
     return window_start, window_end, file_end
 
 
+def _ncss_retry_delay(response: httpx.Response, attempt: int) -> float:
+    """429/5xx 的退避：优先 Retry-After，否则 5s × 3^attempt，封顶 60s。"""
+    retry_after = response.headers.get("Retry-After")
+    if retry_after:
+        try:
+            return min(float(retry_after), 60.0)
+        except ValueError:
+            pass
+    return min(5.0 * (3.0**attempt), 60.0)
+
+
 def _build_ncss_url(
     *,
     endpoint: str,
@@ -1384,11 +1500,16 @@ def _build_ncss_url(
     time_stride: int,
 ) -> str:
     """按显式变量/区域/时段生成 THREDDS NetcdfSubset URL。"""
-    if not data_path.startswith(f"/{dsid}/"):
+    # filelist 返回的 URL 可能挂在 OSDF/Pelican 前缀下（/ncar/gdex/d633000/...），
+    # 而 NCSS 只认 /{dsid}/ 之后的路径；按 dsid 段截取，避免前缀差异导致误判。
+    marker = f"/{dsid}/"
+    marker_index = data_path.find(marker)
+    if marker_index < 0:
         raise MetadataError(
             "GDEX filelist data_path does not belong to the resolved dataset",
             detail={"dsid": dsid, "data_path": data_path},
         )
+    data_path = data_path[marker_index:]
     query_end = end - timedelta(seconds=1)
     if query_end < start:
         query_end = start

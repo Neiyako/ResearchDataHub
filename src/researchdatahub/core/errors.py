@@ -44,6 +44,8 @@ __all__ = [
     "ModelValidationError",
     "NotImplementedFeatureError",
     "PermanentTransportError",
+    "PolicyViolationError",
+    "ProfileError",
     "RdhError",
     "RetryableTransportError",
     "ScheduleError",
@@ -256,6 +258,40 @@ class StateTransitionError(RdhError):
         super().__init__(message, task_id=task_id, detail=merged)
         self.from_state = from_state
         self.to_state = to_state
+
+
+class ProfileError(RdhError):
+    """Scientific Profile 不存在、版本冲突或 schema 校验失败。"""
+
+    default_code = "RDH_PROFILE"
+
+
+class PolicyViolationError(RdhError):
+    """计划或提交违反 RDH Core 中的硬性策略。
+
+    为什么是异常而不是返回值：策略违规必须**阻止**副作用（落库、发令牌、入队）。
+    把它做成返回值会让调用方有机会忽略；异常强制在写入之前终止。
+    """
+
+    default_code = "RDH_POLICY"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        violations: list[dict[str, Any]],
+        policy_version: str | None = None,
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        merged = {
+            "violations": violations,
+            "policy_version": policy_version,
+            "status": "policy_violation",
+            **(detail or {}),
+        }
+        super().__init__(message, detail=merged)
+        self.violations = violations
+        self.policy_version = policy_version
 
 
 class NotImplementedFeatureError(RdhError):

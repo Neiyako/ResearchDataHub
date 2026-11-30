@@ -40,9 +40,11 @@ from researchdatahub.interfaces.mcp.schemas import (
     CREATE_EXECUTION_PLAN_SCHEMA,
     ESTIMATE_ACQUISITION_SCHEMA,
     GET_EXECUTION_PLAN_SCHEMA,
+    RDH_PLAN_VALIDATE_SCHEMA,
     SUBMIT_ACQUISITION_SCHEMA,
     VALIDATE_REQUEST_SCHEMA,
     coerce_arguments,
+    optional_bool,
     optional_int,
     optional_str,
     require_mapping,
@@ -62,6 +64,12 @@ from researchdatahub.planner.request import (
     load_request_text_detailed,
 )
 from researchdatahub.planner.service import create_plan, instantiate_planner
+from researchdatahub.policy import (
+    build_engine,
+    enforce,
+    evaluate_acquisition_plan,
+    facts_from_acquisition_plan,
+)
 from researchdatahub.routing.engine import RouteIntelligence
 from researchdatahub.routing.registry import RouteExperienceRegistry
 from researchdatahub.scheduler.models import DEFAULT_WORKER_LIMIT
@@ -71,6 +79,7 @@ __all__ = [
     "create_execution_plan",
     "estimate_acquisition",
     "get_execution_plan",
+    "plan_validate",
     "submit_acquisition",
     "validate_request",
 ]
@@ -350,14 +359,40 @@ def _build_plan(
 
 
 # --------------------------------------------------------------------------- #
+# rdh_plan_validate（预检，不落库）
+# --------------------------------------------------------------------------- #
+def plan_validate(context: McpContext, arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """加载需求 → 生成计划 → Policy 校验；**不写库、不发令牌**。"""
+    args = coerce_arguments(
+        "rdh_plan_validate", arguments, _fields(RDH_PLAN_VALIDATE_SCHEMA)
+    )
+    split = optional_str(args, "split_granularity", default="auto")
+    probe_size = optional_bool(args, "probe_size", default=False)
+    request, warnings = _load_request(args, tool="rdh_plan_validate")
+    plan = _build_plan(context, request=request, split=split)
+    engine = build_engine(context.storage_root)
+    evaluation = evaluate_acquisition_plan(
+        engine, plan, request=request, probe_size=probe_size
+    )
+    return {
+        "status": evaluation.status,
+        "plan": _plan_payload(plan),
+        "policy": evaluation.as_dict(),
+        "warnings": list(warnings),
+        "persisted": False,
+    }
+
+
+# --------------------------------------------------------------------------- #
 # create_execution_plan（落库 + 签发令牌）
 # --------------------------------------------------------------------------- #
 def create_execution_plan(context: McpContext, arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """生成计划、落库，并签发一次性审批令牌。"""
+    """生成计划、通过 Policy 校验、落库，并签发一次性审批令牌。"""
     args = coerce_arguments(
         "create_execution_plan", arguments, _fields(CREATE_EXECUTION_PLAN_SCHEMA)
     )
     split = optional_str(args, "split_granularity", default="auto")
+    probe_size = optional_bool(args, "probe_size", default=False)
     ttl = optional_int(
         args,
         "approval_ttl_seconds",
@@ -371,6 +406,16 @@ def create_execution_plan(context: McpContext, arguments: Mapping[str, Any]) -> 
         raise ApprovalInvalidError(
             "approval subsystem is not configured on this server instance; cannot issue tokens"
         )
+    engine = build_engine(context.storage_root)
+    policy_state: dict[str, Any] = {}
+
+    def _guard(candidate: AcquisitionPlan) -> None:
+        evaluation = evaluate_acquisition_plan(
+            engine, candidate, request=request, probe_size=probe_size
+        )
+        policy_state["evaluation"] = evaluation.as_dict()
+        enforce(evaluation)
+
     route_data = _route_payload(_route_intelligence(context), request)
     selected_route = route_data["plan"].get("candidate_routes", [])
     selected_id = route_data["selected_route_id"]
@@ -395,6 +440,7 @@ def create_execution_plan(context: McpContext, arguments: Mapping[str, Any]) -> 
             adapters=plan_adapters,
             config=context.defaults,
             split_hints=_split_hints(context, split),
+            policy_guard=_guard,
         )
         fingerprint = plan_fingerprint_of(plan)
         with context.approval_store() as store:
@@ -427,6 +473,7 @@ def create_execution_plan(context: McpContext, arguments: Mapping[str, Any]) -> 
                 "selected route 来自 Route Intelligence；没有 qualified route 时该字段为 null"
             ),
         },
+        "policy": policy_state.get("evaluation"),
         "warnings": list(warnings),
         "persisted": True,
     }
@@ -478,6 +525,8 @@ def submit_acquisition(context: McpContext, arguments: Mapping[str, Any]) -> dic
         if _already_submitted(current_states):
             return _existing_submission(context, plan, current_states)
 
+        _enforce_submission_policy(context, repo, plan, max_workers=max_workers)
+
         fingerprint = plan_fingerprint_of(plan)
         with context.approval_store() as store:
             decision = authorizer.verify(
@@ -519,7 +568,26 @@ def submit_acquisition(context: McpContext, arguments: Mapping[str, Any]) -> dic
         "approval": {"consumed": True, "one_shot": True},
         "executed": run_summary is not None,
         "run": run_summary,
+        "handoff": _handoff_payload(plan),
     }
+
+
+def _enforce_submission_policy(
+    context: McpContext,
+    repo: SqliteManifestRepository,
+    plan: AcquisitionPlan,
+    *,
+    max_workers: int | None,
+) -> None:
+    """提交前再次执行 Policy（含跨计划在途任务聚合），违规即抛错且不消耗令牌。"""
+    engine = build_engine(context.storage_root)
+    counts: dict[str, int] = {}
+    for state in (TaskState.QUEUED, TaskState.RUNNING, TaskState.RETRY_WAIT):
+        for task in repo.list_tasks(state=state, limit=5000):
+            source = task.asset.source_id
+            counts[source] = counts.get(source, 0) + 1
+    facts = facts_from_acquisition_plan(plan, requested_concurrency=max_workers)
+    enforce(engine.evaluate(facts, active_counts=counts))
 
 
 def _existing_submission(
@@ -537,6 +605,21 @@ def _existing_submission(
         "approval": approval_summary(read_approval_record(context, plan.plan_id)),
         "executed": False,
         "run": None,
+        "handoff": _handoff_payload(plan),
+    }
+
+
+def _handoff_payload(plan: AcquisitionPlan) -> dict[str, Any]:
+    """派发后的交接信息：任务组与查看入口；不要求 Agent 继续轮询。"""
+    return {
+        "task_ids": [task.task_id for task in plan.tasks],
+        "monitor": {
+            "studio": "http://127.0.0.1:8765/downloads",
+            "api": "/api/downloads/snapshot",
+            "websocket": "/ws/downloads",
+            "cli": "rdh task status <task_id>",
+        },
+        "note": "Agent should end its turn now; downloads continue independently in RDH.",
     }
 
 
