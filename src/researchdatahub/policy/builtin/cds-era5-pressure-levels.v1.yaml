@@ -1,0 +1,32 @@
+schema_version: "1"
+policy_id: cds-era5-pressure-levels
+version: 1
+title: CDS ERA5 压力层成本限制
+scope: dataset
+source: cds
+dataset: era5-pressure-levels
+hard:
+  max_concurrency: 2
+  max_fields_per_request: 5328
+  max_request_window_hours: 144
+  probe_size_allowed: false
+soft:
+  declared_rate_limit_per_minute: 60
+evidence:
+  - note: 约 0.47 GB 的整层请求返回 403 cost limits exceeded。
+    source: CDS 实测
+    observed_at: "2026-11-30T00:00:00Z"
+    verified: true
+  - note: 约 6 天 × 24 时次 × 37 层 = 5328 场、0.19 GB 的请求成功；超过即需拆分。
+    source: CDS 实测
+    observed_at: "2026-11-30T00:00:00Z"
+    verified: true
+  - note: 大型 CDS 作业可能排队超过 30 分钟且没有可用输出；不要据此判断失败。
+    source: CDS 实测
+    observed_at: "2026-11-30T00:00:00Z"
+    verified: true
+notes: >-
+  5328 场是实测的经验上限，不是 CDS 官方对所有产品的统一限制；只作用于
+  source=cds 且 dataset=era5-pressure-levels。按变量 × ≤6 天块拆分。
+status: active
+last_verified_at: "2026-11-30T00:00:00Z"

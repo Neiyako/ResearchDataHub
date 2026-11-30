@@ -16,7 +16,7 @@ from researchdatahub.config.models import AppConfig, SourcesConfig
 from researchdatahub.core.ports import DataSourceAdapter
 from researchdatahub.sources.registry import SourceRegistry
 
-__all__ = ["AgentRuntime", "RuntimeLike", "from_context"]
+__all__ = ["AgentRuntime", "from_context"]
 
 
 class _ContextLike(Protocol):
@@ -37,7 +37,12 @@ class _McpLike(_ContextLike, Protocol):
 
 @dataclass(frozen=True)
 class AgentRuntime:
-    """Agent 层所需的只读运行时快照。"""
+    """Agent 层所需的只读运行时快照。
+
+    ``storage_root`` 是数据根（下载落盘位置）；``home`` 是配置/知识根
+    （Profiles、Policies、Provider 设置）。MCP/CLI 两者通常是同一个 ``~/.rdh``；
+    API 允许把数据根迁到外置盘，因此必须区分。
+    """
 
     storage_root: Path
     app_config: AppConfig
@@ -45,6 +50,12 @@ class AgentRuntime:
     registry: SourceRegistry = field(default_factory=SourceRegistry.with_defaults)
     adapters: tuple[DataSourceAdapter, ...] = ()
     db_path: Path | None = None
+    home: Path | None = None
+
+    @property
+    def home_dir(self) -> Path:
+        """配置/知识根（Profiles、Policies、DBAS 配置）。"""
+        return Path(self.home) if self.home is not None else Path(self.storage_root)
 
     @property
     def dataset_entries(self) -> dict[str, tuple[str, ...]]:
@@ -63,6 +74,7 @@ def from_context(context: _ContextLike | Any) -> AgentRuntime:
     adapters = getattr(context, "adapters", ())
     db_path = getattr(context, "db_path", None)
     registry = getattr(context, "registry", None)
+    home = getattr(context, "ai_home", None)
     return AgentRuntime(
         storage_root=Path(context.storage_root),
         app_config=context.app_config,
@@ -70,4 +82,5 @@ def from_context(context: _ContextLike | Any) -> AgentRuntime:
         registry=registry if registry is not None else SourceRegistry.with_defaults(),
         adapters=tuple(adapters),
         db_path=None if db_path is None else Path(db_path),
+        home=None if home is None else Path(home),
     )

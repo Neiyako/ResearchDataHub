@@ -52,11 +52,13 @@ def register_plan_commands(app: typer.Typer) -> None:
             load_context,
             open_repository,
         )
+        from researchdatahub.core.models import AcquisitionPlan
         from researchdatahub.planner.service import (
             create_plan,
             plan_overview,
             validate_request_file,
         )
+        from researchdatahub.policy import build_engine, enforce, evaluate_acquisition_plan
 
         if not request_file.is_file():
             con_console.print(f"[bold red]错误[/] 需求文件不存在：{request_file}")
@@ -76,11 +78,19 @@ def register_plan_commands(app: typer.Typer) -> None:
                     detail={"sources": [entry.source_id for entry in entries]},
                 )
             with open_repository(context) as repository:
+                engine = build_engine(context.storage_root)
+
+                def _guard(candidate: AcquisitionPlan) -> None:
+                    enforce(
+                        evaluate_acquisition_plan(engine, candidate, request=loaded.request)
+                    )
+
                 plan = create_plan(
                     repo=repository,
                     request=loaded.request,
                     adapters=adapters,
                     config=context.app_config.defaults,
+                    policy_guard=_guard,
                 )
         except RdhError as exc:
             render_error(exc)

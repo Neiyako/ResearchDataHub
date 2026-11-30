@@ -47,6 +47,8 @@ dependencies = [
 [project.optional-dependencies]
 # CDS 模式数据（ERA5 的 Copernicus 访问路径）需要 cdsapi。
 cds = ["cdsapi>=0.7"]
+# Google Earth Engine Export 任务需要官方 ee 客户端（同时安装 google-auth）。
+gee = ["earthengine-api>=0.1.380"]
 # 科学数据检查（能力：NetCDF 可打开性、变量存在性、时间覆盖）需要 xarray 栈。
 sci = ["xarray>=2024.3", "netCDF4>=1.6"]
 # MCP Server（面向外部 AI Coding Agent 的唯一正式执行接口）使用官方 MCP Python SDK 的
@@ -81,12 +83,18 @@ Documentation = "https://github.com/Neiyako/ResearchDataHub/tree/main/docs"
 [tool.hatch.build.targets.wheel]
 packages = ["src/researchdatahub"]
 
+# 规范 Skills 只有一份源（仓库根 skills/）；wheel 把它打包为包内资源，
+# 安装后 `rdh_agent_skills_*` 仍能读取，不需要第二份客户端格式。
+[tool.hatch.build.targets.wheel.force-include]
+"skills" = "researchdatahub/_skills"
+
 # 配置文件与示例随源码分发包一起提供，便于 `rdh config validate` 在安装后找到默认样例。
 [tool.hatch.build.targets.sdist]
 include = [
   "src/researchdatahub",
   "configs",
   "examples",
+  "skills",
   "README.md",
   "LICENSE",
   "pyproject.toml",

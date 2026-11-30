@@ -30,11 +30,14 @@ import sys
 import typer
 
 from researchdatahub.cli._console import render_error
+from researchdatahub.cli.agent_cmd import register_agent_commands
 from researchdatahub.cli.app_cmd import register_app_commands
 from researchdatahub.cli.config_cmd import register_config_commands
 from researchdatahub.cli.db_cmd import register_db_commands
 from researchdatahub.cli.file_cmd import register_file_commands
 from researchdatahub.cli.plan_cmd import register_plan_commands
+from researchdatahub.cli.policy_cmd import register_policy_commands
+from researchdatahub.cli.profile_cmd import register_profile_commands
 from researchdatahub.cli.report_cmd import register_report_commands
 from researchdatahub.cli.request_cmd import register_request_commands
 from researchdatahub.cli.route_cmd import register_route_commands
@@ -79,6 +82,9 @@ def register_commands(target: typer.Typer) -> None:
     register_route_commands(target)
     register_plan_commands(target)
     register_task_commands(target)
+    register_agent_commands(target)
+    register_profile_commands(target)
+    register_policy_commands(target)
 
 
 register_commands(app)

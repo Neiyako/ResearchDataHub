@@ -101,7 +101,9 @@ def match_profiles(
             score += 5
             reasons.append("region:" + ",".join(region_hits))
         profile_tokens = set(
-            re.findall(r"[a-z0-9]+", f"{profile.profile_id} {profile.name} {profile.description}".lower())
+            re.findall(
+                r"[a-z0-9]+", f"{profile.profile_id} {profile.name} {profile.description}".lower()
+            )
         )
         overlap = profile_tokens & tokens
         if overlap:
@@ -161,7 +163,12 @@ def resolve_requirement(
         "dataset": None,
         "variables": [],
         "temporal": {"years": [], "months": [], "resolution": None},
-        "spatial": {"region": None, "latitude": None, "longitude": None, "resolution_degrees": None},
+        "spatial": {
+            "region": None,
+            "latitude": None,
+            "longitude": None,
+            "resolution_degrees": None,
+        },
         "vertical": {"kind": "none", "levels": None},
         "format": {"format": None},
         "sources": {"preferred": None, "fallback": None},
@@ -188,23 +195,25 @@ def resolve_requirement(
             "provider": profile.dataset.provider,
         }
         provenance["dataset"] = profile.field_provenance(
-            "dataset.dataset_id", default=Provenance.PROFILE_INHERITED
+            "dataset.dataset_id", default=Provenance.PROJECT_INHERITED
         )
         requirement["variables"] = [
             {
                 "name": item.name,
                 "units": item.units,
                 "long_name": item.long_name,
-                "provenance": profile.field_provenance("variables", default=Provenance.PROFILE_INHERITED),
+                "provenance": profile.field_provenance(
+                    "variables", default=Provenance.PROJECT_INHERITED
+                ),
             }
             for item in profile.variables
         ]
         provenance["variables"] = profile.field_provenance(
-            "variables", default=Provenance.PROFILE_INHERITED
+            "variables", default=Provenance.PROJECT_INHERITED
         )
         requirement["temporal"]["resolution"] = profile.temporal.resolution
         provenance["temporal.resolution"] = profile.field_provenance(
-            "temporal.resolution", default=Provenance.PROFILE_INHERITED
+            "temporal.resolution", default=Provenance.PROJECT_INHERITED
         )
         region_id, region = _select_region(profile, text)
         if region is not None:
@@ -215,29 +224,30 @@ def resolve_requirement(
                 "resolution_degrees": profile.spatial.resolution_degrees,
             }
             provenance["spatial"] = profile.field_provenance(
-                f"spatial.regions.{region_id}", default=Provenance.PROFILE_INHERITED
+                f"spatial.regions.{region_id}", default=Provenance.PROJECT_INHERITED
             )
         requirement["vertical"] = {"kind": profile.vertical.kind, "levels": profile.vertical.levels}
         provenance["vertical"] = profile.field_provenance(
-            "vertical.levels", default=Provenance.PROFILE_INHERITED
+            "vertical.levels", default=Provenance.PROJECT_INHERITED
         )
         requirement["format"] = {"format": profile.format.format}
-        provenance["format"] = Provenance.PROFILE_INHERITED
+        provenance["format"] = Provenance.PROJECT_INHERITED
         requirement["sources"] = {
             "preferred": profile.acquisition.preferred_source,
             "fallback": profile.acquisition.fallback_source,
         }
         provenance["sources"] = profile.field_provenance(
-            "acquisition.preferred_source", default=Provenance.PROFILE_INHERITED
+            "acquisition.preferred_source", default=Provenance.PROJECT_INHERITED
         )
         if profile.verification_status is not VerificationStatus.VERIFIED:
             warnings.append(
                 f"profile {profile.profile_id!r} is {profile.verification_status.value}; "
                 "values are reused but not verified against current dataset metadata"
             )
-        if profile.last_verified_at is None or (
-            moment - profile.last_verified_at
-        ).days > STALE_AFTER_DAYS:
+        if (
+            profile.last_verified_at is None
+            or (moment - profile.last_verified_at).days > STALE_AFTER_DAYS
+        ):
             warnings.append("profile has no recent verification timestamp; treat as stale")
         if any(
             entry.field == "variables" and entry.provenance is Provenance.AGENT_PROPOSED
@@ -248,7 +258,10 @@ def resolve_requirement(
         missing.append(
             {
                 "field": "profile",
-                "reason": "no applicable profile matched; provide profile_id or explicit dataset/variables",
+                "reason": (
+                    "no applicable profile matched; provide profile_id or "
+                    "explicit dataset/variables"
+                ),
             }
         )
 
@@ -330,7 +343,11 @@ def _apply_overrides(
             raw = values.get("names")
             if isinstance(raw, list) and raw:
                 requirement["variables"] = [
-                    {"name": str(name), "units": None, "provenance": Provenance.USER_CONFIRMED.value}
+                    {
+                        "name": str(name),
+                        "units": None,
+                        "provenance": Provenance.USER_CONFIRMED.value,
+                    }
                     for name in raw
                 ]
                 provenance["variables"] = Provenance.USER_CONFIRMED
@@ -359,7 +376,10 @@ def _collect_missing(requirement: dict[str, Any], missing: list[dict[str, str]])
         missing.append({"field": "temporal.years", "reason": "target years were not provided"})
     if not temporal["months"]:
         missing.append({"field": "temporal.months", "reason": "target months were not provided"})
-    if requirement["spatial"].get("region") is None and requirement["spatial"].get("latitude") is None:
+    if (
+        requirement["spatial"].get("region") is None
+        and requirement["spatial"].get("latitude") is None
+    ):
         missing.append({"field": "spatial", "reason": "region or bounding box was not resolved"})
     if not requirement["variables"]:
         missing.append({"field": "variables", "reason": "no variables were resolved"})

@@ -30,6 +30,7 @@ __all__ = [
     "create_plan",
     "instantiate_planner",
     "plan_overview",
+    "plan_preview",
     "show_plan",
     "validate_request_file",
 ]
@@ -61,6 +62,19 @@ def instantiate_planner(
     )
 
 
+def plan_preview(
+    *,
+    request: DatasetRequest,
+    adapters: Sequence[DataSourceAdapter],
+    config: DefaultsConfig | None = None,
+    planner: DefaultTaskPlanner | None = None,
+    split_hints: Mapping[str, str] | None = None,
+) -> AcquisitionPlan:
+    """生成计划对象但**不落库**（预检、Policy 校验与 CLI 预览共用）。"""
+    effective_planner = planner or instantiate_planner(config, split_hints=split_hints)
+    return effective_planner.plan(request, adapters)
+
+
 def create_plan(
     *,
     repo: ManifestRepository,
@@ -69,11 +83,18 @@ def create_plan(
     config: DefaultsConfig | None = None,
     planner: DefaultTaskPlanner | None = None,
     split_hints: Mapping[str, str] | None = None,
+    policy_guard: Callable[[AcquisitionPlan], None] | None = None,
 ) -> AcquisitionPlan:
     """生成计划并持久化（``requests`` + ``plans`` + ``tasks`` 同库）。
 
-    流程：登记请求 → 规划 → 登记计划。计划里的任务由 ``save_plan`` 落库为 ``PLANNED``；
-    之后 ``rdh task run`` 会把它们经状态机推进到 ``QUEUED`` 再原子领取。
+    流程：规划 → **Policy 守卫** → 登记请求 → 登记计划。守卫在写库之前运行，
+    因此违规计划不会留下 request/plan/task 任何记录。
+
+    Parameters
+    ----------
+    policy_guard:
+        可选的同步守卫；应抛异常表示拒绝。MCP/CLI 传入 Policy Engine 的强制函数，
+        从而把"硬约束必须在 Core 内执行"落到唯一的建计划路径上。
 
     Raises
     ------
@@ -84,9 +105,16 @@ def create_plan(
     ManifestError
         请求/计划写入失败。
     """
-    effective_planner = planner or instantiate_planner(config, split_hints=split_hints)
+    plan = plan_preview(
+        request=request,
+        adapters=adapters,
+        config=config,
+        planner=planner,
+        split_hints=split_hints,
+    )
+    if policy_guard is not None:
+        policy_guard(plan)
     repo.save_request(request)
-    plan = effective_planner.plan(request, adapters)
     repo.save_plan(plan)
     return plan
 

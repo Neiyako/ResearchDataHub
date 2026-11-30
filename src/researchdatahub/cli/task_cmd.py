@@ -76,6 +76,7 @@ def register_task_commands(app: typer.Typer) -> None:
         )
         from researchdatahub.integrity.checker import IntegrityChecker
         from researchdatahub.manifest.cli_service import open_manifest
+        from researchdatahub.policy import build_engine, enforce, evaluate_acquisition_plan
         from researchdatahub.scheduler.scheduler import build_scheduler
         from researchdatahub.storage.local import LocalStorageBackend
 
@@ -98,6 +99,13 @@ def register_task_commands(app: typer.Typer) -> None:
             with open_repository(context) as repository:
                 if plan_id is not None:
                     plan = repository.load_plan(plan_id)
+                    enforce(
+                        evaluate_acquisition_plan(
+                            build_engine(context.storage_root),
+                            plan,
+                            requested_concurrency=max_workers,
+                        )
+                    )
                     queued = scheduler.submit(plan)
                 else:
                     queued = 0

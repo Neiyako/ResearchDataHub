@@ -148,11 +148,13 @@ def update_profile(
     document["profile_id"] = profile_id
     document["version"] = store.next_version(profile_id)
     document["updated_at"] = _utc_now(now).isoformat()
-    if document.get("verification_status") == VerificationStatus.VERIFIED.value:
+    if (
+        document.get("verification_status") == VerificationStatus.VERIFIED.value
+        and changes.get("last_verified_at") is None
+    ):
         # 改过科学字段后旧验证时间不再可信；除非调用方同时给出新的 last_verified_at。
-        if changes.get("last_verified_at") is None:
-            document["last_verified_at"] = None
-            document["verification_status"] = VerificationStatus.VALIDATED.value
+        document["last_verified_at"] = None
+        document["verification_status"] = VerificationStatus.VALIDATED.value
     try:
         profile = Profile.model_validate(document)
     except ValidationError as exc:

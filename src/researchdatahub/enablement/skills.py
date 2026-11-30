@@ -23,8 +23,8 @@ from typing import Any, Final
 import yaml
 
 __all__ = [
-    "SkillRecord",
     "SKILL_LOADING_GUIDE",
+    "SkillRecord",
     "get_skill",
     "list_skills",
     "skill_names",

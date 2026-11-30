@@ -225,6 +225,174 @@ TOOL_CATALOG: Final[tuple[ToolSpec, ...]] = (
         schema=specs.GET_MANIFEST_SCHEMA,
         side_effect=SideEffect.MUTATES_STATE,
     ),
+    # ------------------------------------------------------------------ #
+    # Agent Enablement：Bootstrap / Skills / 环境 / 兼容性
+    # ------------------------------------------------------------------ #
+    ToolSpec(
+        name="rdh_agent_bootstrap",
+        description=(
+            "**新连接 Agent 的第一个调用**：一次性返回版本、工具分组、Skills、Profile/Policy "
+            "摘要、环境就绪度与下一步动作。紧凑、只读，不返回数据库内容或凭据。"
+        ),
+        schema=specs.AGENT_EMPTY_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_agent_manifest",
+        description=(
+            "返回完整机器可读清单：工具分组与逻辑名、Skills、Profiles、Policies、环境、"
+            "兼容矩阵与安全边界。比 Bootstrap 大，仅在需要时调用。"
+        ),
+        schema=specs.AGENT_EMPTY_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_agent_instructions",
+        description="返回权威操作说明（compact/detailed）；内含实测硬规则与派发即停纪律。",
+        schema=specs.RDH_AGENT_INSTRUCTIONS_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_agent_skills_list",
+        description="列出规范 Skill 的摘要（名称/版本/触发条件/依赖），不含正文。",
+        schema=specs.AGENT_EMPTY_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_agent_skills_get",
+        description="按名称读取一个 Skill 的完整正文；名称不存在返回 not_found。",
+        schema=specs.RDH_AGENT_SKILLS_GET_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_agent_environment",
+        description=(
+            "返回实际运行环境：包版本/路径/安装形态、DB schema、数据源配置（只报凭证名称）、"
+            "存储空间、DBAS 状态。不发起网络请求。"
+        ),
+        schema=specs.AGENT_EMPTY_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_agent_compatibility",
+        description="返回客户端/协议兼容矩阵；未做真实连接测试的项明确标记 NOT_VERIFIED。",
+        schema=specs.AGENT_EMPTY_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_agent_health",
+        description=(
+            "诊断 Agent 集成就绪度（包/DB/存储/Skills/Profile/Policy/源/DBAS），"
+            "逐项 PASS/WARN/FAIL/NOT_RUN。"
+        ),
+        schema=specs.AGENT_EMPTY_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    # ------------------------------------------------------------------ #
+    # Scientific Profiles
+    # ------------------------------------------------------------------ #
+    ToolSpec(
+        name="rdh_profile_search",
+        description="搜索可复用的 Scientific Profile（变量/区域/数据集），返回证据与匹配理由。",
+        schema=specs.RDH_PROFILE_SEARCH_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_profile_inspect",
+        description="读取 Profile 全文、版本历史与 stale 状态；不返回任何凭据。",
+        schema=specs.RDH_PROFILE_INSPECT_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_profile_create",
+        description=(
+            "创建 Profile 新版本（默认 draft，且 ACTIVE/VERIFIED 规则由模型强制）。"
+            "创建不会自动把值标成已验证。"
+        ),
+        schema=specs.RDH_PROFILE_CREATE_SCHEMA,
+        side_effect=SideEffect.MUTATES_STATE,
+    ),
+    ToolSpec(
+        name="rdh_profile_update",
+        description="以新版本落库顶层字段补丁；expected_version 不一致时拒绝并发覆盖。",
+        schema=specs.RDH_PROFILE_UPDATE_SCHEMA,
+        side_effect=SideEffect.MUTATES_STATE,
+    ),
+    ToolSpec(
+        name="rdh_profile_validate",
+        description="校验 Profile 与当前数据源/Policy 的一致性；返回 PASS/WARN/FAIL/UNKNOWN。",
+        schema=specs.RDH_PROFILE_VALIDATE_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_profile_version",
+        description="返回 Profile 的版本时间线。",
+        schema=specs.RDH_PROFILE_VERSION_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    # ------------------------------------------------------------------ #
+    # Research requirement resolution
+    # ------------------------------------------------------------------ #
+    ToolSpec(
+        name="rdh_research_resolve",
+        description=(
+            "把自然语言/显式参数解析成结构化研究需求：复用 Profile 的变量、区域经纬度、"
+            "分辨率与垂直层；缺失项进入 missing，不猜。**不落库、不下载**。"
+        ),
+        schema=specs.RDH_RESEARCH_RESOLVE_SCHEMA,
+        side_effect=SideEffect.COMPUTES,
+    ),
+    ToolSpec(
+        name="rdh_research_validate",
+        description="校验解析结果：必填项、冲突与未验证项；不落库。",
+        schema=specs.RDH_RESEARCH_VALIDATE_SCHEMA,
+        side_effect=SideEffect.COMPUTES,
+    ),
+    ToolSpec(
+        name="rdh_research_inspect",
+        description="查看解析结果与候选 Profile（同 resolve，附更完整的匹配信息）。",
+        schema=specs.RDH_RESEARCH_INSPECT_SCHEMA,
+        side_effect=SideEffect.COMPUTES,
+    ),
+    ToolSpec(
+        name="rdh_research_update",
+        description="用当前任务的显式 overrides 重新解析（无状态；不修改 Profile）。",
+        schema=specs.RDH_RESEARCH_UPDATE_SCHEMA,
+        side_effect=SideEffect.COMPUTES,
+    ),
+    # ------------------------------------------------------------------ #
+    # Policies
+    # ------------------------------------------------------------------ #
+    ToolSpec(
+        name="rdh_policy_list",
+        description="列出有效 Policy（可按 source/dataset/scope 过滤）及其证据与版本指纹。",
+        schema=specs.RDH_POLICY_LIST_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_policy_inspect",
+        description="读取单条 Policy 的硬约束、软建议与证据。",
+        schema=specs.RDH_POLICY_INSPECT_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="rdh_policy_evaluate",
+        description=(
+            "对给定计划事实求值：窗口/并发/字段数/任务数/probe 的硬违规与软建议。"
+            "只计算，不落库、不下载。"
+        ),
+        schema=specs.RDH_POLICY_EVALUATE_SCHEMA,
+        side_effect=SideEffect.COMPUTES,
+    ),
+    ToolSpec(
+        name="rdh_plan_validate",
+        description=(
+            "预检：加载需求 → 生成计划（不落库）→ 执行 Policy 校验，返回计划摘要与 violations。"
+            "违规时 create_execution_plan 会拒绝落库。"
+        ),
+        schema=specs.RDH_PLAN_VALIDATE_SCHEMA,
+        side_effect=SideEffect.COMPUTES,
+    ),
 )
 
 TOOL_NAMES: Final[tuple[str, ...]] = tuple(spec.name for spec in TOOL_CATALOG)

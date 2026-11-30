@@ -1,0 +1,23 @@
+schema_version: "1"
+policy_id: global-defaults
+version: 1
+title: 全局安全默认值
+scope: global
+hard:
+  max_tasks_per_plan: 500
+  probe_size_allowed: false
+soft:
+  recommended_concurrency: 2
+  probe_head_allowed: false
+evidence:
+  - note: planner.max_tasks_per_plan 默认 500，防止把需求拆成数万个小任务。
+    source: configs/defaults.yaml
+    verified: true
+  - note: 尺寸探测默认关闭；NCAR 实测 HEAD 与 GET 成本相当，不应为估算大小额外探测。
+    source: NCAR 实测
+    observed_at: "2026-11-30T00:00:00Z"
+    verified: true
+notes: >-
+  全局值只提供下限保护；数据源/数据集策略可以更严格，但不能更宽松。
+status: active
+last_verified_at: "2026-11-30T00:00:00Z"

@@ -229,7 +229,10 @@ class Profile(_ProfileModel):
         names = [variable.name for variable in self.variables]
         if len(set(names)) != len(names):
             raise ValueError("duplicate variable names in profile")
-        if self.verification_status is VerificationStatus.VERIFIED and self.last_verified_at is None:
+        if (
+            self.verification_status is VerificationStatus.VERIFIED
+            and self.last_verified_at is None
+        ):
             raise ValueError("a VERIFIED profile must set last_verified_at")
         if self.updated_at < self.created_at:
             raise ValueError("updated_at must not be earlier than created_at")
@@ -244,6 +247,8 @@ class Profile(_ProfileModel):
             if variable.source_names
         }
 
-    def field_provenance(self, path: str, *, default: Provenance = Provenance.UNKNOWN) -> Provenance:
+    def field_provenance(
+        self, path: str, *, default: Provenance = Provenance.UNKNOWN
+    ) -> Provenance:
         """读取字段来源；未登记时返回 ``default``（调用方必须显式选择 default）。"""
         return self.provenance.get(path, default)

@@ -33,7 +33,7 @@ API_VERSION: Final[str] = "v1"
 """对外逻辑 API 版本（CLI/MCP 共享同一套 service 语义）。"""
 
 MCP_TOOL_SCHEMA_VERSION: Final[str] = "1.0"
-"""MCP 返回信封与工具 schema 的版本；须与 ``interfaces.mcp.errors.ENVELOPE_SCHEMA_VERSION`` 一致。"""
+"""MCP 信封与工具 schema 的版本；须与 ``ENVELOPE_SCHEMA_VERSION`` 一致。"""
 
 BOOTSTRAP_VERSION: Final[str] = "1"
 """Bootstrap 响应结构的版本。结构破坏性变更时递增。"""
