@@ -176,6 +176,52 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
             ["action"],
         ),
     ),
+    # -- 工作区记忆（每次任务都要用） --------------------------------- #
+    ToolSpec(
+        name="recall_workspace_memory",
+        description=(
+            "检索本工作区的历史经验：失败原因、规避方式与已完成任务的最优路径。"
+            "开始任何多步任务前先调用；query 写任务关键词（如数据源、变量、错误码）。"
+            "记忆是历史主张，套用前要用当前工具结果复核。"
+        ),
+        parameters=_object(
+            {
+                "query": {"type": "string", "description": "检索关键词；省略则返回最近记忆。"},
+                "kind": {
+                    "type": "string",
+                    "enum": ["failure", "success", "best_path", "warning"],
+                    "description": "只看某一类记忆。",
+                },
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+            }
+        ),
+    ),
+    ToolSpec(
+        name="remember_workspace_memory",
+        description=(
+            "记录本次任务的经验，供以后复用。任务结束（成功或失败）后必须调用。"
+            "失败写错误现象、原因与规避方式；成功写达成结果的最短路径与验证证据。"
+            "禁止写入 API Key、Cookie、令牌或任何凭据。"
+        ),
+        parameters=_object(
+            {
+                "kind": {
+                    "type": "string",
+                    "enum": ["failure", "success", "best_path", "warning"],
+                },
+                "summary": {"type": "string", "description": "一句话结论（必填）。"},
+                "details": {"type": "string", "description": "可复用的细节/证据/规避步骤。"},
+                "task": {"type": "string", "description": "任务或计划标识。"},
+                "tags": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "便于检索的标签，如数据源、变量、错误码。",
+                },
+                "plan_id": {"type": "string"},
+            },
+            ["kind", "summary"],
+        ),
+    ),
     # -- 排障工具（第三轮 §5.3） --------------------------------------- #
     ToolSpec(
         name="list_download_views",
@@ -299,6 +345,8 @@ class LocalToolbox:
             "validate_storage_path": self._validate_storage_path,
             "probe_network": self._probe_network,
             "propose_action": self._propose_action,
+            "recall_workspace_memory": self._recall_workspace_memory,
+            "remember_workspace_memory": self._remember_workspace_memory,
             "list_download_views": self._list_download_views,
             "get_download_view": self._get_download_view,
             "get_failed_files": self._get_failed_files,
@@ -533,6 +581,47 @@ class LocalToolbox:
             },
             "probe": result,
         }
+
+    def _recall_workspace_memory(self, arguments: Mapping[str, object]) -> dict[str, object]:
+        from researchdatahub.agent.workspace_memory import WorkspaceMemoryStore
+
+        query = arguments.get("query")
+        kind = arguments.get("kind")
+        raw_limit = arguments.get("limit")
+        limit = 8 if not isinstance(raw_limit, int) else max(1, min(raw_limit, 20))
+        store = WorkspaceMemoryStore(self._ctx.storage_root)
+        entries = store.recall(
+            str(query) if isinstance(query, str) and query.strip() else None,
+            kind=str(kind) if isinstance(kind, str) and kind.strip() else None,
+            limit=limit,
+        )
+        return {
+            "path": str(store.path),
+            "count": len(entries),
+            "entries": [entry.as_dict() for entry in entries],
+            "policy": "记忆是历史主张；套用前用当前工具结果复核。",
+        }
+
+    def _remember_workspace_memory(self, arguments: Mapping[str, object]) -> dict[str, object]:
+        from researchdatahub.agent.workspace_memory import WorkspaceMemoryStore
+
+        kind = str(arguments.get("kind") or "").strip()
+        summary = str(arguments.get("summary") or "").strip()
+        if not kind or not summary:
+            raise RdhError("remember_workspace_memory requires kind and summary")
+        raw_tags = arguments.get("tags")
+        tags = [str(item) for item in raw_tags] if isinstance(raw_tags, list) else []
+        plan_id = arguments.get("plan_id")
+        store = WorkspaceMemoryStore(self._ctx.storage_root)
+        entry = store.record(
+            kind=kind,
+            task=str(arguments.get("task") or ""),
+            summary=summary,
+            details=str(arguments.get("details") or ""),
+            tags=tags,
+            plan_id=str(plan_id) if isinstance(plan_id, str) and plan_id else None,
+        )
+        return {"entry": entry.as_dict(), "path": str(store.path)}
 
     def _propose_action(self, arguments: Mapping[str, object]) -> dict[str, object]:
         action = str(arguments.get("action") or "")

@@ -8,7 +8,7 @@
 |---|---|---|
 | 仓库审计（main / feature / worktree 差异） | **PASS** | `docs/reports/agent-enablement-audit.md` |
 | Bootstrap / Manifest / 版本矩阵 | **PASS** | 3 个 MCP 工具 + CLI + REST；`tests/unit/test_mcp/test_agent_enablement.py` |
-| Skills Registry（8 个规范 Skill） | **PASS** | `scripts/check_skills_frontmatter.py --check-tools` → 8/8，40 tools |
+| Skills Registry（8 个规范 Skill） | **PASS** | `scripts/check_skills_frontmatter.py --check-tools` → 8/8，42 tools |
 | Profile Registry（含 ERA5 云水内置示例） | **PASS** | `tests/unit/test_profiles`、`tests/unit/test_policy` |
 | Policy Engine（硬约束在 Core 强制） | **PASS** | MCP create/submit、Studio validate/confirm/job、CLI plan/task |
 | 高层 MCP 工具（18 → 40） | **PASS** | `tools/list` 40，handler 集合一致 |
@@ -74,7 +74,7 @@ rdh_agent_skills_get(name="rdh-research-intake")
 | Research | `rdh_research_resolve` `validate` `inspect` `update` |
 | Policy | `rdh_policy_list` `inspect` `evaluate` |
 | Plan | `rdh_plan_validate`（预检，不落库） + 原有 `create_execution_plan` / `submit_acquisition` |
-| 原有 | 数据集、估算、任务、校验、清单等 18 个工具保持兼容 |
+| 原有 | 数据集、估算、任务、校验、清单等 42 个工具保持兼容 |
 
 MCP 工具名使用 snake_case（协议对工具名的兼容性更稳）；逻辑点号名见 `rdh_agent_manifest` 的 `tools.logical_names`。
 
@@ -234,7 +234,7 @@ PYTHONPATH=src .venv/bin/python -m pytest \
   tests/unit/test_studio/test_plan_lifecycle.py tests/unit/test_planner -q
 
 # Skills
-python scripts/check_skills_frontmatter.py --check-tools   # 8/8 PASS, 40 tools
+python scripts/check_skills_frontmatter.py --check-tools   # 8/8 PASS, 42 tools
 
 # 类型/风格
 mypy src/researchdatahub/{enablement,profiles,policy} ...

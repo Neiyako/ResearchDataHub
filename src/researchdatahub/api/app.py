@@ -146,6 +146,8 @@ def create_app(
         try:
             from datetime import UTC, datetime
 
+            from researchdatahub.scheduler.identity import owner_is_alive
+
             repo = app_context.repository()
             try:
                 repo.release_expired(
@@ -154,10 +156,11 @@ def create_app(
                         app_context.app_config.defaults.integrity.stale_timeout_seconds
                     ),
                     lease_seconds=app_context.app_config.defaults.scheduler.lease_seconds,
+                    owner_alive=owner_is_alive,
                 )
             finally:
                 repo.close()
-        except Exception:  # noqa: BLE001 - 恢复失败不阻止服务启动
+        except Exception:  # 恢复失败不阻止服务启动
             logging.getLogger(__name__).warning("startup recovery skipped", exc_info=True)
 
     return app

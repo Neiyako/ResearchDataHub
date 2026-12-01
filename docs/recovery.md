@@ -31,6 +31,24 @@ heartbeat_interval_seconds * 3 <= lease_seconds < integrity.stale_timeout_second
 - 三个参数都在 `configs/defaults.yaml` 的 `defaults.scheduler` / `defaults.integrity` 中，
   配错直接启动失败。
 
+## 1.1 同机失联 owner 的立即回收
+
+worker 身份编码为 `<prefix>-<hostname>-<pid>-<index>`。恢复流程除了心跳超时，还会检查
+owner 是否仍在本机运行：
+
+- 同机且 PID 已不存在 → **立即**把在途任务放回 `RETRY_WAIT`（即使心跳看起来很新）；
+- 跨机或第三方格式 → 返回 `UNKNOWN`，仍按心跳超时处理，不猜测。
+
+`rdh task run` 收到 Ctrl-C/SIGTERM 时，会先把本进程持有的在途任务显式放回 `RETRY_WAIT`
+（预算耗尽则 `FAILED`），再退出。也可以手动执行：
+
+```bash
+rdh task recover                     # 回收同机已退出 worker 的租约
+rdh task recover --owner <worker_id> # 显式释放某个 owner
+```
+
+回收只改状态与租约，不删除文件、报告或失败证据，也不要求重新规划整个请求。
+
 ## 2. 进入与退出在途状态时发生了什么
 
 ```

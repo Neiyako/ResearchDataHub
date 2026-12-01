@@ -27,6 +27,7 @@ __all__ = [
     "DEFAULT_HOST",
     "DEFAULT_PORT",
     "LaunchResult",
+    "dispatch_plan",
     "frontend_dir",
     "frontend_ready",
     "is_running",
@@ -47,6 +48,7 @@ class LaunchResult:
     already_running: bool
     started: bool
     error: str | None = None
+    pid: int | None = None
 
 
 def _repo_frontend_dist() -> Path:
@@ -114,27 +116,42 @@ def _spawn_server(
     if root is not None:
         command.extend(["--root", str(root)])
 
-    if os.name == "nt":  # Windows：脱离当前控制台，调用方退出后继续运行
-        creationflags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
-            subprocess, "CREATE_NEW_PROCESS_GROUP", 0
-        )
+    # 独立进程的 stdout/stderr 写入日志文件：启动失败时用户能看到真实原因，
+    # 又不会污染调用方的终端/MCP 协议流。
+    log_handle = None
+    if root is not None:
+        try:
+            log_dir = Path(root).expanduser() / "logs"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            log_handle = (log_dir / "rdh-api.log").open("ab")
+        except OSError:
+            log_handle = None
+    output = log_handle if log_handle is not None else subprocess.DEVNULL
+    try:
+        if os.name == "nt":  # Windows：脱离当前控制台，调用方退出后继续运行
+            creationflags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
+                subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+            )
+            return subprocess.Popen(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=output,
+                close_fds=True,
+                creationflags=creationflags,
+            )
+        # POSIX：新会话，避免收到调用方的 SIGINT/SIGHUP
         return subprocess.Popen(
             command,
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=output,
+            stderr=output,
             close_fds=True,
-            creationflags=creationflags,
+            start_new_session=True,
         )
-    # POSIX：新会话，避免收到调用方的 SIGINT/SIGHUP
-    return subprocess.Popen(
-        command,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        close_fds=True,
-        start_new_session=True,
-    )
+    finally:
+        if log_handle is not None:
+            log_handle.close()
 
 
 def _wait_until_ready(
@@ -169,20 +186,15 @@ def open_downloads_ui(
 
     already_running = is_running(host, port)
     started = False
+    server_pid: int | None = None
     if not already_running:
-        if not frontend_ready():
-            return LaunchResult(
-                app_url=url,
-                opened=False,
-                already_running=False,
-                started=False,
-                error=(
-                    "前端尚未构建：先运行 `cd frontend && npm install && npm run build`，"
-                    "或重新安装带有预构建前端的发行包。"
-                ),
-            )
+        # 只有需要**打开浏览器**时才检查前端构建产物；缺失时降级为"不打开浏览器"，
+        # 仍然启动 API——后台下载不应因为前端没构建而失败。
+        if open_browser and not frontend_ready():
+            open_browser = False
         try:
-            _spawn_server(host, port, config=config, sources=sources, root=root)
+            process = _spawn_server(host, port, config=config, sources=sources, root=root)
+            server_pid = process.pid
         except OSError as exc:
             return LaunchResult(
                 app_url=url,
@@ -213,4 +225,117 @@ def open_downloads_ui(
         already_running=already_running,
         started=started,
         error=None,
+        pid=server_pid,
     )
+
+
+def dispatch_plan(
+    plan_id: str,
+    *,
+    host: str = DEFAULT_HOST,
+    port: int = DEFAULT_PORT,
+    open_browser: bool = True,
+    config: Path | None = None,
+    sources: Path | None = None,
+    root: str | None = None,
+    api_key: str | None = None,
+    expected_db_path: str | None = None,
+    max_workers: int | None = None,
+    wait_seconds: float = 15.0,
+) -> dict[str, object]:
+    """确保本地 API 运行，并把采集计划交给它**后台执行**。
+
+    只有 API 健康检查通过且 ``/api/runs`` 接受作业后才返回 ``ok=True``；任何一步失败
+    都返回可区分的 ``stage`` 与错误原因，绝不伪装成功。
+    """
+    ui = open_downloads_ui(
+        host=host,
+        port=port,
+        open_browser=open_browser,
+        config=config,
+        sources=sources,
+        root=root,
+        wait_seconds=wait_seconds,
+    )
+    if ui.error is not None:
+        return {
+            "ok": False,
+            "stage": "api_start",
+            "error": ui.error,
+            "app_url": ui.app_url,
+            "health": "unavailable",
+        }
+    base = f"http://{host}:{port}"
+    try:
+        health = httpx.get(f"{base}/api/health", timeout=5.0)
+        health_payload = health.json()
+    except Exception as exc:
+        return {
+            "ok": False,
+            "stage": "health",
+            "error": f"{type(exc).__name__}: {exc}",
+            "app_url": ui.app_url,
+            "health": "unavailable",
+        }
+    if health.status_code != 200 or health_payload.get("status") != "ok":
+        return {
+            "ok": False,
+            "stage": "health",
+            "error": f"health check failed: HTTP {health.status_code}",
+            "app_url": ui.app_url,
+            "health": "unavailable",
+        }
+    runtime = health_payload.get("runtime")
+    runtime_db = runtime.get("db_path") if isinstance(runtime, dict) else None
+    # 同一个 Manifest 是派发的前提：已有服务若指向别的数据库，作业会写到另一份计划表。
+    if expected_db_path is not None and runtime_db is not None:
+        expected = Path(expected_db_path).expanduser().resolve(strict=False)
+        observed = Path(str(runtime_db)).expanduser().resolve(strict=False)
+        if expected != observed:
+            return {
+                "ok": False,
+                "stage": "health",
+                "error": (
+                    "already-running rdh-api uses a different manifest database "
+                    f"({observed}); stop it or start with the same --root/--config"
+                ),
+                "app_url": ui.app_url,
+                "health": "mismatch",
+            }
+
+    headers = {"X-RDH-Key": api_key} if api_key else {}
+    body: dict[str, object] = {"plan_id": plan_id}
+    if max_workers is not None:
+        body["max_workers"] = max_workers
+    try:
+        response = httpx.post(f"{base}/api/runs", json=body, headers=headers, timeout=30.0)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "stage": "dispatch",
+            "error": f"{type(exc).__name__}: {exc}",
+            "app_url": ui.app_url,
+            "health": "ok",
+        }
+    if response.status_code != 201:
+        try:
+            detail = response.json()
+        except Exception:
+            detail = response.text[:500]
+        return {
+            "ok": False,
+            "stage": "dispatch",
+            "error": f"HTTP {response.status_code}",
+            "detail": detail,
+            "app_url": ui.app_url,
+            "health": "ok",
+        }
+    payload = response.json()
+    return {
+        "ok": True,
+        "stage": "running",
+        "app_url": ui.app_url,
+        "health": "ok",
+        "api_started": ui.started,
+        **payload,
+    }

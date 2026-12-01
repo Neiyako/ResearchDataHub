@@ -335,6 +335,7 @@ async function archive() {
 function stateClass(state: string) {
   if (state === 'COMPLETED') return 'ok'
   if (state === 'FAILED' || state === 'QUARANTINED') return 'err'
+  if (state === 'SUPERSEDED') return 'muted'
   if (state === 'RUNNING' || state === 'VERIFYING') return 'info'
   if (state === 'PAUSED' || state === 'RETRY_WAIT' || state === 'QUEUED') return 'warn'
   return 'muted'

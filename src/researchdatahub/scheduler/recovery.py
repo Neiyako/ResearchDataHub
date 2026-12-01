@@ -67,6 +67,8 @@ class RecoveryService:
     # -- 启动恢复 -------------------------------------------------------- #
     def release_expired(self) -> tuple[RecoveryResult, ...]:
         """回收"租约过期"的在途任务（区分续租与接管，写 ``RecoveryResult`` 审计）。"""
+        from researchdatahub.scheduler.identity import owner_is_alive
+
         repo = self._repo_factory()
         try:
             return tuple(
@@ -74,7 +76,21 @@ class RecoveryService:
                     now=self._clock(),
                     stale_timeout_seconds=self._config.integrity.stale_timeout_seconds,
                     lease_seconds=self._config.scheduler.lease_seconds,
+                    # 同机且进程已退出的 owner 可立即回收，不必等待一小时的 stale 阈值。
+                    owner_alive=owner_is_alive,
                 )
+            )
+        finally:
+            repo.close()
+
+    def release_owner(
+        self, owner: str, *, reason: str = "worker shutdown"
+    ) -> tuple[RecoveryResult, ...]:
+        """显式释放某个 worker 持有的全部在途任务（中断/关停时使用）。"""
+        repo = self._repo_factory()
+        try:
+            return tuple(
+                repo.release_owner(owner=owner, now=self._clock(), reason=reason)
             )
         finally:
             repo.close()

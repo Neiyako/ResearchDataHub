@@ -1,4 +1,4 @@
-"""工具目录：18 个工具的元数据（名称 / 描述 / schema / 副作用等级）。
+"""工具目录：全部工具的元数据（名称 / 描述 / schema / 副作用等级）。
 
 副作用等级是给外部 Agent 的**能力声明**，不是注释：
 
@@ -228,6 +228,25 @@ TOOL_CATALOG: Final[tuple[ToolSpec, ...]] = (
     # ------------------------------------------------------------------ #
     # Agent Enablement：Bootstrap / Skills / 环境 / 兼容性
     # ------------------------------------------------------------------ #
+    # 工作区记忆：开始任务前检索、结束后复盘（issue：agent 使用要求）
+    ToolSpec(
+        name="recall_workspace_memory",
+        description=(
+            "检索本工作区历史经验：失败原因、规避方式与已完成任务的最优路径。"
+            "开始任何多步任务前先调用；记忆是历史主张，套用前用当前工具结果复核。"
+        ),
+        schema=specs.RECALL_WORKSPACE_MEMORY_SCHEMA,
+        side_effect=SideEffect.READ_ONLY,
+    ),
+    ToolSpec(
+        name="remember_workspace_memory",
+        description=(
+            "记录本次任务的经验（成功/失败）供以后复用。任务结束后必须调用："
+            "失败写错误现象、原因与规避方式；成功写最短路径与验证证据。禁止写入凭据。"
+        ),
+        schema=specs.REMEMBER_WORKSPACE_MEMORY_SCHEMA,
+        side_effect=SideEffect.MUTATES_STATE,
+    ),
     ToolSpec(
         name="rdh_agent_bootstrap",
         description=(

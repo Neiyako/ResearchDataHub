@@ -11,6 +11,8 @@ metadata:
     - rdh_agent_instructions
     - rdh_agent_skills_list
     - rdh_agent_health
+    - recall_workspace_memory
+    - remember_workspace_memory
 ---
 
 # rdh-core —— 先理解 RDH，再执行
@@ -62,6 +64,10 @@ Bootstrap → 加载相关 Skill → Profile 匹配 → 需求解析 → 数据�
 8. **失败归因要有证据**：分清超时、503、限流、配置冲突；没有证据就报 BLOCKED。
 9. **不改配置绕过状态**：失败任务用 retry/新计划，不用改 `segment_hours` 掩盖问题。
 10. **不输出凭据**；不把密钥写进聊天、Skill 或日志。
+11. **工作区记忆（强制）**：开始任务前用 `recall_workspace_memory` 检索同类任务的失败与
+    最优路径；任务结束后必须用 `remember_workspace_memory` 记录——失败写错误现象、原因与
+    规避方式，成功写达成结果的最短路径与验证证据。记忆是历史主张，套用前用当前工具结果
+    复核；不写凭据。
 
 ## 5. 结论口径
 
@@ -77,3 +83,4 @@ Bootstrap → 加载相关 Skill → Profile 匹配 → 需求解析 → 数据�
 - 采集：`validate_request` / `estimate_acquisition` / `create_execution_plan` / `submit_acquisition`
 - 任务：`get_task_status` / `cancel_task`
 - 校验/清单：`verify_dataset` / `get_manifest`
+- 工作区记忆：`recall_workspace_memory` / `remember_workspace_memory`

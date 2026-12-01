@@ -47,7 +47,7 @@ stdout 只允许协议帧；日志走 stderr。缺少 MCP SDK 时服务器启动
 业务失败也是正常响应（`ok=false`），Agent 可按 `error.code` 分支。
 未知异常统一为 `internal_error`，不包含堆栈或密钥。
 
-## 18 个工具
+## 工具目录
 
 | 副作用 | 工具 |
 |---|---|

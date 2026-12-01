@@ -1,7 +1,14 @@
 # Agent 接入概览
 
-RDH 通过 **MCP over stdio** 向 AI Coding Agent 暴露 18 个工具。CLI 与 MCP 共用同一套
+RDH 通过 **MCP over stdio** 向 AI Coding Agent 暴露 42 个工具。CLI 与 MCP 共用同一套
 Core service，业务逻辑不在 handler 里。
+
+## 工作区记忆（必用）
+
+每个 Agent 在任务开始前调用 `recall_workspace_memory` 检索同类任务的失败与最优路径，
+任务结束后调用 `remember_workspace_memory` 记录经验（失败写原因与规避方式，成功写最短
+路径与验证证据）。记忆位于 `<storage.root>/agent/workspace-memory.jsonl`，按工作区隔离、
+不含凭据；运行结束的自动复盘也会写入同一文件。
 
 ## 支持矩阵
 

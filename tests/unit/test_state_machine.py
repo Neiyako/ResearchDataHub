@@ -67,6 +67,7 @@ PATHS: dict[TaskState, list[TaskState]] = {
     ],
     TaskState.CANCELLED: [TaskState.PLANNED, TaskState.CANCELLED],
     TaskState.SKIPPED: [TaskState.SKIPPED],
+    TaskState.SUPERSEDED: [TaskState.PLANNED, TaskState.SUPERSEDED],
 }
 
 
@@ -79,9 +80,9 @@ def walk(path: list[TaskState], *, max_attempts: int = 3) -> AcquisitionTask:
 
 
 def test_every_state_is_reachable() -> None:
-    """12 个状态都能通过合法路径到达（防止状态表里有死状态）。"""
+    """13 个状态都能通过合法路径到达（防止状态表里有死状态）。"""
     assert set(PATHS) == set(TaskState)
-    assert len(TaskState) == 12
+    assert len(TaskState) == 13
     for state, path in PATHS.items():
         assert walk(path).state is state, state
 

@@ -20,14 +20,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 import yaml
 
 from researchdatahub.core.errors import SourceNotFoundError
 from researchdatahub.core.models import AcquisitionPlan, DatasetRequest, JsonValue
-from researchdatahub.core.state import TaskState, transition
+from researchdatahub.core.state import TaskState
 from researchdatahub.interfaces.mcp.auth import DEFAULT_APPROVAL_TTL_SECONDS
 from researchdatahub.interfaces.mcp.context import McpContext, attach_transports
 from researchdatahub.interfaces.mcp.errors import (
@@ -562,17 +562,36 @@ def submit_acquisition(context: McpContext, arguments: Mapping[str, Any]) -> dic
         run_summary = _run_sync(context, plan, max_workers=max_workers, max_tasks=max_tasks)
 
     handoff = _handoff_payload(plan)
-    if open_ui:
-        handoff["ui"] = _launch_downloads_ui(context)
-        if handoff["ui"].get("error") is None:
-            handoff["note"] = (
-                "Agent should end its turn now; the Vue download center is open at "
-                f"{handoff['ui']['app_url']}."
-            )
+    if run_summary is not None:
+        execution = {
+            "started": True,
+            "stage": "sync",
+            "health": "ok",
+            "note": "max_workers was provided, so this submission executed synchronously",
+        }
+    else:
+        execution = _dispatch_background(context, plan, open_ui=open_ui)
+    handoff["execution"] = execution
+    handoff["ui"] = {
+        "app_url": execution.get("app_url") or "http://127.0.0.1:8765/downloads",
+        "opened": bool(open_ui),
+        "started": execution.get("started", False),
+    }
+    if execution.get("started"):
+        handoff["note"] = (
+            "Agent should end its turn now; background execution is already running in "
+            f"rdh-api (job {execution.get('job_id')})."
+        )
+    else:
+        handoff["warning"] = (
+            "计划已入队，但后台执行未启动："
+            f"{execution.get('error')}. 用户可运行 `rdh task run {plan.plan_id}` 或在下载中心重试。"
+        )
 
     return {
         "plan_id": plan.plan_id,
         "submitted": True,
+        "execution_started": bool(execution.get("started")),
         "queued_tasks": queued,
         "task_count": len(plan.tasks),
         "approval": {"consumed": True, "one_shot": True},
@@ -604,6 +623,8 @@ def _existing_submission(
     context: McpContext, plan: AcquisitionPlan, states: Mapping[str, TaskState]
 ) -> dict[str, Any]:
     """重复提交的幂等返回：给出既有任务组，不重复入队。"""
+    handoff = _handoff_payload(plan)
+    handoff["execution"] = _dispatch_background(context, plan, open_ui=False)
     return {
         "plan_id": plan.plan_id,
         "submitted": False,
@@ -615,7 +636,7 @@ def _existing_submission(
         "approval": approval_summary(read_approval_record(context, plan.plan_id)),
         "executed": False,
         "run": None,
-        "handoff": _handoff_payload(plan),
+        "handoff": handoff,
     }
 
 
@@ -633,26 +654,61 @@ def _handoff_payload(plan: AcquisitionPlan) -> dict[str, Any]:
     }
 
 
-def _launch_downloads_ui(context: McpContext) -> dict[str, Any]:
-    """确保本地 API 运行并打开下载中心；失败只记录，不影响已完成的派发。"""
-    try:
-        from researchdatahub.api.launcher import open_downloads_ui
+def _dispatch_background(
+    context: McpContext, plan: AcquisitionPlan, *, open_ui: bool
+) -> dict[str, Any]:
+    """把已入队计划交给独立 ``rdh-api`` 后台执行（派发即停的关键一步）。
 
-        result = open_downloads_ui(root=str(context.storage_root))
+    MCP 进程结束后下载仍必须继续，因此这里启动/复用一个 **detached** 的 rdh-api，
+    只在健康检查通过且作业被接受后返回 ``started=True``；失败如实返回，不伪装成功。
+    """
+    if not context.background_dispatch:
+        return {
+            "started": False,
+            "stage": "disabled",
+            "error": "background dispatch is disabled (RDH_BACKGROUND_DISPATCH=0)",
+            "app_url": "http://127.0.0.1:8765/downloads",
+            "hint": "使用前设置 RDH_BACKGROUND_DISPATCH=1，或运行 `rdh task run <plan_id>`。",
+        }
+    try:
+        from researchdatahub.api.launcher import dispatch_plan
+        from researchdatahub.api.local_auth import ensure_local_api_key
+
+        api_key = ensure_local_api_key(context.storage_root)
+        result = dispatch_plan(
+            plan.plan_id,
+            open_browser=open_ui,
+            config=context.config_path,
+            sources=context.sources_path,
+            root=str(context.storage_root),
+            api_key=api_key,
+            expected_db_path=str(context.db_path),
+        )
     except Exception as exc:
         return {
-            "opened": False,
+            "started": False,
+            "stage": "dispatch",
+            "error": f"{type(exc).__name__}: {exc}",
             "app_url": "http://127.0.0.1:8765/downloads",
-            "error": type(exc).__name__,
             "hint": "手动运行 `rdh app open` 查看具体原因。",
         }
+    if not result.get("ok"):
+        return {
+            "started": False,
+            "stage": result.get("stage"),
+            "error": result.get("error"),
+            "detail": result.get("detail"),
+            "app_url": result.get("app_url"),
+        }
     return {
-        "opened": result.opened,
-        "app_url": result.app_url,
-        "already_running": result.already_running,
-        "started": result.started,
-        "error": result.error,
-        "hint": None if result.error is None else "运行 `rdh app open` 可手动启动。",
+        "started": True,
+        "stage": "running",
+        "job_id": result.get("job_id"),
+        "worker_id": result.get("worker_id"),
+        "pid": result.get("pid"),
+        "health": result.get("health"),
+        "app_url": result.get("app_url"),
+        "api_started": result.get("api_started"),
     }
 
 
@@ -671,27 +727,10 @@ def _plan_executable(states: Mapping[str, TaskState]) -> bool:
 
 
 def _queue_plan(repo: SqliteManifestRepository, plan: AcquisitionPlan) -> int:
-    """把 ``PLANNED`` 任务逐个经状态机推进到 ``QUEUED``（状态机是唯一权威）。
+    """把 ``PLANNED`` 任务逐个经状态机推进到 ``QUEUED``（状态机是唯一权威）。"""
+    from researchdatahub.scheduler.submission import queue_plan
 
-    不用 ``TaskScheduler.submit`` 的原因：``build_scheduler`` 需要 storage/integrity/transports
-    一整套执行装配，而"入队"本身只需要状态机 + 乐观并发写。每个任务单独事务：
-    部分失败时前面的任务保持已入队（可重试，不会回滚成不一致的半状态）。
-    """
-    queued = 0
-    now = datetime.now(UTC)
-    for task in plan.tasks:
-        current = repo.load_task(task.task_id)
-        if current.state is not TaskState.PLANNED:
-            continue
-        updated = transition(current, TaskState.QUEUED, reason="mcp submit_acquisition", now=now)
-        repo.save_task_and_event(
-            updated,
-            expected_state=current.state,
-            event="task_submitted",
-            payload={"via": "mcp", "plan_id": plan.plan_id},
-        )
-        queued += 1
-    return queued
+    return queue_plan(repo, plan, via="mcp")
 
 
 def _run_sync(
@@ -714,6 +753,14 @@ def _run_sync(
     workers = min(max_workers, DEFAULT_WORKER_LIMIT * 4)
     summary = scheduler.run(max_workers=workers, request_id=plan.request_id, max_tasks=max_tasks)
     payload = summary.as_dict()
+    from researchdatahub.agent.workspace_memory import record_run_outcome
+
+    record_run_outcome(
+        context.storage_root,
+        plan_id=plan.plan_id,
+        request_id=plan.request_id,
+        summary=payload,
+    )
     return {str(key): json_ready(value) for key, value in payload.items()}
 
 

@@ -37,6 +37,9 @@ _COMPACT: Final[str] = """RDH Agent 操作守则（v1，精简）
    掩盖问题。
 10. 结论区分 PASS / BLOCKED / NOT_VERIFIED；NOT_RUN 不等于 PASS。
 11. 绝不输出凭据；不把密钥写进聊天、Skill 或日志。
+12. 工作区记忆：开始前用 recall_workspace_memory 检索同类任务的失败与最优路径；
+    结束后必须用 remember_workspace_memory 记录（失败写原因与规避方式，成功写最短路径
+    与验证证据）。记忆是历史主张，套用前用当前工具结果复核；不写凭据。
 """
 
 _DETAILED: Final[str] = """RDH Agent 操作守则（v1，详细）
@@ -80,6 +83,14 @@ F. 证据纪律
 - 结论只用 PASS / BLOCKED / NOT_VERIFIED / NOT_RUN；不把 UNKNOWN 说成 SUPPORTED。
 - 失败归因必须引用实际错误（状态码、错误码、日志行）；没有证据就报 BLOCKED。
 - 不输出凭据；不在 Skill、聊天或日志里放密钥。
+
+G. 工作区记忆（每次任务强制）
+- 开始任何多步任务前：recall_workspace_memory，检索同类数据源/变量/错误码的历史经验。
+- 任务结束后：remember_workspace_memory。失败记录现象、原因与规避方式；成功记录
+  达成结果的最短路径与验证证据（命令、参数、耗时、校验结论）。
+- 记忆是历史主张：套用前必须用当前工具结果复核；禁止写入任何凭据。
+- 运行汇总会自动复盘到 storage.root/agent/workspace-memory.jsonl；Agent 的显式记录
+  用于补充"为什么/怎么绕开"，两者共同构成工作区经验。
 """
 
 

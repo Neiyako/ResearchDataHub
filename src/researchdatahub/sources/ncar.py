@@ -1179,6 +1179,9 @@ class NCARAdapter(SourceAdapter):
                             "rda.ncss.max_bytes": max_bytes,
                             "rda.ncss.probe_size": probe_size_raw,
                             "transfer.head_probe": "skip",
+                            # NCSS 是现场生成端点：同一 URL 的 HEAD 与 GET 字节数可能相差几个
+                            # 字节；显式声明动态大小，传输层只以 GET Content-Length 校验落盘。
+                            "transfer.dynamic_size": True,
                         }
                         metadata = build_source_metadata(
                             source_id=self.source_id,

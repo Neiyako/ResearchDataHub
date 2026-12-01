@@ -380,7 +380,7 @@ async function openDetail(view: DownloadView) {
 
 const QUICK_URL = 'https://speed.cloudflare.com/__down?bytes=31457280'
 const QUICK_SIZE = 31457280
-const TERMINAL_STATES = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'SKIPPED', 'QUARANTINED'])
+const TERMINAL_STATES = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'SKIPPED', 'QUARANTINED', 'SUPERSEDED'])
 
 const showQuick = ref(false)
 const quickForm = ref({

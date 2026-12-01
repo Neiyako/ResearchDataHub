@@ -134,9 +134,10 @@ Claude Code 也可以直接：
 claude mcp add rdh -- rdh-mcp
 ```
 
-验证：让客户端列出工具，应看到既有 18 个工具（`catalog.*` / `request.*` / `plan.*` /
-`task.*` / `report.*`）。RDH 2.0 的**计划确认与下载派发目前走 REST API**，MCP 侧
-新增计划工具为 `NOT_IMPLEMENTED`。
+验证：让客户端列出工具，应看到完整工具目录（含 `submit_acquisition` 与工作区记忆
+`recall_workspace_memory` / `remember_workspace_memory`）。RDH 2.0 的计划确认与下载派发
+可走 REST API 或 MCP；CLI 等价入口是 `rdh task submit <plan_id>`——它只负责入队并交给
+独立 `rdh-api` 后台执行，健康检查通过后立即返回。
 
 ## 8. 配置 AI Provider
 

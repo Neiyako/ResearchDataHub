@@ -20,7 +20,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol, runtime_checkable
@@ -502,6 +502,7 @@ class ManifestRepository(Protocol):
         now: datetime | None = None,
         stale_timeout_seconds: int = DEFAULT_STALE_TIMEOUT_SECONDS,
         lease_seconds: int = DEFAULT_LEASE_SECONDS,
+        owner_alive: Callable[[str | None], bool | None] | None = None,
     ) -> Sequence[RecoveryResult]:
         """回收过期在途任务（租约失效 + 心跳超时），按状态机规则重新排队或判失败。
 
@@ -509,6 +510,16 @@ class ManifestRepository(Protocol):
         * **租约过期但心跳未超时**：孤儿疑似，**不代续租也不接管**，等心跳超时；
         * **心跳超时**：进程已死，按 :func:`researchdatahub.core.state.recover_stale` 处理。
         """
+        ...
+
+    def release_owner(
+        self,
+        *,
+        owner: str,
+        now: datetime | None = None,
+        reason: str = "...",
+    ) -> Sequence[RecoveryResult]:
+        """显式释放某个 worker 持有的在途任务（中断/关停时使用）。"""
         ...
 
     def append_event(self, task_id: str, event: str, payload: dict[str, object]) -> None:
@@ -556,6 +567,16 @@ class ManifestRepository(Protocol):
 
     def save_plan(self, plan: AcquisitionPlan) -> None:
         """登记计划与其任务（同一事务；重复 ``plan_id`` 视为幂等重放）。"""
+        ...
+
+    def supersede_previous_plans(
+        self,
+        *,
+        signature: str,
+        keep_plan_id: str,
+        now: datetime | None = None,
+    ) -> Sequence[str]:
+        """把同一科学签名下的旧计划标记为 ``SUPERSEDED``，返回被替代的计划 ID。"""
         ...
 
     def load_plan(self, plan_id: str) -> AcquisitionPlan:

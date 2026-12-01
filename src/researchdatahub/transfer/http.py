@@ -51,6 +51,8 @@ __all__ = ["HttpTransportAdapter"]
 _HEAD_NOT_ALLOWED = frozenset({405, 501})
 _RETRYABLE_STATUS = frozenset({408, 425, 429, 500, 501, 502, 503, 504, 507, 509})
 _HEAD_PROBE_EXTENSION = "transfer.head_probe"
+_DYNAMIC_SIZE_EXTENSION = "transfer.dynamic_size"
+"""生成型端点（NCSS 等）的显式语义：同 URL 每次生成，HEAD 与 GET 大小可不同。"""
 
 
 def _parse_http_date(value: str | None) -> datetime | None:
@@ -230,6 +232,12 @@ class HttpTransportAdapter(TransportAdapterBase):
         parts = urlsplit(asset.origin_uri)
         return parts.scheme in {"http", "https"} and bool(parts.hostname)
 
+    @staticmethod
+    def _is_dynamic_size(asset: SourceAsset) -> bool:
+        """资产是否声明为动态生成端点（同 URL 的 HEAD/GET 大小不保证一致）。"""
+        value = asset.metadata.extensions.get(_DYNAMIC_SIZE_EXTENSION)
+        return value is True or (isinstance(value, str) and value.strip().lower() == "true")
+
     def get_remote_metadata(self, asset: SourceAsset) -> RemoteMetadata:
         """``HEAD`` 探测远端声明；显式标记的已知大小资产可跳过昂贵探测。
 
@@ -240,16 +248,19 @@ class HttpTransportAdapter(TransportAdapterBase):
         url = self._url(asset)
         self._require_open()
         if asset.metadata.extensions.get(_HEAD_PROBE_EXTENSION) == "skip":
-            if asset.size_bytes <= 0:
+            dynamic = self._is_dynamic_size(asset)
+            if asset.size_bytes <= 0 and not dynamic:
                 raise self._protocol_error(
-                    "transfer.head_probe=skip requires a positive declared asset size", url=url
+                    "transfer.head_probe=skip requires a positive declared asset size",
+                    url=url,
                 )
+            # 动态生成端点没有稳定的声明大小：未知就是未知，不把 0 当成有效静态大小。
             return RemoteMetadata(
                 origin_uri=asset.origin_uri,
                 url=url,
                 transport_id=self.transport_id,
                 http_status=None,
-                size_bytes=asset.size_bytes,
+                size_bytes=asset.size_bytes if asset.size_bytes > 0 else None,
                 etag=asset.remote_etag,
                 last_modified=asset.remote_last_modified,
                 content_type=asset.content_type,
@@ -331,8 +342,11 @@ class HttpTransportAdapter(TransportAdapterBase):
                 expected_total is not None
                 and stream_expected is not None
                 and stream_expected != expected_total
+                and not self._is_dynamic_size(asset)
             ):
-                # HEAD 与 GET 之间对象变了：这条响应的偏移语义已经不可信，交给重试重新探测。
+                # 静态对象在 HEAD 与 GET 之间大小变了：这条响应的偏移语义已经不可信，
+                # 交给重试重新探测。动态生成端点（``transfer.dynamic_size``）不比较两者的
+                # 精确大小，但仍以 GET 的 Content-Length 校验实际落盘字节数。
                 raise RetryableTransportError(
                     f"remote size changed between probe and GET "
                     f"({expected_total} -> {stream_expected}) for {url}",

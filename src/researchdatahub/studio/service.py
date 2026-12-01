@@ -127,6 +127,8 @@ class PlanStudioService:
         self._store.save_plan_with_version(
             draft, self._snapshot(draft, status=PlanStatus.DRAFT, note="draft")
         )
+        if existing is None:
+            self._supersede_siblings(draft)
         return draft
 
     def save_targets(self, plan: DownloadPlan) -> None:
@@ -274,6 +276,49 @@ class PlanStudioService:
     def get_job(self, job_id: str) -> JobRecord:
         """读取作业。"""
         return self._store.get_job(job_id)
+
+    def supersede(self, plan_id: str, *, superseded_by: str) -> DownloadPlan:
+        """把旧计划标记为 ``SUPERSEDED``（保留版本历史与已下载文件，不删除证据）。"""
+        plan = self._store.get_plan(plan_id)
+        if plan.status is PlanStatus.SUPERSEDED:
+            return plan
+        if plan.status is PlanStatus.REJECTED:
+            raise PlanStateError(f"plan {plan_id!r} was REJECTED; it cannot be superseded")
+        now = self._clock()
+        next_version = self._store.next_version(plan_id)
+        superseded = plan.model_copy(
+            update={
+                "version": next_version,
+                "parent_version": plan.version,
+                "status": PlanStatus.SUPERSEDED,
+                "updated_at": now,
+            }
+        )
+        self._store.save_plan_with_version(
+            superseded,
+            self._snapshot(
+                superseded,
+                status=PlanStatus.SUPERSEDED,
+                note=f"superseded by {superseded_by}",
+            ),
+        )
+        return superseded
+
+    def _supersede_siblings(self, plan: DownloadPlan) -> None:
+        """新计划落库后，把同一科学请求的旧计划标记为被替代（issue #13）。"""
+        signature = plan.request_signature()
+        for summary in self._store.list_plans(limit=500):
+            if summary.plan_id == plan.plan_id:
+                continue
+            if summary.status in (PlanStatus.SUPERSEDED, PlanStatus.REJECTED):
+                continue
+            try:
+                other = self._store.get_plan(summary.plan_id)
+            except Exception:  # 旧数据不可读时不影响新计划
+                continue
+            if other.request_signature() != signature:
+                continue
+            self.supersede(summary.plan_id, superseded_by=plan.plan_id)
 
     # -- 内部 ------------------------------------------------------------ #
     def _snapshot(

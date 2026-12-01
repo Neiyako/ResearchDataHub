@@ -79,6 +79,7 @@ class TaskState(StrEnum):
     CANCELLED = "CANCELLED"  # 用户取消（终态）
     SKIPPED = "SKIPPED"  # 无需执行（终态）
     QUARANTINED = "QUARANTINED"  # 校验失败，产物隔离（终态）
+    SUPERSEDED = "SUPERSEDED"  # 被同一请求的新计划替代（终态）
 
 
 TERMINAL_STATES: Final[frozenset[TaskState]] = frozenset(
@@ -88,6 +89,7 @@ TERMINAL_STATES: Final[frozenset[TaskState]] = frozenset(
         TaskState.CANCELLED,
         TaskState.SKIPPED,
         TaskState.QUARANTINED,
+        TaskState.SUPERSEDED,
     }
 )
 """终态：不允许再发生任何转换。"""
@@ -127,10 +129,22 @@ def _cancel_from() -> frozenset[TaskState]:
 
 TRANSITIONS: Final[dict[TaskState, frozenset[TaskState]]] = {
     TaskState.PENDING: frozenset(
-        {TaskState.PLANNED, TaskState.SKIPPED, TaskState.CANCELLED, TaskState.FAILED}
+        {
+            TaskState.PLANNED,
+            TaskState.SKIPPED,
+            TaskState.CANCELLED,
+            TaskState.FAILED,
+            TaskState.SUPERSEDED,
+        }
     ),
     TaskState.PLANNED: frozenset(
-        {TaskState.QUEUED, TaskState.SKIPPED, TaskState.CANCELLED, TaskState.FAILED}
+        {
+            TaskState.QUEUED,
+            TaskState.SKIPPED,
+            TaskState.CANCELLED,
+            TaskState.FAILED,
+            TaskState.SUPERSEDED,
+        }
     ),
     TaskState.QUEUED: frozenset(
         {
@@ -139,6 +153,7 @@ TRANSITIONS: Final[dict[TaskState, frozenset[TaskState]]] = {
             TaskState.SKIPPED,
             TaskState.CANCELLED,
             TaskState.FAILED,
+            TaskState.SUPERSEDED,
         }
     ),
     # RUNNING 不能直接到 COMPLETED：必须先经过 VERIFYING（Integrity Before Delivery）。
@@ -161,14 +176,23 @@ TRANSITIONS: Final[dict[TaskState, frozenset[TaskState]]] = {
         }
     ),
     TaskState.RETRY_WAIT: frozenset(
-        {TaskState.QUEUED, TaskState.PAUSED, TaskState.FAILED, TaskState.CANCELLED}
+        {
+            TaskState.QUEUED,
+            TaskState.PAUSED,
+            TaskState.FAILED,
+            TaskState.CANCELLED,
+            TaskState.SUPERSEDED,
+        }
     ),
-    TaskState.PAUSED: frozenset({TaskState.QUEUED, TaskState.CANCELLED, TaskState.FAILED}),
+    TaskState.PAUSED: frozenset(
+        {TaskState.QUEUED, TaskState.CANCELLED, TaskState.FAILED, TaskState.SUPERSEDED}
+    ),
     TaskState.COMPLETED: frozenset(),
     TaskState.FAILED: frozenset(),
     TaskState.CANCELLED: frozenset(),
     TaskState.SKIPPED: frozenset(),
     TaskState.QUARANTINED: frozenset(),
+    TaskState.SUPERSEDED: frozenset(),
 }
 """合法状态转换表。它是唯一事实来源，测试与文档都以此为基准。"""
 

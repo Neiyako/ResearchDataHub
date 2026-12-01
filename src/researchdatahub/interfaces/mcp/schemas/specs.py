@@ -1,4 +1,4 @@
-"""18 个 MCP 工具的 ``inputSchema`` 常量。
+"""MCP 工具的 ``inputSchema`` 常量。
 
 文件组织
 --------
@@ -49,6 +49,8 @@ __all__ = [
     "RDH_RESEARCH_RESOLVE_SCHEMA",
     "RDH_RESEARCH_UPDATE_SCHEMA",
     "RDH_RESEARCH_VALIDATE_SCHEMA",
+    "RECALL_WORKSPACE_MEMORY_SCHEMA",
+    "REMEMBER_WORKSPACE_MEMORY_SCHEMA",
     "SEARCH_DATASETS_SCHEMA",
     "SUBMIT_ACQUISITION_SCHEMA",
     "VALIDATE_ENVIRONMENT_SCHEMA",
@@ -635,4 +637,59 @@ RDH_PLAN_VALIDATE_SCHEMA: Final[Schema] = _object(
             "description": "是否请求尺寸探测（默认 false）；策略通常禁止。",
         },
     }
+)
+
+RECALL_WORKSPACE_MEMORY_SCHEMA: Final[Schema] = _object(
+    {
+        "query": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "检索关键词（数据源、变量、错误码）；省略则返回最近记忆。",
+        },
+        "kind": {
+            "type": "string",
+            "enum": ["failure", "success", "best_path", "warning"],
+            "description": "只看某一类记忆。",
+        },
+        "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "最多返回条数，默认 8。",
+        },
+    }
+)
+
+REMEMBER_WORKSPACE_MEMORY_SCHEMA: Final[Schema] = _object(
+    {
+        "kind": {
+            "type": "string",
+            "enum": ["failure", "success", "best_path", "warning"],
+            "description": "记忆类型：失败 / 成功 / 最优路径 / 警告。",
+        },
+        "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "一句话结论（必填）。",
+        },
+        "details": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "可复用的细节、证据或规避步骤；不要写凭据。",
+        },
+        "task": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "任务或计划标识。",
+        },
+        "tags": {
+            "type": "array",
+            "items": _STRING,
+            "maxItems": 32,
+            "description": "检索标签，如数据源、变量、错误码。",
+        },
+        "plan_id": _IDENTIFIER,
+    },
+    required=["kind", "summary"],
 )
