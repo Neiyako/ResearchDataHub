@@ -88,7 +88,7 @@ fd 1，并把进程内**任何**杂散 `print` 导向 stderr（我们*不*自己
 
 ## 3. 核心工具（18 个）
 
-> 本页描述核心 18 个工具。Agent Enablement 还会注册 bootstrap / manifest / instructions /
+> 本页描述核心工具。Agent Enablement 还会注册 bootstrap / manifest / instructions /
 > skills / profile / policy / research 等工具；实际清单以 `rdh-mcp --print-tools` 为准。
 
 **副作用等级**（同时写进 `tools/list` 的 `annotations`）：
@@ -136,7 +136,9 @@ fd 1，并把进程内**任何**杂散 `print` 导向 stderr（我们*不*自己
 
 | 工具 | 入参摘要 | 说明 |
 | --- | --- | --- |
-| `submit_acquisition` | `plan_id` **必填** · `approval_token` **必填** · `max_workers?` int(1–8) · `max_tasks?` int | **唯一真正执行入口**；令牌校验通过后把任务推进到 `QUEUED`；带 `max_workers` 时同步执行 |
+| `submit_acquisition` | `plan_id` **必填** · `approval_token` **必填** · `max_workers?` int(1–8) · `max_tasks?` int · `open_ui?` bool | **唯一真正执行入口**；令牌校验通过后把任务推进到 `QUEUED`，并交给独立 `rdh-api` 后台执行；只有健康检查通过且作业被接受才返回 `execution_started=true` |
+| `recall_workspace_memory` | `query?` · `kind?` enum · `limit?` int | 检索本工作区历史失败与最优路径；多步任务开始前必须先调用 |
+| `remember_workspace_memory` | `kind` **必填** · `summary` **必填** · `details?` · `tags?` · `plan_id?` | 任务结束后记录经验；失败写原因与规避方式，成功写最短路径与验证证据 |
 | `get_task_status` | `task_ids` **必填** string[] | 批量查状态、尝试次数、租约/心跳、最近事件、文件数、最新校验结论 |
 | `cancel_task` | `task_ids` **必填** string[] · `reason?` string | 任意非终态 → `CANCELLED`（经状态机 + 乐观并发）；终态逐条返回 `skipped` |
 | `list_workers` | `status?` enum（`healthy`/`degraded`/`offline`） · `limit?` int | 接 `researchdatahub.network` 的 `WorkerRegistry`（`<状态根>/workers.db`） |
@@ -319,6 +321,6 @@ CREATE TABLE mcp_approvals (
 .venv/bin/mypy src/researchdatahub/interfaces
 ```
 
-集成测试断言：`tools/list` 恰好 18 个工具名 → `create_execution_plan` 拿到 `plan_id`+`approval_token`
+集成测试断言：`tools/list` 返回完整工具目录 → `create_execution_plan` 拿到 `plan_id`+`approval_token`
 → 无 token 被拒（`invalid_arguments`）→ 伪造 token 被拒（`approval_invalid` + `side_effects_performed=false`）
 → 合法 token 入队 → `get_task_status` 读到 `QUEUED` 及之后的状态，且**状态确实落在 SQLite**。

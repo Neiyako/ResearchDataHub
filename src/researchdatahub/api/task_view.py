@@ -40,7 +40,7 @@ __all__ = [
 ]
 
 TERMINAL: Final[frozenset[str]] = frozenset(
-    {"COMPLETED", "FAILED", "CANCELLED", "SKIPPED", "QUARANTINED"}
+    {"COMPLETED", "FAILED", "CANCELLED", "SKIPPED", "QUARANTINED", "SUPERSEDED"}
 )
 
 _ACTIVE: Final[frozenset[str]] = frozenset({"RUNNING", "VERIFYING"})
@@ -55,6 +55,7 @@ _STATUS_LABELS: Final[dict[str, str]] = {
     "COMPLETED_WITH_ISSUES": "下载完成，但存在异常",
     "FAILED": "下载失败",
     "CANCELLED": "已取消",
+    "SUPERSEDED": "已被新计划替代",
 }
 
 
@@ -322,6 +323,7 @@ def collect_views(
     accumulators: dict[str, _Accumulator] = {}
     request_views: dict[str, str] = {}
     archived_ids: set[str] = set()
+    superseded_plan_ids: set[str] = set()
 
     with contextlib.closing(ctx.factory.connect()) as connection:
         archived_ids = {
@@ -330,6 +332,13 @@ def collect_views(
                 "SELECT task_id FROM tasks WHERE archived_at IS NOT NULL"
             ).fetchall()
         }
+        for row in connection.execute("SELECT plan_id, extensions FROM plans").fetchall():
+            try:
+                extensions = json.loads(row[1]) if row[1] else {}
+            except (TypeError, ValueError):
+                continue
+            if isinstance(extensions, dict) and extensions.get("plan.superseded_by"):
+                superseded_plan_ids.add(str(row[0]))
         task_rows = connection.execute(
             "SELECT t.task_id, t.plan_id, t.request_id, t.state, t.attempt, a.source_id, "
             "a.size_bytes, t.started_at, t.finished_at, t.updated_at "
@@ -373,6 +382,9 @@ def collect_views(
             int(row[6]),
         )
         if task_id in archived_ids and not include_archived:
+            continue
+        if acquisition_plan_id in superseded_plan_ids and not include_archived:
+            # 历史计划默认不出现在下载中心；详情页按 ID 仍可读取（issue #13）。
             continue
         payload = requests.get(request_id)
         view_id, studio_plan_id = _view_key(payload, acquisition_plan_id)
@@ -686,6 +698,17 @@ def view_detail(ctx: AppContext, view_id: str) -> dict[str, Any] | None:
         for row in task_rows
     ]
 
+    coverage: list[dict[str, object]] = []
+    if request_ids:
+        from researchdatahub.integrity.coverage import request_variable_coverage
+
+        repo = ctx.repository()
+        try:
+            for request_id in request_ids:
+                coverage.append(request_variable_coverage(repo, request_id))
+        finally:
+            repo.close()
+
     return {
         "view": view.as_dict(),
         "user_request": user_request,
@@ -697,6 +720,7 @@ def view_detail(ctx: AppContext, view_id: str) -> dict[str, Any] | None:
         },
         "tasks": tasks,
         "files": files,
+        "variable_coverage": coverage,
         "integrity_reports": list(latest_by_task.values()),
         "retries": [
             {

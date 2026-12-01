@@ -42,6 +42,8 @@ EXPECTED_TOOLS = (
     "get_route_status",
     "verify_dataset",
     "get_manifest",
+    "recall_workspace_memory",
+    "remember_workspace_memory",
     "rdh_agent_bootstrap",
     "rdh_agent_manifest",
     "rdh_agent_instructions",
@@ -69,7 +71,7 @@ EXPECTED_TOOLS = (
 
 def test_exactly_the_required_tools() -> None:
     assert TOOL_NAMES == EXPECTED_TOOLS
-    assert len(TOOL_NAMES) == 40
+    assert len(TOOL_NAMES) == 42
 
 
 def test_every_tool_has_a_handler_and_vice_versa() -> None:
@@ -117,7 +119,7 @@ def test_submit_acquisition_requires_plan_id_and_token() -> None:
 
 def test_tools_list_payload_matches_schema() -> None:
     payload = build_tool_list()
-    assert len(payload) == 40
+    assert len(payload) == 42
     by_name = {item["name"]: item for item in payload}
     assert set(by_name) == set(EXPECTED_TOOLS)
     for item in payload:

@@ -3,6 +3,25 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] — 运行时问题修复与工作区记忆
+
+### Fixed
+
+- `--root` 现在同时改写 `defaults.storage.root`，Manifest 与 raw/staging 不再分居两个根（#9）。
+- NCSS 等生成型端点支持显式 `transfer.dynamic_size`：不再比较 HEAD/GET 精确大小，
+  但仍以 GET Content-Length 校验落盘字节；未知大小不再伪装成 0（#10）。
+- 完整性校验改为逐资产变量集合，并支持原生变量名大小写/别名桥接；请求级变量覆盖单独聚合（#11）。
+- 中断 `task run`/进程退出时在途任务回到 `RETRY_WAIT`；同机已退出 worker 的租约可立即回收；
+  新增 `rdh task recover`（#12）。
+- 重新规划时旧计划标记 `SUPERSEDED`，未执行任务进入终态，下载中心默认隐藏历史计划（#13）。
+- 新增 `rdh task submit <plan_id> --open-ui`：入队 → 独立 `rdh-api` 后台执行 → 健康检查通过
+  后返回；`submit_acquisition` 同样交接后台执行，派发即停但下载继续（#14）。
+
+### Added
+
+- **工作区记忆**：`recall_workspace_memory` / `remember_workspace_memory`；任务前后强制检索/
+  记录失败与最优路径，运行汇总自动复盘到 `<storage.root>/agent/workspace-memory.jsonl`。
+
 ## [1.4.0] — 2026-11-30
 
 本版把 RDH 2.0 本地应用（Vue 下载中心 + FastAPI）与 Agent Enablement 合并回主线，

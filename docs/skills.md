@@ -1,7 +1,7 @@
 # Agent Skills：安装、验证与 MCP 配合
 
 > 面向使用者：把 ResearchDataHub 的四个 Agent Skill 装进 **Claude Code** 与 **OpenAI Codex**，
-> 并让它们通过 `rdh-mcp` 这 18 个 MCP 工具真正干活。
+> 并让它们通过 `rdh-mcp` 这 42 个 MCP 工具真正干活。
 > Skill 源码在 [`skills/`](../skills/)，各客户端安装方式见
 > [`docs/agents/overview.md`](agents/overview.md)。
 
@@ -91,7 +91,7 @@ cp -R skills/data-discovery ~/.codex/skills/
 
 ## 3. 注册 MCP Server（`rdh-mcp`）
 
-Skill 只描述流程，实际动作由 `rdh-mcp` 的 18 个工具执行。先确认 MCP server 能起来：
+Skill 只描述流程，实际动作由 `rdh-mcp` 的 42 个工具执行。先确认 MCP server 能起来：
 
 ```bash
 # 安装（开发环境）
@@ -161,7 +161,7 @@ RDH_ROOT = "/Users/you/.rdh"
 # frontmatter 合法性（YAML 可解析 / 必填字段 / 只用标准字段 / 目录名=name）
 python3 scripts/check_skills_frontmatter.py
 
-# 再核对正文里的工具名都在 18 个工具里
+# 再核对正文里的工具名都在 42 个工具里
 python3 scripts/check_skills_frontmatter.py --check-tools
 ```
 
@@ -173,7 +173,7 @@ PASS skills/data-discovery/SKILL.md
 PASS skills/data-validation/SKILL.md
 PASS skills/environment-setup/SKILL.md
 
-tool-name check: 18 tools known in MCP catalog
+tool-name check: 42 tools known in MCP catalog
 summary: 4/4 skill(s) passed
 ```
 

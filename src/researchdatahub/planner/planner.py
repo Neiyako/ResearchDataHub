@@ -59,6 +59,7 @@ from researchdatahub.core.models import (
 )
 from researchdatahub.core.ports import DataSourceAdapter
 from researchdatahub.core.state import TaskState, transition
+from researchdatahub.planner.signature import plan_signature
 
 __all__ = [
     "DEFAULT_MAX_ATTEMPTS",
@@ -236,6 +237,21 @@ class DefaultTaskPlanner:
 
         plan_id = self._plan_id(request, used_sources, split_plan)
         tasks = [task.model_copy(update={"plan_id": plan_id}) for task in tasks]
+        extensions = cast(
+            "dict[str, JsonValue]",
+            self._plan_extensions(
+                request=request,
+                attempts=attempts,
+                used_sources=used_sources,
+                discovered=len(assets),
+                deduped=len(deduped),
+                duplicates=duplicates,
+                split_counts=split_counts,
+                unmatched=unmatched,
+                coverage_kinds=coverage_kinds,
+            ),
+        )
+        extensions["planner.signature"] = plan_signature(tasks)
         plan = AcquisitionPlan(
             plan_id=plan_id,
             request_id=request.request_id,
@@ -243,20 +259,7 @@ class DefaultTaskPlanner:
             tasks=tasks,
             unmatched_variables=unmatched,
             generated_at=generated_at,
-            extensions=cast(
-                "dict[str, JsonValue]",
-                self._plan_extensions(
-                    request=request,
-                    attempts=attempts,
-                    used_sources=used_sources,
-                    discovered=len(assets),
-                    deduped=len(deduped),
-                    duplicates=duplicates,
-                    split_counts=split_counts,
-                    unmatched=unmatched,
-                    coverage_kinds=coverage_kinds,
-                ),
-            ),
+            extensions=extensions,
         )
         return plan
 

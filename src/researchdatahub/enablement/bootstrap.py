@@ -14,6 +14,7 @@ import importlib.util
 from collections.abc import Sequence
 from typing import Any, Final
 
+from researchdatahub.agent.workspace_memory import MEMORY_POLICY, WorkspaceMemoryStore
 from researchdatahub.enablement.environment import inspect_environment
 from researchdatahub.enablement.manifest import group_tools
 from researchdatahub.enablement.runtime import AgentRuntime
@@ -93,6 +94,11 @@ def build_bootstrap(
             "policies_version": policies.version,
             "policy_count": len(policies.policies),
             "capabilities_version": version_matrix()["capability_registry"],
+        },
+        "workspace_memory": {
+            "policy": MEMORY_POLICY,
+            "path": str(WorkspaceMemoryStore(environment["storage"]["root"]).path),
+            "tools": ["recall_workspace_memory", "remember_workspace_memory"],
         },
         "environment": {
             "install_mode": environment["runtime"]["install_mode"],

@@ -20,6 +20,7 @@ from researchdatahub.api.schemas import (
     DiskCreateDirRequest,
     DiskProbeRequest,
     ProxySettingsRequest,
+    RunStartRequest,
     StorageBrowseRequest,
     StorageCreateRequest,
     StorageMigrateRequest,
@@ -67,6 +68,25 @@ def health(ctx: Context) -> dict[str, object]:
 def dashboard(ctx: Context) -> dict[str, object]:
     """Dashboard 聚合。"""
     return dashboard_snapshot(ctx)
+
+
+@router.post("/runs", status_code=201)
+def start_run(body: RunStartRequest, runner: Runner) -> dict[str, object]:
+    """在 API 进程内后台执行一个 Manifest 采集计划。
+
+    调用方（CLI/MCP）在拿到响应后即可结束本轮；执行线程属于独立的 ``rdh-api``
+    进程，关闭调用终端不会中断下载（issue #14）。
+    """
+    handle = runner.start_acquisition_plan(body.plan_id, max_workers=body.max_workers)
+    payload = handle.as_dict()
+    payload.update({"accepted": True, "health": "ok"})
+    return payload
+
+
+@router.get("/runs")
+def list_runs(runner: Runner) -> dict[str, object]:
+    """列出当前 API 进程内的后台执行作业。"""
+    return {"runs": runner.list_runs()}
 
 
 @router.get("/system/workers")

@@ -47,7 +47,9 @@ rdh task reconcile
 
 - `--max-workers` 控制传输线程；
 - 每个数据源有独立并发上限，避免触发远端限流；
-- 同一状态根不建议启动多个 `rdh task run` 进程。
+- 正常派发用 `rdh task submit <plan_id>`：只入队并交给独立 `rdh-api`，调用方随即返回；
+  `rdh task run` 用于前台调试/无 UI 环境；
+- 同一状态根不建议启动多个 `rdh task run` 进程；中断后可用 `rdh task recover` 回收租约。
 
 ## 相关
 

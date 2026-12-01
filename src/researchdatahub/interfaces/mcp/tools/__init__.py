@@ -31,6 +31,7 @@ from researchdatahub.interfaces.mcp.tools import agent_tools as agent_tools
 # "显式再导出"写法（隐式 re-export 会报 attr-defined），同时让测试可以按名字引用子模块。
 from researchdatahub.interfaces.mcp.tools import catalog_tools as catalog_tools
 from researchdatahub.interfaces.mcp.tools import environment_tools as environment_tools
+from researchdatahub.interfaces.mcp.tools import memory_tools as memory_tools
 from researchdatahub.interfaces.mcp.tools import planning_tools as planning_tools
 from researchdatahub.interfaces.mcp.tools import policy_tools as policy_tools
 from researchdatahub.interfaces.mcp.tools import profile_tools as profile_tools
@@ -97,6 +98,9 @@ TOOL_HANDLERS: Final[Mapping[str, ToolHandler]] = {
     "rdh_policy_inspect": policy_tools.inspect,
     "rdh_policy_evaluate": policy_tools.evaluate,
     "rdh_plan_validate": planning_tools.plan_validate,
+    # 工作区记忆（每次任务都要求检索与复盘）
+    "recall_workspace_memory": memory_tools.recall_workspace_memory,
+    "remember_workspace_memory": memory_tools.remember_workspace_memory,
 }
 """``工具名 -> 处理函数``。键集合与 ``schemas.TOOL_NAMES`` 必须完全一致（单测守护）。"""
 

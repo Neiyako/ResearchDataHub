@@ -21,9 +21,16 @@ rdh app open          # 启动 rdh-api 并打开 http://127.0.0.1:8765/downloads
 外部 Agent 调 REST 时带 `X-RDH-Key: <key>`。它和第三方 AI 厂商的 API Key 是两回事。
 部署细节见 [Agent 部署指南](docs/AGENT_DEPLOYMENT.md)。
 
-Agent 派发下载后（`submit_acquisition(open_ui=true)`）会自动确保 `rdh-api` 运行，
-并在浏览器打开下载中心；Agent 随即结束本轮，下载在后台独立继续。无桌面环境可用
-`RDH_OPEN_UI=0` 关闭自动打开，仍会返回 `handoff.ui.app_url`。
+Agent 派发下载后会自动确保 `rdh-api` 运行，并在浏览器打开下载中心；Agent 随即结束本轮，
+下载在后台独立继续。MCP 用 `submit_acquisition`，CLI 用：
+
+```bash
+rdh task submit <plan_id> --open-ui          # 入队 → 后台 rdh-api 执行 → 健康检查通过后返回
+rdh task submit <plan_id> --no-open-ui --json # 无桌面环境：只派发，不打开浏览器
+```
+
+命令只在 API 健康检查通过、后台作业已被接受后返回，并给出 `job_id` / `worker_id` / `app_url`；
+关闭调用终端不会中断下载。无桌面环境可用 `RDH_OPEN_UI=0` 关闭自动打开。
 
 工作流：
 
@@ -262,7 +269,9 @@ rdh db status                       # 查看数据库状态
 rdh request validate <request.yaml> # 检查需求文件
 rdh plan create <request.yaml>      # 创建下载计划
 rdh plan show <plan_id>             # 查看计划
-rdh task run <plan_id>              # 执行计划
+rdh task submit <plan_id>           # 入队并交给后台 rdh-api（派发即停）
+rdh task run <plan_id>              # 前台执行计划（调试/无 UI 环境）
+rdh task recover                    # 回收失联 worker 的租约
 rdh task status                     # 查看任务状态
 rdh task reconcile                  # 回收过期任务并对账
 rdh file verify <path>              # 检查文件
@@ -270,6 +279,18 @@ rdh report generate <request_id>    # 生成报告
 ```
 
 命令遇到未实现能力时会返回失败，不会假装成功。网络测试默认不作为普通离线测试的一部分，真实平台验证需要相应的网络和账号条件。
+
+## 工作区记忆（越用越好用）
+
+RDH 要求每个 Agent 在每轮任务前后使用工作区记忆：
+
+- **开始前**：检索同类任务的失败与最优路径（`recall_workspace_memory`）；
+- **结束后**：无论成功或失败都记录一条经验（`remember_workspace_memory`）——失败写
+  错误现象、原因与规避方式；成功写达成结果的最短路径与验证证据。
+
+记忆保存在 `<storage.root>/agent/workspace-memory.jsonl`，按工作区隔离、追加写入、
+不含凭据。`rdh task run`、后台作业与 MCP 同步执行结束后还会**自动**把运行汇总写入同一
+文件，即使 Agent 忘记复盘也留得下证据。记忆是历史主张：套用前必须用当前工具结果复核。
 
 ## 数据保存位置
 
