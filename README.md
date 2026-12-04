@@ -42,6 +42,10 @@ rdh task submit <plan_id> --no-open-ui --json # 无桌面环境：只派发，�
 3. **人工确认**：确认会再跑一次严格校验，生成不可变版本；之后 AI 退出。
 4. **下载中心**：事件驱动的实时进度/速度/ETA/Worker 状态（WebSocket 推送，断线重连回放），
    有界并发、暂停/恢复/取消/重试、优先级；关闭浏览器或重启应用不影响任务。
+   下载进行时后端会阻止系统空闲休眠/挂起（macOS `caffeinate`、Windows
+   `SetThreadExecutionState`、Linux `systemd-inhibit` / `gnome-session-inhibit`），
+   下载中心同时申请浏览器 Screen Wake Lock 并显示两层防休眠状态；`RDH_KEEP_AWAKE=0`
+   可整体关闭。
 5. **验证与交接**：完整性结论并入任务详情；全部通过后可导出
    `RDH Dataset Export Manifest` 并发送到 DBAS（默认引用路径、不复制大文件）。
 

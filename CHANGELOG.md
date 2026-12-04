@@ -19,6 +19,10 @@
 
 ### Added
 
+- **下载防挂起/防休眠**：`rdh-api` 与 `rdh task run` 在下载进行时持有系统级电源断言
+  （macOS `caffeinate`、Windows `SetThreadExecutionState`、Linux `systemd-inhibit` /
+  `gnome-session-inhibit`），结束后自动释放；下载中心在任务运行时申请浏览器
+  Screen Wake Lock，并显示前后端两层防休眠状态。`RDH_KEEP_AWAKE=0` 可整体关闭。
 - **工作区记忆**：`recall_workspace_memory` / `remember_workspace_memory`；任务前后强制检索/
   记录失败与最优路径，运行汇总自动复盘到 `<storage.root>/agent/workspace-memory.jsonl`。
 

@@ -73,6 +73,7 @@ const del = <T>(path: string) => request<T>(path, { method: 'DELETE' })
 
 export const api = {
   health: () => get<HealthResponse>('/api/health'),
+  powerStatus: () => get<import('./types').KeepAwakeStatus>('/api/system/power'),
   agentBootstrap: () => get<import('./types').AgentBootstrap>('/api/agent/bootstrap'),
   agentHealth: () => get<import('./types').AgentHealth>('/api/agent/health'),
   agentSkills: () =>

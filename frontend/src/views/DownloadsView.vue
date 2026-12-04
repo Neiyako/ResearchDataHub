@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, formatBytes, formatDuration, formatRate, openDownloadSocket } from '../api'
+import { useWakeLock } from '../useWakeLock'
 import type {
   DownloadSnapshot,
   DownloadView,
+  KeepAwakeStatus,
   LiveTaskState,
   ProgressEvent,
   SnapshotFrame
@@ -14,6 +16,7 @@ const router = useRouter()
 const snapshot = ref<DownloadSnapshot | null>(null)
 const views = ref<DownloadView[]>([])
 const live = ref<Record<string, LiveTaskState>>({})
+const power = ref<KeepAwakeStatus | null>(null)
 const socketState = ref('连接中…')
 const error = ref<string | null>(null)
 const flash = ref<string | null>(null)
@@ -34,6 +37,82 @@ let reconnectAttempt = 0
 let lastSeq = 0
 let seenEvents = new Set<string>()
 let reloadTimer: number | undefined
+
+// 页面层防挂起：下载进行中时申请屏幕唤醒锁；后端同时持有系统级电源断言。
+const activeDownload = computed(
+  () =>
+    views.value.some((view) => ['RUNNING', 'QUEUED'].includes(view.status)) ||
+    Object.keys(live.value).length > 0
+)
+const wakeLockEnabled = ref(localStorage.getItem('rdh.wake-lock') !== 'off')
+const wakeLockActive = computed(() => activeDownload.value && wakeLockEnabled.value)
+const {
+  state: wakeLockState,
+  supported: wakeLockSupported,
+  request: wakeLockRequest
+} = useWakeLock(wakeLockActive)
+watch(wakeLockEnabled, (enabled) => {
+  localStorage.setItem('rdh.wake-lock', enabled ? 'on' : 'off')
+})
+
+async function refreshPower() {
+  try {
+    power.value = await api.powerStatus()
+  } catch {
+    // 防休眠状态是附加信息；读取失败不影响下载本身
+  }
+}
+
+let powerTimer: number | undefined
+watch(activeDownload, (active) => {
+  if (powerTimer) {
+    window.clearInterval(powerTimer)
+    powerTimer = undefined
+  }
+  void refreshPower()
+  if (active) powerTimer = window.setInterval(() => void refreshPower(), 3000)
+})
+
+const wakeLabel = computed(() => {
+  if (!activeDownload.value) return '空闲，未申请唤醒'
+  if (!wakeLockEnabled.value) return '页面保持唤醒已关闭'
+  if (!wakeLockSupported) return '浏览器不支持页面保持唤醒'
+  switch (wakeLockState.value) {
+    case 'active':
+      return '页面保持唤醒中'
+    case 'requesting':
+      return '正在申请页面唤醒…'
+    case 'denied':
+      return '浏览器拒绝页面保持唤醒'
+    case 'released':
+      return '页面在后台，唤醒锁已自动释放'
+    default:
+      return '页面唤醒待命'
+  }
+})
+
+const powerLabel = computed(() => {
+  const item = power.value
+  if (!activeDownload.value) return '本体待机'
+  if (!item) return '本体防休眠状态未知'
+  if (item.status === 'active') return `本体防休眠 · ${item.backend ?? item.platform}`
+  if (item.status === 'disabled') return '本体防休眠已关闭'
+  if (item.status === 'unavailable') return '本体防休眠不可用'
+  return '本体防休眠待命'
+})
+
+const wakeBadgeClass = computed(() => {
+  if (!activeDownload.value) return 'muted'
+  if (!wakeLockEnabled.value || wakeLockState.value === 'denied') return 'warn'
+  if (wakeLockState.value === 'unsupported') return 'warn'
+  return wakeLockState.value === 'active' ? 'ok' : 'warn'
+})
+
+const powerBadgeClass = computed(() => {
+  if (!activeDownload.value) return 'muted'
+  if (power.value?.active) return 'ok'
+  return 'warn'
+})
 
 function scheduleReload() {
   // 生命周期事件很稀疏（开始/完成/失败），去抖后刷新一次数据库事实；
@@ -106,6 +185,7 @@ function applyFrame(frame: SnapshotFrame) {
     snapshot.value = frame.snapshot
     views.value = frame.views
     live.value = frame.live ?? {}
+    power.value = frame.power ?? null
     lastSeq = frame.seq
     seenEvents = new Set()
     error.value = null
@@ -151,6 +231,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.clearTimeout(reconnectTimer)
   if (reloadTimer) window.clearTimeout(reloadTimer)
+  if (powerTimer) window.clearInterval(powerTimer)
   socket?.close()
 })
 
@@ -568,6 +649,27 @@ async function batchArchive() {
   <div v-if="flash" class="notice ok" style="margin-bottom: 14px">
     {{ flash }}
     <button class="btn sm ghost" style="margin-left: 8px" @click="flash = null">知道了</button>
+  </div>
+
+  <div class="row wrap" style="margin-bottom: 14px; gap: 8px; align-items: center">
+    <span class="badge" :class="wakeBadgeClass">{{ wakeLabel }}</span>
+    <span class="badge" :class="powerBadgeClass">{{ powerLabel }}</span>
+    <button
+      v-if="wakeLockState === 'denied' && wakeLockEnabled"
+      class="btn sm ghost"
+      @click="wakeLockRequest"
+    >
+      重试唤醒
+    </button>
+    <span
+      v-if="activeDownload && power?.status === 'unavailable' && power.detail"
+      class="small muted"
+    >
+      {{ power.detail }}
+    </span>
+    <label class="small muted" style="display: flex; align-items: center; gap: 4px; margin-left: auto">
+      <input v-model="wakeLockEnabled" type="checkbox" /> 下载时保持屏幕唤醒
+    </label>
   </div>
 
   <section v-if="showQuick" class="card" style="margin-bottom: 14px">
