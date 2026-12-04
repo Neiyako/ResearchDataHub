@@ -316,6 +316,10 @@ class ExecutionManager:
     ) -> None:
         context = self._context
         transports: dict[str, list[Any]] = {}
+        from researchdatahub.platform.power import keep_awake
+
+        # 作业运行期间阻止系统空闲休眠/挂起；多个作业共享一个系统级断言。
+        keep_awake_lease = keep_awake(f"download job {handle.job_id}")
         try:
             from researchdatahub.integrity.checker import IntegrityChecker
             from researchdatahub.manifest.cli_service import open_manifest
@@ -393,6 +397,7 @@ class ExecutionManager:
                 with contextlib.suppress(Exception):  # pragma: no cover - 尽力记录
                     context.studio.mark_job(handle.job_id, state="FAILED", error=handle.error)
         finally:
+            keep_awake_lease.release()
             # 启动阶段无论成功/失败都要唤醒等待方；失败由 startup_error 区分。
             handle.started_event.set()
             for items in transports.values():

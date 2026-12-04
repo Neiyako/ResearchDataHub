@@ -156,6 +156,7 @@ async def _send_snapshot(
 
 def _build_payload(context: AppContext, plan_id: str | None, bus: object) -> dict[str, object]:
     from researchdatahub.api.task_view import collect_views
+    from researchdatahub.platform.power import describe_keep_awake
 
     try:
         snapshot = download_snapshot(context, plan_id=plan_id)
@@ -177,6 +178,7 @@ def _build_payload(context: AppContext, plan_id: str | None, bus: object) -> dic
             "tasks": tasks,
             "views": [item.as_dict() for item in views],
             "live": live,
+            "power": describe_keep_awake(),
         }
     except Exception as exc:
         return {"type": "error", "message": f"{type(exc).__name__}: {exc}"}

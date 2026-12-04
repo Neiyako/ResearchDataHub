@@ -27,6 +27,8 @@ def test_download_stream_pushes_snapshot(client: TestClient) -> None:
     assert "snapshot" in frame
     assert "counts" in frame["snapshot"]
     assert isinstance(frame["tasks"], list)
+    assert "power" in frame
+    assert "active" in frame["power"]
 
 
 def test_download_stream_accepts_plan_filter(client: TestClient) -> None:

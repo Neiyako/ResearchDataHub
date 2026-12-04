@@ -34,6 +34,17 @@ def test_health_and_dashboard(client: TestClient) -> None:
     assert body["downloads"]["counts"]["COMPLETED"] >= 0
 
 
+def test_power_status_reports_keep_awake_state(client: TestClient) -> None:
+    response = client.get("/api/system/power")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["active"] is False
+    assert body["leases"] == 0
+    assert body["status"] in {"idle", "disabled", "unavailable"}
+    assert "backend" in body
+    assert "supported" in body
+
+
 def test_provider_key_never_returned(client: TestClient) -> None:
     created = client.post(
         "/api/providers",

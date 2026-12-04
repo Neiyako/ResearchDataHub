@@ -126,6 +126,14 @@ def resources(ctx: Context) -> dict[str, object]:
     }
 
 
+@router.get("/system/power")
+def power_status() -> dict[str, object]:
+    """下载期间的防休眠/防挂起状态（macOS / Windows / Linux）。"""
+    from researchdatahub.platform.power import describe_keep_awake
+
+    return describe_keep_awake()
+
+
 @router.get("/system/logs")
 def logs(ctx: Context, lines: int = 200) -> dict[str, object]:
     """读取应用日志尾部（若配置了文件日志）。"""

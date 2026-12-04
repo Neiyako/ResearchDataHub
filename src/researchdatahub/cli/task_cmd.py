@@ -123,13 +123,16 @@ def register_task_commands(app: typer.Typer) -> None:
             can_handle_signal = threading.current_thread() is threading.main_thread()
             if can_handle_signal:
                 signal.signal(signal.SIGTERM, _term_to_interrupt)
+            from researchdatahub.platform.power import keep_awake
+
             try:
-                summary = scheduler.run(
-                    max_workers=max_workers,
-                    request_id=request_id,
-                    plan_id=plan_id,
-                    max_tasks=max_tasks,
-                )
+                with keep_awake("rdh task run"):
+                    summary = scheduler.run(
+                        max_workers=max_workers,
+                        request_id=request_id,
+                        plan_id=plan_id,
+                        max_tasks=max_tasks,
+                    )
             finally:
                 if can_handle_signal:
                     signal.signal(signal.SIGTERM, previous_sigterm)

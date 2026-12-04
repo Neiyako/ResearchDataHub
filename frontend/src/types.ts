@@ -8,6 +8,18 @@ export interface HealthResponse {
   providers: number
 }
 
+/** 后端防休眠/防挂起状态（platform/power.py）。 */
+export interface KeepAwakeStatus {
+  active: boolean
+  status: 'idle' | 'active' | 'disabled' | 'unavailable'
+  backend: string | null
+  supported: boolean
+  disabled: boolean
+  leases: number
+  detail: string | null
+  platform: string
+}
+
 export interface DownloadSnapshot {
   plan_id: string | null
   counts: Record<string, number>
@@ -295,6 +307,7 @@ export type SnapshotFrame =
       tasks: TaskRow[]
       views: DownloadView[]
       live: Record<string, LiveTaskState>
+      power?: KeepAwakeStatus
       resync?: boolean
     }
   | { type: 'events'; seq: number; events: ProgressEvent[] }
