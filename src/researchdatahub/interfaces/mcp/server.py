@@ -1,8 +1,8 @@
-"""MCP Server：stdio 上的 JSON-RPC，18 个工具的 ``tools/list`` / ``tools/call`` 分发。
+"""MCP Server：stdio 上的 JSON-RPC，全部工具的 ``tools/list`` / ``tools/call`` 分发。
 
 为什么直接用 lowlevel ``Server`` 而不是 ``MCPServer``（原 FastMCP）
 -----------------------------------------------------------------
-1. **return schema 稳定**：18 个工具的 ``inputSchema`` 由 :mod:`.schemas` 手工维护。
+1. **return schema 稳定**：全部工具的 ``inputSchema`` 由 :mod:`.schemas` 手工维护。
    ``MCPServer`` 从函数签名生成 schema，改一个类型注解就会改外部契约。
 2. **错误信封**：``MCPServer`` 把 handler 异常变成协议错误（``isError=true``），
    但我们要求**业务失败也是结构化 JSON**（``ok=false`` + ``error.code``），
@@ -226,12 +226,19 @@ def create_server(context: McpContext | None) -> Any:
         version=__version__,
         title="ResearchDataHub",
         instructions=(
-            "科研数据获取基础设施。先用 search_datasets / inspect_dataset 确认数据源，"
+            "科研数据获取基础设施。新连接先调用 rdh_agent_bootstrap 一次性了解版本/工具/Skills/"
+            "Profile/Policy/环境；需要规则时读 rdh_agent_instructions，按请求类型只加载相关 Skill。"
+            "先用 search_datasets / inspect_dataset 确认数据源，"
             "再 validate_request + estimate_acquisition 估算规模，"
             "然后 create_execution_plan 获取 approval_token，"
             "最后 submit_acquisition 提交。所有返回都是 {ok,data,error,meta} 信封。"
             "派发即停：submit_acquisition 成功后立即结束本轮，不轮询、不等待下载完成；"
-            "把 plan_id 与进度查看方式交给用户，等待用户下一次要求。"
+            "后台执行已在独立的 rdh-api 进程中启动，把 plan_id 与进度查看方式交给用户，"
+            "等待用户下一次要求。"
+            "工作区记忆（强制）：开始任务前调用 recall_workspace_memory 检索同类任务的失败与"
+            "最优路径；任务结束后必须调用 remember_workspace_memory——失败写错误现象、原因与"
+            "规避方式，成功写最短路径与验证证据。记忆是历史主张，套用前用工具结果复核；"
+            "不要把凭据写进记忆。"
             "选源与拆分硬规则（实测 2026-11-30）：小区域/单月/要立即开始→NCAR；"
             "整年/多变量/可等待/要官方权威版本→CDS。"
             "CDS 单请求上限≈6天×24时次×全层（约5328场/0.2GB），超过即 403 cost limits，"

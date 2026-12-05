@@ -76,6 +76,7 @@ def register_task_commands(app: typer.Typer) -> None:
         )
         from researchdatahub.integrity.checker import IntegrityChecker
         from researchdatahub.manifest.cli_service import open_manifest
+        from researchdatahub.policy import build_engine, enforce, evaluate_acquisition_plan
         from researchdatahub.scheduler.scheduler import build_scheduler
         from researchdatahub.storage.local import LocalStorageBackend
 
@@ -98,18 +99,57 @@ def register_task_commands(app: typer.Typer) -> None:
             with open_repository(context) as repository:
                 if plan_id is not None:
                     plan = repository.load_plan(plan_id)
+                    enforce(
+                        evaluate_acquisition_plan(
+                            build_engine(context.storage_root),
+                            plan,
+                            requested_concurrency=max_workers,
+                        )
+                    )
                     queued = scheduler.submit(plan)
                 else:
                     queued = 0
             con_console.print(
                 f"入队 {queued} 个任务（计划 {plan_id or '-'}，请求 {request_id or '-'}）",
             )
-            summary = scheduler.run(
-                max_workers=max_workers,
-                request_id=request_id,
+            import signal
+            import threading
+
+            def _term_to_interrupt(signum: int, frame: object) -> None:
+                del signum, frame
+                raise KeyboardInterrupt
+
+            previous_sigterm = signal.getsignal(signal.SIGTERM)
+            can_handle_signal = threading.current_thread() is threading.main_thread()
+            if can_handle_signal:
+                signal.signal(signal.SIGTERM, _term_to_interrupt)
+            from researchdatahub.platform.power import keep_awake
+
+            try:
+                with keep_awake("rdh task run"):
+                    summary = scheduler.run(
+                        max_workers=max_workers,
+                        request_id=request_id,
+                        plan_id=plan_id,
+                        max_tasks=max_tasks,
+                    )
+            finally:
+                if can_handle_signal:
+                    signal.signal(signal.SIGTERM, previous_sigterm)
+            from researchdatahub.agent.workspace_memory import record_run_outcome
+
+            record_run_outcome(
+                context.storage_root,
                 plan_id=plan_id,
-                max_tasks=max_tasks,
+                request_id=request_id,
+                summary=summary.as_dict(),
             )
+        except KeyboardInterrupt as exc:
+            err_console.print(
+                "[yellow]已中断：在途任务已释放为可恢复状态（RETRY_WAIT/FAILED），"
+                "重新运行 `rdh task run` 即可继续。[/]"
+            )
+            raise typer.Exit(code=130) from exc
         except RdhError as exc:
             render_error(exc)
             raise typer.Exit(code=EXIT_FAILED) from exc
@@ -146,6 +186,168 @@ def register_task_commands(app: typer.Typer) -> None:
                 )
             con_console.print(errors)
         raise typer.Exit(code=EXIT_OK if summary.unfinished == 0 else EXIT_FAILED)
+
+    @task_app.command(
+        "recover",
+        help="回收失联 worker 的租约（同机进程已退出可立即回收；也可显式指定 owner）。",
+    )
+    def recover(
+        owner: Annotated[
+            str | None,
+            typer.Option("--owner", help="显式释放该 worker 持有的在途任务。"),
+        ] = None,
+        plan_id: Annotated[
+            str | None, typer.Option("--plan-id", help="只显示该计划的回收结果。")
+        ] = None,
+        config: _ConfigOption = None,
+        root: _RootOption = None,
+    ) -> None:
+        """回收租约并把任务放回可领取状态；不会删除任何文件或证据。"""
+        from datetime import UTC, datetime
+
+        from researchdatahub.cli._services import load_context, open_repository
+        from researchdatahub.scheduler.identity import owner_is_alive
+
+        try:
+            context = load_context(config_path=config, storage_root=root)
+            with open_repository(context) as repository:
+                if owner:
+                    results = repository.release_owner(
+                        owner=owner,
+                        now=datetime.now(UTC),
+                        reason="explicit CLI recovery",
+                    )
+                else:
+                    results = repository.release_expired(
+                        now=datetime.now(UTC),
+                        stale_timeout_seconds=(
+                            context.app_config.defaults.integrity.stale_timeout_seconds
+                        ),
+                        lease_seconds=context.app_config.defaults.scheduler.lease_seconds,
+                        owner_alive=owner_is_alive,
+                    )
+                if plan_id is not None:
+                    wanted = {
+                        task.task_id
+                        for task in repository.list_tasks(plan_id=plan_id)
+                    }
+                    results = tuple(item for item in results if item.task_id in wanted)
+        except RdhError as exc:
+            render_error(exc)
+            raise typer.Exit(code=EXIT_FAILED) from exc
+
+        changed = [item for item in results if item.previous_state != item.new_state]
+        table = Table(title="租约恢复", header_style="bold")
+        table.add_column("task_id")
+        table.add_column("原状态")
+        table.add_column("新状态")
+        table.add_column("owner")
+        table.add_column("原因")
+        for item in results:
+            table.add_row(
+                item.task_id,
+                item.previous_state,
+                item.new_state,
+                item.lease_owner or "-",
+                item.reason[:100],
+            )
+        con_console.print(table)
+        if not changed:
+            con_console.print("[dim]没有需要回收的在途任务。[/]")
+        else:
+            con_console.print(
+                f"[green]已回收 {len(changed)} 个任务；重新运行 `rdh task run` 即可继续。[/]"
+            )
+        raise typer.Exit(code=EXIT_OK)
+
+    @task_app.command(
+        "submit",
+        help="把计划写入队列并交给后台 rdh-api 执行，健康检查通过后立即返回（派发即停）。",
+    )
+    def submit(
+        plan_id: Annotated[str, typer.Argument(help="计划 ID。")],
+        max_workers: Annotated[
+            int | None, typer.Option("--max-workers", help="后台并发 worker 数。")
+        ] = None,
+        open_ui: Annotated[
+            bool, typer.Option("--open-ui/--no-open-ui", help="是否打开下载中心（默认打开）。")
+        ] = True,
+        host: Annotated[str, typer.Option("--host", help="本地 API 监听地址。")] = "127.0.0.1",
+        port: Annotated[int, typer.Option("--port", help="本地 API 端口。")] = 8765,
+        as_json: Annotated[bool, typer.Option("--json", help="输出机器可读 JSON。")] = False,
+        config: _ConfigOption = None,
+        sources: _SourcesOption = None,
+        root: _RootOption = None,
+    ) -> None:
+        """队列 → 后台执行 → UI 交接：调用方拿到作业身份后即可结束。"""
+        import json
+
+        from researchdatahub.api.launcher import (
+            DEFAULT_HOST,
+            DEFAULT_PORT,
+            dispatch_plan,
+        )
+        from researchdatahub.api.local_auth import ensure_local_api_key
+        from researchdatahub.cli._services import (
+            DEFAULT_DEFAULTS_PATH,
+            load_context,
+            open_repository,
+            resolve_sources_path,
+        )
+        from researchdatahub.scheduler.submission import queue_plan
+
+        try:
+            context = load_context(
+                config_path=config, sources_path=sources, storage_root=root, with_sources=True
+            )
+            with open_repository(context) as repository:
+                plan = repository.load_plan(plan_id)
+                queued = queue_plan(repository, plan, via="cli")
+        except RdhError as exc:
+            render_error(exc)
+            raise typer.Exit(code=EXIT_FAILED) from exc
+
+        config_path = (config or DEFAULT_DEFAULTS_PATH).resolve()
+        sources_path = resolve_sources_path(sources).resolve()
+        api_key = ensure_local_api_key(context.storage_root)
+        result = dispatch_plan(
+            plan_id,
+            host=host or DEFAULT_HOST,
+            port=port or DEFAULT_PORT,
+            open_browser=open_ui,
+            config=config_path,
+            sources=sources_path,
+            root=str(context.storage_root),
+            api_key=api_key,
+            expected_db_path=str(context.db_target.db_path),
+            max_workers=max_workers,
+        )
+        payload = {**result, "queued_tasks": queued}
+        if as_json:
+            con_console.print_json(json.dumps(payload, ensure_ascii=False))
+        if not result.get("ok"):
+            stage = str(result.get("stage") or "dispatch")
+            err_console.print(f"[red]派发失败（{stage}）：{result.get('error')}[/red]")
+            if as_json is False and result.get("detail") is not None:
+                err_console.print(str(result.get("detail")))
+            # 4 = API 启动/健康检查失败；5 = 作业启动失败；可区分，便于脚本判断。
+            raise typer.Exit(code=4 if stage in {"api_start", "health"} else 5)
+        if not as_json:
+            table = Table(title="已派发到后台", header_style="bold")
+            table.add_column("项", style="bold")
+            table.add_column("值")
+            table.add_row("计划", plan_id)
+            table.add_row("作业", str(result.get("job_id") or "-"))
+            table.add_row("worker", str(result.get("worker_id") or "-"))
+            table.add_row("PID", str(result.get("pid") or "-"))
+            table.add_row("入队", str(queued))
+            table.add_row("下载中心", str(result.get("app_url") or "-"))
+            table.add_row("健康检查", str(result.get("health") or "-"))
+            con_console.print(table)
+            con_console.print(
+                "[dim]可结束本轮/关闭终端；下载在独立的 rdh-api 进程中继续。[/]"
+            )
+        raise typer.Exit(code=EXIT_OK)
 
     @task_app.command("status", help="查看任务状态（不传 task_id 时列出任务）。")
     def status(

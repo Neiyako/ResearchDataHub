@@ -73,6 +73,21 @@ const del = <T>(path: string) => request<T>(path, { method: 'DELETE' })
 
 export const api = {
   health: () => get<HealthResponse>('/api/health'),
+  powerStatus: () => get<import('./types').KeepAwakeStatus>('/api/system/power'),
+  agentBootstrap: () => get<import('./types').AgentBootstrap>('/api/agent/bootstrap'),
+  agentHealth: () => get<import('./types').AgentHealth>('/api/agent/health'),
+  agentSkills: () =>
+    get<{ count: number; skills: import('./types').AgentSkill[] }>('/api/agent/skills'),
+  profiles: (query = '') =>
+    get<{ count: number; profiles: import('./types').AgentProfileRow[] }>(
+      `/api/profiles${query ? `?q=${encodeURIComponent(query)}` : ''}`
+    ),
+  policies: () =>
+    get<{
+      count: number
+      registry_version: string
+      policies: import('./types').AgentPolicyRow[]
+    }>('/api/policies'),
   setupStatus: () => get<import('./types').SetupStatus>('/api/setup/status'),
   completeSetup: () => post<{ completed_at: string }>('/api/setup/complete'),
   dashboard: () => get<DashboardResponse>('/api/system/dashboard'),

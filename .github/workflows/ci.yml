@@ -51,8 +51,7 @@ jobs:
         run: |
           python -m pytest -o addopts="" -m "not network" -q --tb=short
         # 不做"失败自动重跑"：重跑会掩盖真实的不稳定测试。
-        # 已知的偶发抖动（本地 HTTP 服务器的连接时序）记录在 docs/testing-strategy.md §12，
-        # 修复方向是让测试自身等待就绪，而不是在 CI 里重试。
+        # 已知的偶发抖动（本地 HTTP 服务器的连接时序）应在测试自身等待就绪，而不是在 CI 里重试。
 
   coverage:
     name: coverage (ubuntu / py3.13)

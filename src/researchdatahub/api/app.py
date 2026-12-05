@@ -28,6 +28,7 @@ from researchdatahub.api.errors import install_error_handlers
 from researchdatahub.api.local_auth import LocalKeyMiddleware, ensure_local_api_key
 from researchdatahub.api.routes_chat import router as chat_router
 from researchdatahub.api.routes_core import router as core_router
+from researchdatahub.api.routes_enablement import router as enablement_router
 from researchdatahub.api.routes_integrations import router as integrations_router
 from researchdatahub.api.routes_setup import router as setup_router
 from researchdatahub.api.routes_studio import router as studio_router
@@ -37,7 +38,17 @@ from researchdatahub.api.ws import router as ws_router
 __all__ = ["create_app", "main"]
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_FRONTEND_DIST = _REPO_ROOT / "frontend" / "dist"
+
+
+def _frontend_dist() -> Path:
+    """仓库内 ``frontend/dist`` 优先；安装包内 ``researchdatahub/_frontend`` 兜底。"""
+    repo = _REPO_ROOT / "frontend" / "dist"
+    if (repo / "index.html").is_file():
+        return repo
+    return Path(__file__).resolve().parents[1] / "_frontend"
+
+
+_FRONTEND_DIST = _frontend_dist()
 
 _PLACEHOLDER = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>ResearchDataHub</title>
@@ -63,6 +74,8 @@ def _recover_stale_tasks(app_context: AppContext) -> None:
     try:
         from datetime import UTC, datetime
 
+        from researchdatahub.scheduler.identity import owner_is_alive
+
         repo = app_context.repository()
         try:
             repo.release_expired(
@@ -71,6 +84,7 @@ def _recover_stale_tasks(app_context: AppContext) -> None:
                     app_context.app_config.defaults.integrity.stale_timeout_seconds
                 ),
                 lease_seconds=app_context.app_config.defaults.scheduler.lease_seconds,
+                owner_alive=owner_is_alive,
             )
         finally:
             repo.close()
@@ -128,6 +142,7 @@ def create_app(
     app.include_router(core_router)
     app.include_router(studio_router)
     app.include_router(chat_router)
+    app.include_router(enablement_router)
     app.include_router(setup_router)
     app.include_router(integrations_router)
     app.include_router(ws_router)

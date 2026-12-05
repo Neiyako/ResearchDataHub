@@ -8,6 +8,18 @@ export interface HealthResponse {
   providers: number
 }
 
+/** 后端防休眠/防挂起状态（platform/power.py）。 */
+export interface KeepAwakeStatus {
+  active: boolean
+  status: 'idle' | 'active' | 'disabled' | 'unavailable'
+  backend: string | null
+  supported: boolean
+  disabled: boolean
+  leases: number
+  detail: string | null
+  platform: string
+}
+
 export interface DownloadSnapshot {
   plan_id: string | null
   counts: Record<string, number>
@@ -295,6 +307,7 @@ export type SnapshotFrame =
       tasks: TaskRow[]
       views: DownloadView[]
       live: Record<string, LiveTaskState>
+      power?: KeepAwakeStatus
       resync?: boolean
     }
   | { type: 'events'; seq: number; events: ProgressEvent[] }
@@ -608,4 +621,89 @@ export interface DbasHandoffResult {
     message?: string
     result?: Record<string, unknown>
   }
+}
+
+export interface AgentCheck {
+  check: string
+  status: string
+  detail: string
+}
+
+export interface AgentHealth {
+  ok: boolean
+  status: string
+  checks: AgentCheck[]
+  ready_for: string[]
+  warnings: string[]
+}
+
+export interface AgentBootstrap {
+  ok: boolean
+  versions: Record<string, string>
+  identity: { name: string; purpose: string }
+  runtime: {
+    status: string
+    install_mode: string
+    package_path: string
+    package_version: string
+    python_version: string
+    task_engine: string
+    task_engine_running: string
+  }
+  agent: {
+    instructions_version: string
+    skills: string[]
+    skill_count: number
+    tool_groups: Record<string, number>
+    tool_count: number
+  }
+  knowledge: {
+    profiles_available: number
+    profile_ids: string[]
+    policies_version: string
+    policy_count: number
+    capabilities_version: string
+  }
+  environment: {
+    install_mode: string
+    sources_configured: number
+    sources_enabled: number
+    storage_root: string
+    storage_writable: boolean
+    database_ready: boolean
+    schema_version: number | null
+    dbas_configured: boolean
+    connectivity: string
+  }
+  warnings: string[]
+  next_actions: Array<{ action: string; tool?: string; command?: string; reason: string }>
+}
+
+export interface AgentSkill {
+  name: string
+  version: string
+  description: string
+  triggers: string[]
+  dependencies: string[]
+  required_tools: string[]
+}
+
+export interface AgentProfileRow {
+  profile_id: string
+  version: number
+  name: string
+  dataset_id: string
+  verification_status: string
+  score: number
+  match_reasons: string[]
+}
+
+export interface AgentPolicyRow {
+  policy_id: string
+  version: number
+  title: string
+  scope: string
+  source: string | null
+  dataset: string | null
+  status: string
 }

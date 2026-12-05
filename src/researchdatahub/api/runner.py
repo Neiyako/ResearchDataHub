@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import threading
+import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -48,13 +50,30 @@ class ExecutionHandle:
     storage_root: str
     thread: threading.Thread | None = None
     stop_event: threading.Event = field(default_factory=threading.Event)
+    started_event: threading.Event = field(default_factory=threading.Event)
     error: str | None = None
+    startup_error: str | None = None
+    tracked: bool = True
     runner: Any = None
 
     @property
     def running(self) -> bool:
         """线程是否仍在运行。"""
         return self.thread is not None and self.thread.is_alive()
+
+    def as_dict(self) -> dict[str, object]:
+        """可安全返回给 CLI/Agent 的运行身份（不含任何凭据）。"""
+        return {
+            "job_id": self.job_id,
+            "plan_id": self.plan_id,
+            "acquisition_plan_id": self.acquisition_plan_id,
+            "worker_id": f"rdh-api-{os.getpid()}",
+            "pid": os.getpid(),
+            "storage_root": self.storage_root,
+            "running": self.running,
+            "error": self.error,
+            "startup_error": self.startup_error,
+        }
 
 
 class ExecutionManager:
@@ -134,6 +153,98 @@ class ExecutionManager:
             self._launch(handle, acquisition_plan=acquisition_plan, max_workers=max_workers)
         return handle
 
+    def start_acquisition_plan(
+        self, plan_id: str, *, max_workers: int | None = None
+    ) -> ExecutionHandle:
+        """在**当前 rdh-api 进程**内后台执行一个 Manifest 采集计划。
+
+        这是 CLI ``rdh task submit --detach`` 与 MCP ``submit_acquisition`` 的交接入口：
+        调用方只需确认本方法返回（API 已通过健康检查、执行线程已启动），就可以结束
+        本轮/关闭终端；下载由独立进程继续（issue #14）。
+
+        Raises
+        ------
+        RdhError
+            计划不存在、没有可执行任务、数据源配置不可用或执行线程启动失败。
+        """
+        from researchdatahub.core.errors import RdhError
+        from researchdatahub.scheduler.submission import queue_plan
+
+        repository = self._context.repository()
+        try:
+            plan = repository.load_plan(plan_id)
+            queue_plan(repository, plan, via="api")
+            plan = repository.load_plan(plan_id)
+        finally:
+            repository.close()
+
+        if not plan.tasks:
+            raise RdhError("plan has no tasks", detail={"plan_id": plan_id})
+        from researchdatahub.core.state import TaskState
+
+        executable = [
+            task
+            for task in plan.tasks
+            if task.state
+            in (TaskState.QUEUED, TaskState.RUNNING, TaskState.RETRY_WAIT, TaskState.VERIFYING)
+        ]
+        if not executable:
+            raise RdhError(
+                "plan has no executable tasks (all terminal or superseded)",
+                detail={
+                    "plan_id": plan_id,
+                    "states": sorted({task.state.value for task in plan.tasks}),
+                },
+            )
+        source_ids = sorted({task.asset.source_id for task in plan.tasks})
+        if self._context.sources_config is None:
+            raise RdhError(
+                "data source configuration is unavailable; cannot start execution",
+                detail={"plan_id": plan_id, "error": self._context.sources_error},
+            )
+        configured = set(self._context.sources_config.sources)
+        missing = [source_id for source_id in source_ids if source_id not in configured]
+        if missing:
+            raise RdhError(
+                "plan references unconfigured data sources",
+                detail={"plan_id": plan_id, "missing_sources": missing},
+            )
+
+        job_id = f"job-{uuid.uuid4().hex[:12]}"
+        handle = ExecutionHandle(
+            job_id=job_id,
+            plan_id=plan_id,
+            acquisition_plan_id=plan_id,
+            storage_root=str(self._context.storage_root),
+            tracked=False,
+        )
+        with self._lock:
+            self._handles[job_id] = handle
+        self._launch(handle, acquisition_plan=plan, max_workers=max_workers)
+        # 等待执行线程完成启动阶段（构造传输、提交任务）。启动失败必须显式返回，
+        # 而不是让调用方以为"已派发成功、只是暂时没进度"。
+        if not handle.started_event.wait(timeout=10.0):
+            with self._lock:
+                self._handles.pop(job_id, None)
+            raise RdhError(
+                "background execution did not start in time",
+                detail={"plan_id": plan_id, "job_id": job_id},
+            )
+        if handle.startup_error is not None:
+            with self._lock:
+                self._handles.pop(job_id, None)
+            raise RdhError(
+                "background execution failed to start",
+                detail={"plan_id": plan_id, "job_id": job_id, "error": handle.startup_error},
+            )
+        return handle
+
+    def list_runs(self) -> list[dict[str, object]]:
+        """当前进程内仍登记的执行作业（含已结束但等待清理的句柄）。"""
+        with self._lock:
+            handles = list(self._handles.values())
+        return [handle.as_dict() for handle in handles]
+
     def resume(
         self, plan_id: str, *, max_workers: int | None = None
     ) -> ExecutionHandle:
@@ -205,6 +316,10 @@ class ExecutionManager:
     ) -> None:
         context = self._context
         transports: dict[str, list[Any]] = {}
+        from researchdatahub.platform.power import keep_awake
+
+        # 作业运行期间阻止系统空闲休眠/挂起；多个作业共享一个系统级断言。
+        keep_awake_lease = keep_awake(f"download job {handle.job_id}")
         try:
             from researchdatahub.integrity.checker import IntegrityChecker
             from researchdatahub.manifest.cli_service import open_manifest
@@ -237,35 +352,54 @@ class ExecutionManager:
             )
             handle.runner = runner
             runner.submit(acquisition_plan)
+            handle.started_event.set()
             summary = runner.run(
                 plan_id=acquisition_plan.plan_id,
                 stop_event=handle.stop_event,
                 workers_per_source=max_workers,
             )
-            if handle.stop_event.is_set() and summary.unfinished:
-                context.studio.mark_job(handle.job_id, state="PAUSED")
-            elif summary.unfinished:
-                context.studio.mark_job(
-                    handle.job_id,
-                    state="FAILED",
-                    error=f"{summary.unfinished} task(s) unfinished",
-                )
-            else:
-                context.studio.mark_job(handle.job_id, state="COMPLETED")
-                self._auto_dbas_handoff(context, handle.plan_id)
+            from researchdatahub.agent.workspace_memory import record_run_outcome
+
+            record_run_outcome(
+                context.storage_root,
+                plan_id=handle.acquisition_plan_id,
+                request_id=acquisition_plan.request_id,
+                summary=summary.as_dict(),
+            )
+            if handle.tracked:
+                if handle.stop_event.is_set() and summary.unfinished:
+                    context.studio.mark_job(handle.job_id, state="PAUSED")
+                elif summary.unfinished:
+                    context.studio.mark_job(
+                        handle.job_id,
+                        state="FAILED",
+                        error=f"{summary.unfinished} task(s) unfinished",
+                    )
+                else:
+                    context.studio.mark_job(handle.job_id, state="COMPLETED")
+                    self._auto_dbas_handoff(context, handle.plan_id)
         except RdhError as exc:
             handle.error = exc.message
+            if not handle.started_event.is_set():
+                handle.startup_error = exc.message
             _LOG.warning("job %s failed: %s", handle.job_id, exc)
-            try:
-                context.studio.mark_job(handle.job_id, state="FAILED", error=exc.message)
-            except Exception:  # pragma: no cover - 尽力记录
-                _LOG.exception("cannot mark job %s failed", handle.job_id)
+            if handle.tracked:
+                try:
+                    context.studio.mark_job(handle.job_id, state="FAILED", error=exc.message)
+                except Exception:  # pragma: no cover - 尽力记录
+                    _LOG.exception("cannot mark job %s failed", handle.job_id)
         except Exception as exc:
             handle.error = f"{type(exc).__name__}: {exc}"
+            if not handle.started_event.is_set():
+                handle.startup_error = handle.error
             _LOG.exception("job %s crashed", handle.job_id)
-            with contextlib.suppress(Exception):  # pragma: no cover - 尽力记录
-                context.studio.mark_job(handle.job_id, state="FAILED", error=handle.error)
+            if handle.tracked:
+                with contextlib.suppress(Exception):  # pragma: no cover - 尽力记录
+                    context.studio.mark_job(handle.job_id, state="FAILED", error=handle.error)
         finally:
+            keep_awake_lease.release()
+            # 启动阶段无论成功/失败都要唤醒等待方；失败由 startup_error 区分。
+            handle.started_event.set()
             for items in transports.values():
                 context.close_transports(items)
             with self._lock:

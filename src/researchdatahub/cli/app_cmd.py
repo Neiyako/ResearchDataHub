@@ -150,6 +150,35 @@ def register_app_commands(target: typer.Typer) -> None:
         con_console.print(f"已生成新密钥：{key_path(context.ai_home)}")
         con_console.print("正在运行的服务需要重启后才会使用新密钥。")
 
+    @app_cmd.command("open")
+    def open_command(
+        host: Annotated[str, typer.Option("--host", help="监听地址（默认仅本机）。")] = "127.0.0.1",
+        port: Annotated[int, typer.Option("--port", help="端口（默认 8765）。")] = 8765,
+        no_browser: Annotated[
+            bool, typer.Option("--no-browser", help="只确保服务运行，不打开浏览器。")
+        ] = False,
+        config: _ConfigOption = None,
+        root: _RootOption = None,
+    ) -> None:
+        """确保本地 API 运行，并打开 Vue 下载中心。"""
+        from researchdatahub.api.launcher import open_downloads_ui
+
+        result = open_downloads_ui(
+            host=host,
+            port=port,
+            open_browser=not no_browser,
+            config=config,
+            root=root,
+        )
+        if result.error:
+            err_console.print(f"[red]{result.error}[/]")
+            con_console.print(f"应用地址：{result.app_url}")
+            raise typer.Exit(EXIT_FAILED)
+        state = "已打开" if result.opened else "服务已就绪（浏览器未自动打开）"
+        con_console.print(f"{state}：{result.app_url}")
+        if result.started:
+            con_console.print("[dim]已启动 rdh-api（独立进程），关闭终端不会停止下载。[/]")
+
     target.add_typer(app_cmd, name="app")
 
 

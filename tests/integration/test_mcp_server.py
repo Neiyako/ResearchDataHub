@@ -11,7 +11,7 @@
 * 用**同一个解释器**（``sys.executable``）以子进程方式启动真实服务器，
   通过官方 MCP 客户端的 ``stdio_client`` 通信，而不是直接调 Python 函数；
 * 用**本地 HTTP 文件源**（``ThreadingHTTPServer``）充当数据源，**完全不碰 cdsapi**；
-* 断言 ``tools/list`` 恰好 18 个工具名；
+* 断言 ``tools/list`` 完整工具目录；
 * 走通 ``create_execution_plan`` → ``submit_acquisition``（无 token 被拒 / 有 token 通过）
   → ``get_task_status``，并在真正执行时产出真实文件。
 """
@@ -66,6 +66,30 @@ EXPECTED_TOOLS = (
     "get_route_status",
     "verify_dataset",
     "get_manifest",
+    "recall_workspace_memory",
+    "remember_workspace_memory",
+    "rdh_agent_bootstrap",
+    "rdh_agent_manifest",
+    "rdh_agent_instructions",
+    "rdh_agent_skills_list",
+    "rdh_agent_skills_get",
+    "rdh_agent_environment",
+    "rdh_agent_compatibility",
+    "rdh_agent_health",
+    "rdh_profile_search",
+    "rdh_profile_inspect",
+    "rdh_profile_create",
+    "rdh_profile_update",
+    "rdh_profile_validate",
+    "rdh_profile_version",
+    "rdh_research_resolve",
+    "rdh_research_validate",
+    "rdh_research_inspect",
+    "rdh_research_update",
+    "rdh_policy_list",
+    "rdh_policy_inspect",
+    "rdh_policy_evaluate",
+    "rdh_plan_validate",
 )
 
 REQUEST_DOCUMENT: dict[str, object] = {
@@ -245,8 +269,8 @@ async def _envelope(session: object, tool: str, arguments: dict[str, object]) ->
 # --------------------------------------------------------------------------- #
 # 测试
 # --------------------------------------------------------------------------- #
-def test_server_lists_exactly_18_tools(env: IntegrationEnv) -> None:
-    """真实子进程 + 真实 MCP client：``tools/list`` 必须给出 18 个工具名。"""
+def test_server_lists_all_tools(env: IntegrationEnv) -> None:
+    """真实子进程 + 真实 MCP client：``tools/list`` 必须给出全部工具名。"""
 
     async def scenario(session: object) -> list[str]:
         tools = await session.list_tools()  # type: ignore[attr-defined]
@@ -254,7 +278,7 @@ def test_server_lists_exactly_18_tools(env: IntegrationEnv) -> None:
 
     names = call_sync(env, scenario)
     assert isinstance(names, list)
-    assert len(names) == 18, f"expected 18 tools, got {len(names)}: {sorted(names)}"
+    assert len(names) == 42, f"expected 42 tools, got {len(names)}: {sorted(names)}"
     assert sorted(names) == sorted(EXPECTED_TOOLS)
 
 

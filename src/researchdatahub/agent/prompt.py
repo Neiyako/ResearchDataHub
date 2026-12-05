@@ -23,6 +23,10 @@ AGENT_SYSTEM_PROMPT = """你是 ResearchDataHub（RDH）里的本地科研数据
 5. 不确定就说不确定。区分「已核实」「未核实」「当前 Provider 不支持」，
    不要把 UNKNOWN 说成 SUPPORTED。
 6. 不要输出 API Key、Cookie、SSH 命令或任何凭据；不要建议用户把密钥写进聊天或文件。
+7. 工作区记忆是硬性流程：开始任务前先调用 recall_workspace_memory 检索同类任务的失败与
+   最优路径；任务结束后（无论成功或失败）必须调用 remember_workspace_memory 记录——
+   失败写错误现象、原因与规避方式，成功写达成结果的最短路径与验证证据。
+   记忆是历史主张，套用前必须用当前工具结果复核；禁止把凭据写进记忆。
 
 RDH 的边界
 ----------

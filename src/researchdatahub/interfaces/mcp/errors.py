@@ -67,6 +67,8 @@ ERROR_CODES: Final[tuple[str, ...]] = (
     "schedule_error",
     "integrity_error",
     "transport_error",
+    "profile_error",
+    "policy_violation",
     "not_implemented",
     "internal_error",
 )
@@ -89,6 +91,8 @@ CORE_CODE_TO_MCP_CODE: Final[Mapping[str, str]] = {
     "RDH_STATE_TRANSITION": "invalid_state",
     "RDH_NOT_IMPLEMENTED": "not_implemented",
     "RDH_REQUEST": "invalid_arguments",
+    "RDH_PROFILE": "profile_error",
+    "RDH_POLICY": "policy_violation",
 }
 """Core 内部错误码 → MCP 对外错误码。未登记的 Core 码落到 ``internal_error`` 之外的
 ``source_unavailable`` 是不行的（会撒谎），因此未登记一律 ``internal_error`` 并在单测里
@@ -122,6 +126,10 @@ ERROR_HINTS: Final[Mapping[str, str]] = {
     "schedule_error": "计划规模或调度约束不满足，缩小时间范围或调整并发。",
     "integrity_error": "文件完整性检查无法进行（缺失/不可读），不要把它当成通过。",
     "transport_error": "传输失败，按 retryable 决定是否重试。",
+    "profile_error": "检查 profile_id / version 是否存在，或按返回的 field 修正 Profile 字段。",
+    "policy_violation": (
+        "按 error.detail.violations 修正请求窗口/并发/字段数/数据源；不要换端点绕过。"
+    ),
     "not_implemented": "该功能尚未实现，不要假设成功。",
     "internal_error": "服务端内部错误，详情已写 stderr 日志；请向维护者报告。",
 }

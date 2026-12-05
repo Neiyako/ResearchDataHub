@@ -90,7 +90,7 @@ class FakeCdsApi:
 
     """最小但真实的 CDS API 三步协议：``POST /retrieve/v1/processes/.../executions``
 
-    只实现**从真实响应抄录**的字段与状态码含义（见 ``benchmarks/m6/`` 与 docs/providers），
+    只实现**从真实响应抄录**的字段与状态码含义（见 docs/providers），
     用于验证客户端的协议实现是否正确。**不访问真实 CDS、不入队、不消耗配额**（ADR-0014）。
     """
 

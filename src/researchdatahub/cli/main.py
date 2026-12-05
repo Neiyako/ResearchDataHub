@@ -30,11 +30,16 @@ import sys
 import typer
 
 from researchdatahub.cli._console import render_error
+from researchdatahub.cli.agent_cmd import register_agent_commands
 from researchdatahub.cli.app_cmd import register_app_commands
 from researchdatahub.cli.config_cmd import register_config_commands
 from researchdatahub.cli.db_cmd import register_db_commands
+from researchdatahub.cli.doctor_cmd import register_doctor_command
 from researchdatahub.cli.file_cmd import register_file_commands
+from researchdatahub.cli.lifecycle_cmd import register_lifecycle_commands
 from researchdatahub.cli.plan_cmd import register_plan_commands
+from researchdatahub.cli.policy_cmd import register_policy_commands
+from researchdatahub.cli.profile_cmd import register_profile_commands
 from researchdatahub.cli.report_cmd import register_report_commands
 from researchdatahub.cli.request_cmd import register_request_commands
 from researchdatahub.cli.route_cmd import register_route_commands
@@ -46,8 +51,7 @@ from researchdatahub.core.errors import RdhError
 __all__ = ["app", "main", "register_commands"]
 
 _HELP_EPILOG = (
-    "M1–M5 命令：version / config validate / source list / route / db / request / plan / "
-    "task / file verify / report。\n"
+    "入门：rdh init → rdh app open → rdh agent bootstrap。\n"
     "采集链路：request validate → route plan → route evaluate → route select → "
     "plan create → task run → report generate。"
 )
@@ -55,7 +59,7 @@ _HELP_EPILOG = (
 app: typer.Typer = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="ResearchDataHub：多源科研数据采集与同步（M1–M5）。",
+    help="ResearchDataHub：多源科研数据采集与同步。",
     epilog=_HELP_EPILOG,
 )
 
@@ -70,6 +74,8 @@ def register_commands(target: typer.Typer) -> None:
     """
     register_version_command(target)
     register_app_commands(target)
+    register_lifecycle_commands(target)
+    register_doctor_command(target)
     register_config_commands(target)
     register_source_commands(target)
     register_db_commands(target)
@@ -79,6 +85,9 @@ def register_commands(target: typer.Typer) -> None:
     register_route_commands(target)
     register_plan_commands(target)
     register_task_commands(target)
+    register_agent_commands(target)
+    register_profile_commands(target)
+    register_policy_commands(target)
 
 
 register_commands(app)

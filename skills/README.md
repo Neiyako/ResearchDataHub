@@ -1,27 +1,38 @@
 # ResearchDataHub Agent Skills
 
-四个面向 Coding Agent 的**官方 Skill**，把 ResearchDataHub 的采集流程封装成 Agent 可直接执行的工作流。
+八个面向 Coding Agent 的**官方 Skill**，把 ResearchDataHub 的采集流程封装成 Agent 可直接执行的工作流。
 同一份 `SKILL.md` **同时适用于 OpenAI Codex 与 Claude Code**（都是 Agent Skills 开放标准格式）。
 
-## 四个 Skill 与调用顺序
+## 八个 Skill 与调用顺序
 
 | # | Skill | 职责 | 关键工具 | 是否产生副作用 |
 |---|---|---|---|---|
-| 1 | [`data-discovery`](./data-discovery/SKILL.md) | 自然语言需求 → 8 字段结构化需求；搜索/检视/比较候选数据集 | `search_datasets` `inspect_dataset` `compare_datasets` `get_provider_capabilities` | 否（只读） |
-| 2 | [`environment-setup`](./environment-setup/SKILL.md) | 检查并引导用户**自己**配置依赖与凭证；复验可用性 | `check_environment` `get_environment_requirements` `validate_environment` | 否（只读探测） |
-| 3 | [`data-acquisition`](./data-acquisition/SKILL.md) | 估量 → 计划 → 用户确认 → 提交 → 轮询 / 取消 | `validate_request` `estimate_acquisition` `create_execution_plan` `get_execution_plan` `submit_acquisition` `get_task_status` `cancel_task` `list_workers` `get_route_status` | **是**（写库、入队、下载） |
-| 4 | [`data-validation`](./data-validation/SKILL.md) | 逐文件完整性校验 + 交付清单 + 三种结论 | `verify_dataset` `get_manifest` | 否（`get_manifest` 可写清单文件） |
+| 0 | [`rdh-core`](./rdh-core/SKILL.md) | **强制入口**：Bootstrap、版本/环境核对、执行纪律 | `rdh_agent_bootstrap` `rdh_agent_instructions` `rdh_agent_skills_list` | 否 |
+| 1 | [`rdh-research-intake`](./rdh-research-intake/SKILL.md) | 变量别名表 + 区域经纬度表 + Profile 复用；只问必要缺失项 | `rdh_profile_search` `rdh_research_resolve` `rdh_research_validate` | 否 |
+| 2 | [`data-discovery`](./data-discovery/SKILL.md) | 自然语言需求 → 8 字段结构化需求；搜索/检视/比较候选数据集 | `search_datasets` `inspect_dataset` `compare_datasets` `get_provider_capabilities` | 否（只读） |
+| 3 | [`environment-setup`](./environment-setup/SKILL.md) | 检查并引导用户**自己**配置依赖与凭证；复验可用性 | `check_environment` `get_environment_requirements` `validate_environment` | 否（只读探测） |
+| 4 | [`data-acquisition`](./data-acquisition/SKILL.md) | 估量 → 计划 → 用户确认 → 提交 → 取消 | `validate_request` `estimate_acquisition` `create_execution_plan` `get_execution_plan` `submit_acquisition` `get_task_status` `cancel_task` `list_workers` `get_route_status` `rdh_plan_validate` | **是**（写库、入队、下载） |
+| 5 | [`rdh-task-handoff`](./rdh-task-handoff/SKILL.md) | 派发即停：返回 plan_id/任务组/查看入口，不轮询 | `submit_acquisition` `get_task_status` `cancel_task` | **是**（仅提交） |
+| 6 | [`data-validation`](./data-validation/SKILL.md) | 逐文件完整性校验 + 交付清单 + 三种结论 | `verify_dataset` `get_manifest` | 否（`get_manifest` 可写清单文件） |
+| 7 | [`rdh-dbas-integration`](./rdh-dbas-integration/SKILL.md) | 校验后登记 DBAS：导出清单/发送/重试/同步 | `/api/integrations/dbas/*` + `verify_dataset` `get_manifest` | **是**（登记） |
 
 ```text
-data-discovery ──→ environment-setup ──→ data-acquisition ──→ data-validation
-   (只读)              (只读探测)          (两阶段确认执行)        (只读校验)
+rdh-core ─→ rdh-research-intake ─→ data-discovery ─→ environment-setup
+   (入口)        (变量/区域/Profile)      (只读)            (只读探测)
+        └→ data-acquisition ─→ rdh-task-handoff ─→ data-validation ─→ rdh-dbas-integration
+             (两阶段确认执行)      (派发即停)          (只读校验)         (登记)
 ```
 
-主干序列（黄金路径）：`search_datasets` → `inspect_dataset` → `compare_datasets` → `get_provider_capabilities`
+命名映射（规格名 → 本仓库实现）：`rdh-dataset-discovery` = `data-discovery`；
+`rdh-data-acquisition` = `data-acquisition`；`rdh-data-validation` = `data-validation`。
+不重复维护两份同一知识。
+
+主干序列（黄金路径）：`rdh_agent_bootstrap` → `rdh_research_resolve` → `search_datasets`
+→ `inspect_dataset` → `compare_datasets` → `get_provider_capabilities`
 → `check_environment` → `get_environment_requirements` → `validate_environment` →
-`validate_request` → `estimate_acquisition` → `create_execution_plan` →（用户确认）→
-`submit_acquisition` → `get_task_status` → `verify_dataset` → `get_manifest`
-（`list_workers` / `get_route_status` 为可选支线；`cancel_task` / `get_execution_plan` 为恢复分支）。
+`validate_request` → `estimate_acquisition` → `rdh_plan_validate` →
+`create_execution_plan` →（用户确认）→ `submit_acquisition` →（结束本轮）→
+`verify_dataset` → `get_manifest`。
 
 ## 安装路径：两家的差异
 
@@ -54,7 +65,7 @@ data-discovery ──→ environment-setup ──→ data-acquisition ──→ 
 
 ## 同一份 SKILL.md 双端复用的已知限制
 
-调研细节见 [`docs/research/agent-skills-landscape.md`](../docs/research/agent-skills-landscape.md)，此处只列必然影响的几条：
+安装与客户端差异见 [`docs/agents/overview.md`](../docs/agents/overview.md)。
 
 1. **frontmatter 只用标准字段**：本仓库四个 SKILL.md 只用 `name` + `description` + `metadata`（标准 6 字段的子集），
    因此同时通过 Claude Code 的 frontmatter 校验与 Codex 的校验器。

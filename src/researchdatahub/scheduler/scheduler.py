@@ -39,6 +39,7 @@ from researchdatahub.core.ports import IntegrityChecker, ManifestRepository
 from researchdatahub.core.state import TERMINAL_STATES, TaskState, transition
 from researchdatahub.scheduler.backoff import BackoffPolicy
 from researchdatahub.scheduler.heartbeat import HeartbeatMonitor, LeaseGuard
+from researchdatahub.scheduler.identity import build_worker_id
 from researchdatahub.scheduler.models import (
     DEFAULT_WORKER_LIMIT,
     ExecutionRecord,
@@ -179,6 +180,13 @@ class DefaultTaskScheduler:
                 repo.load_plan(plan.plan_id)
             except RdhError:
                 repo.save_plan(plan)
+            signature = str(plan.extensions.get("planner.signature") or "")
+            if signature:
+                # 同一科学请求重新规划：旧计划未执行的任务转为 SUPERSEDED，避免下载中心
+                # 同时出现两份"排队中"的计划（issue #13）。
+                repo.supersede_previous_plans(
+                    signature=signature, keep_plan_id=plan.plan_id, now=self._clock()
+                )
             submitted = 0
             for task in plan.tasks:
                 current = repo.load_task(task.task_id)
@@ -297,6 +305,21 @@ class DefaultTaskScheduler:
         """启动恢复：回收租约过期/心跳超时的在途任务。"""
         return self._recovery.release_expired()
 
+    def release_inflight(
+        self, owners: Sequence[str], *, reason: str = "worker shutdown"
+    ) -> tuple[RecoveryResult, ...]:
+        """显式释放一组 worker 当前持有的在途任务（中断/关停时使用）。"""
+        released: list[RecoveryResult] = []
+        for owner in owners:
+            released.extend(self._recovery.release_owner(owner, reason=reason))
+        return tuple(released)
+
+    def release_owner(
+        self, owner: str, *, reason: str = "explicit release"
+    ) -> tuple[RecoveryResult, ...]:
+        """显式释放某个 owner 的租约（供 ``rdh task recover --owner`` 使用）。"""
+        return self._recovery.release_owner(owner, reason=reason)
+
     def reconcile(self) -> ReconcileReport:
         """崩溃窗口对账（文件已提交但 DB 未更新 / 文件缺失 / 孤儿）。"""
         return self._recovery.reconcile()
@@ -331,6 +354,8 @@ class DefaultTaskScheduler:
         counters = _RunCounters()
         guard = LeaseGuard()
         run_stop = stop_event or threading.Event()
+        # owner 编码主机名 + 进程号：同机进程退出后，下一次 run 可以安全、立即回收租约。
+        owners = [build_worker_id(self._worker_prefix, index) for index in range(workers)]
         heartbeat = HeartbeatMonitor(
             self._repo_factory,
             guard,
@@ -342,7 +367,7 @@ class DefaultTaskScheduler:
             threading.Thread(
                 target=self._worker_loop,
                 args=(
-                    index,
+                    owner,
                     run_stop,
                     guard,
                     counters,
@@ -351,10 +376,10 @@ class DefaultTaskScheduler:
                     max_tasks,
                     self._config.concurrency.per_source_limit,
                 ),
-                name=f"{self._worker_prefix}-{index}",
+                name=owner,
                 daemon=True,
             )
-            for index in range(workers)
+            for owner in owners
         ]
         heartbeat.start()
         try:
@@ -362,6 +387,14 @@ class DefaultTaskScheduler:
                 thread.start()
             for thread in threads:
                 thread.join()
+        except BaseException:
+            # Ctrl-C / SIGTERM / 未预期异常：先停止领取，再把在途任务显式放回可恢复状态。
+            # 不这样做的话，任务会以“心跳仍新”的 RUNNING 留到一小时 stale 阈值之后（issue #12）。
+            run_stop.set()
+            for thread in threads:
+                thread.join(timeout=2.0)
+            self.release_inflight(owners, reason="scheduler run interrupted")
+            raise
         finally:
             heartbeat.request_stop()
             heartbeat.join(timeout=max(5.0, self._heartbeat_interval * 2))
@@ -387,7 +420,7 @@ class DefaultTaskScheduler:
 
     def _worker_loop(
         self,
-        index: int,
+        owner: str,
         run_stop: threading.Event,
         guard: LeaseGuard,
         counters: _RunCounters,
@@ -401,7 +434,6 @@ class DefaultTaskScheduler:
         ``per_source_limit`` 交给仓储层在领取事务内执行，保证同一数据源的在途任务数
         不超过配置值；不同来源互不阻塞。
         """
-        owner = f"{self._worker_prefix}-{index}"
         repo: ManifestRepository | None = None
         try:
             repo = self._repo_factory()

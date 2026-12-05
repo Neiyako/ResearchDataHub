@@ -304,7 +304,7 @@ class TaskExecutor:
                 record,
                 task=verifying,
                 kinds=list(kinds),
-                expected_metadata=self._expected_metadata_for(repo, task.request_id),
+                expected_metadata=self._expected_metadata_for(repo, verifying),
             )
         except IntegrityError as exc:
             return self._finish_quarantine(
@@ -690,43 +690,56 @@ class TaskExecutor:
 
     # -- 工具 ------------------------------------------------------------ #
     def _expected_metadata_for(
-        self, repo: ManifestRepository, request_id: str
+        self, repo: ManifestRepository, task: AcquisitionTask
     ) -> Mapping[str, object] | None:
-        """从已登记的需求契约里取出科学期望值（变量清单 / 时间覆盖）。
+        """从已登记的需求契约里取出**当前资产**的科学期望值。
 
         科学检查（``variable_present`` / ``time_coverage``）需要"用户请求了什么"作为对照。
-        这个信息在 ``DatasetRequest.metadata``（落库的契约）里，不在远端响应里——
-        用远端自称的元数据去校验远端字节，是循环论证，必须用请求契约。
+        但请求级变量集合不能直接套到每个资产上：NCAR NCSS 每个任务只生成一个原生变量，
+        用整个请求的变量集合去要求单变量文件必然误判（issue #11）。
 
-        Returns
-        -------
-        Mapping[str, object] | None
-            ``None`` 表示契约不可用，此时科学检查记 ``SKIPPED``（不猜，也不报通过）。
+        因此优先级是：
+
+        1. 资产扩展显式声明的变量（``rda.variable_names`` / ``*.variables`` 等）→ 只校验
+           当前资产承诺交付的变量；
+        2. 资产没有声明时才退回请求级变量集合（行为与旧版一致）。
+
+        原生变量名通过 ``rdh.provider_native`` 与资产扩展（``rda.variable``）桥接；
+        ``integrity`` 层再做大小写不敏感匹配，避免 ``CIWC`` vs ``ciwc`` 的假失败。
         """
         try:
-            request = repo.get_request(request_id)
+            request = repo.get_request(task.request_id)
         except ManifestError:
             return None
         metadata = request.metadata
+        declared = _declared_asset_variables(task.asset.metadata.extensions)
+        variables = [spec.name for spec in metadata.variables]
+        expected_variables = list(declared) if declared else variables
         expected: dict[str, object] = {
-            "variables": [spec.name for spec in metadata.variables],
+            "variables": expected_variables,
             "temporal_coverage": {
                 "start": metadata.temporal_coverage.start.isoformat(),
                 "end": metadata.temporal_coverage.end.isoformat(),
             },
         }
-        # 语义变量名 → 平台原生变量名（来自请求契约的 ``rdh.provider_native`` 槽位）。
-        # 没有该槽位时文件里必须用同名变量，否则「变量是否真的到了」无法判定。
+        aliases: dict[str, set[str]] = {}
+        # 语义变量名 → 平台原生变量名（请求契约的 ``rdh.provider_native`` 槽位）。
         native = metadata.extensions.get("rdh.provider_native")
         if isinstance(native, Mapping):
-            aliases: dict[str, list[str]] = {}
             for semantic, mapping in native.items():
                 if isinstance(mapping, Mapping):
-                    values = [str(value) for value in mapping.values() if str(value)]
+                    values = {str(value) for value in mapping.values() if str(value)}
                     if values:
-                        aliases[str(semantic)] = values
-            if aliases:
-                expected["native_names"] = aliases
+                        aliases.setdefault(str(semantic), set()).update(values)
+        # 资产生成器自己知道的原生名（NCAR NCSS：``rda.variable`` 是平台参数名）。
+        asset_native = _asset_native_names(task.asset.metadata.extensions)
+        if asset_native:
+            for name in expected_variables:
+                aliases.setdefault(str(name), set()).update(asset_native)
+        if aliases:
+            expected["native_names"] = {
+                name: sorted(values) for name, values in aliases.items() if values
+            }
         return expected
 
     def _checks_for(self, repo: ManifestRepository, request_id: str) -> tuple[str, ...]:
@@ -828,6 +841,33 @@ class TaskExecutor:
 
     def _now(self) -> datetime:
         return self._clock()
+
+
+_VARIABLE_DECLARATION_SUFFIXES = (".variables", ".variable_names", ".variable_coverage")
+
+
+def _declared_asset_variables(extensions: Mapping[str, Any]) -> tuple[str, ...]:
+    """读取资产扩展里"本文件包含哪些变量"的显式声明（没有则返回空）。"""
+    declared: list[str] = []
+    for key, value in extensions.items():
+        if not isinstance(key, str) or not key.endswith(_VARIABLE_DECLARATION_SUFFIXES):
+            continue
+        if not isinstance(value, list):
+            continue
+        for item in value:
+            if isinstance(item, str) and item.strip() and item.strip() not in declared:
+                declared.append(item.strip())
+    return tuple(declared)
+
+
+def _asset_native_names(extensions: Mapping[str, Any]) -> set[str]:
+    """资产自带的平台原生变量名（例如 NCAR NCSS 的 ``rda.variable``）。"""
+    names: set[str] = set()
+    for key in ("rda.variable", "rda.variable_native", "variable.native"):
+        value = extensions.get(key)
+        if isinstance(value, str) and value.strip():
+            names.add(value.strip())
+    return names
 
 
 def _utc_now() -> datetime:

@@ -62,9 +62,9 @@ def test_dispatch_returns_json_text(harness: Harness) -> None:
     assert payload["ok"] is True
 
 
-def test_list_tools_payload_has_18_names(harness: Harness) -> None:
+def test_list_tools_payload_has_all_names(harness: Harness) -> None:
     payload = server.list_tools_payload()
-    assert len(payload) == 18
+    assert len(payload) == 42
     assert all("inputSchema" in item for item in payload)
 
 
@@ -89,8 +89,8 @@ def test_print_tools_writes_json(capsys) -> None:
     assert server.main(["--print-tools"]) == 0
     out = capsys.readouterr().out
     payload = json.loads(out)
-    assert payload["count"] == 18
-    assert len(payload["tools"]) == 18
+    assert payload["count"] == 42
+    assert len(payload["tools"]) == 42
 
 
 def test_parse_args_defaults() -> None:

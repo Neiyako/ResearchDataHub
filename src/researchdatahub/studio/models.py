@@ -122,6 +122,32 @@ class _PlanModel(BaseModel):
         payload = self.model_dump_json().encode("utf-8")
         return "sha256-16:" + hashlib.sha256(payload).hexdigest()[:16]
 
+    def request_signature(self) -> str:
+        """科学请求签名：只含"要什么数据"，不含校验规则、版本或展示字段。
+
+        同一份数据需求因校验规则修正而重新规划时，签名保持不变，旧计划才能被识别为
+        被替代（issue #13）。存储位置、执行策略与 AI 轨迹不参与签名。
+        """
+        import hashlib
+        import json
+
+        payload = self.model_dump(
+            mode="json",
+            include={
+                "dataset_id",
+                "product",
+                "product_type",
+                "time_definition",
+                "variables",
+                "temporal",
+                "spatial",
+                "grid",
+                "vertical",
+            },
+        )
+        encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        return "sig-" + hashlib.sha256(encoded).hexdigest()[:16]
+
 
 # --------------------------------------------------------------------------- #
 # 枚举

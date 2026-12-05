@@ -11,15 +11,26 @@ RDH 适合气象、气候、遥感和地球科学数据。它不会替你做数�
 除了 CLI 与 MCP，RDH 2.0 提供一个本地 Web 应用：
 
 ```bash
-pip install -e ".[api,dev,sci,cds]"
-cd frontend && npm install && npm run build && cd ..
+pip install -e ".[api,mcp,sci,cds]"
+cd frontend && npm install && npx vite build && cd ..
 rdh app init          # 初始化数据库/存储目录，并生成 RDH Local API Key
-rdh-api               # 打开 http://127.0.0.1:8765
+rdh app open          # 启动 rdh-api 并打开 http://127.0.0.1:8765/downloads
 ```
 
 `rdh app init` 会创建 `<storage.root>/local_api_key`（0600）。浏览器同源访问不需要它；
 外部 Agent 调 REST 时带 `X-RDH-Key: <key>`。它和第三方 AI 厂商的 API Key 是两回事。
 部署细节见 [Agent 部署指南](docs/AGENT_DEPLOYMENT.md)。
+
+Agent 派发下载后会自动确保 `rdh-api` 运行，并在浏览器打开下载中心；Agent 随即结束本轮，
+下载在后台独立继续。MCP 用 `submit_acquisition`，CLI 用：
+
+```bash
+rdh task submit <plan_id> --open-ui          # 入队 → 后台 rdh-api 执行 → 健康检查通过后返回
+rdh task submit <plan_id> --no-open-ui --json # 无桌面环境：只派发，不打开浏览器
+```
+
+命令只在 API 健康检查通过、后台作业已被接受后返回，并给出 `job_id` / `worker_id` / `app_url`；
+关闭调用终端不会中断下载。无桌面环境可用 `RDH_OPEN_UI=0` 关闭自动打开。
 
 工作流：
 
@@ -31,6 +42,10 @@ rdh-api               # 打开 http://127.0.0.1:8765
 3. **人工确认**：确认会再跑一次严格校验，生成不可变版本；之后 AI 退出。
 4. **下载中心**：事件驱动的实时进度/速度/ETA/Worker 状态（WebSocket 推送，断线重连回放），
    有界并发、暂停/恢复/取消/重试、优先级；关闭浏览器或重启应用不影响任务。
+   下载进行时后端会阻止系统空闲休眠/挂起（macOS `caffeinate`、Windows
+   `SetThreadExecutionState`、Linux `systemd-inhibit` / `gnome-session-inhibit`），
+   下载中心同时申请浏览器 Screen Wake Lock 并显示两层防休眠状态；`RDH_KEEP_AWAKE=0`
+   可整体关闭。
 5. **验证与交接**：完整性结论并入任务详情；全部通过后可导出
    `RDH Dataset Export Manifest` 并发送到 DBAS（默认引用路径、不复制大文件）。
 
@@ -248,14 +263,19 @@ Google Earth Engine、FTP、SFTP、Globus、Zarr 以及其他未列出的平台�
 
 ```bash
 rdh version                         # 查看版本
+rdh init                            # 初始化数据库与存储目录
+rdh app init                        # 初始化本地应用 + Local API Key
+rdh app open                        # 启动服务并打开下载中心
+rdh agent bootstrap                 # Agent 首次接入的紧凑初始化包
 rdh config validate                 # 检查配置
 rdh source list                     # 查看数据源
-rdh db init                         # 初始化本地数据库和目录
 rdh db status                       # 查看数据库状态
 rdh request validate <request.yaml> # 检查需求文件
 rdh plan create <request.yaml>      # 创建下载计划
 rdh plan show <plan_id>             # 查看计划
-rdh task run <plan_id>              # 执行计划
+rdh task submit <plan_id>           # 入队并交给后台 rdh-api（派发即停）
+rdh task run <plan_id>              # 前台执行计划（调试/无 UI 环境）
+rdh task recover                    # 回收失联 worker 的租约
 rdh task status                     # 查看任务状态
 rdh task reconcile                  # 回收过期任务并对账
 rdh file verify <path>              # 检查文件
@@ -263,6 +283,18 @@ rdh report generate <request_id>    # 生成报告
 ```
 
 命令遇到未实现能力时会返回失败，不会假装成功。网络测试默认不作为普通离线测试的一部分，真实平台验证需要相应的网络和账号条件。
+
+## 工作区记忆（越用越好用）
+
+RDH 要求每个 Agent 在每轮任务前后使用工作区记忆：
+
+- **开始前**：检索同类任务的失败与最优路径（`recall_workspace_memory`）；
+- **结束后**：无论成功或失败都记录一条经验（`remember_workspace_memory`）——失败写
+  错误现象、原因与规避方式；成功写达成结果的最短路径与验证证据。
+
+记忆保存在 `<storage.root>/agent/workspace-memory.jsonl`，按工作区隔离、追加写入、
+不含凭据。`rdh task run`、后台作业与 MCP 同步执行结束后还会**自动**把运行汇总写入同一
+文件，即使 Agent 忘记复盘也留得下证据。记忆是历史主张：套用前必须用当前工具结果复核。
 
 ## 数据保存位置
 
@@ -302,6 +334,13 @@ rdh config validate
 
 重新执行同一计划。已完成任务不会重复下载，未完成任务会根据远端文件身份决定续传或重新开始。
 
+## 平台支持与限制
+
+- 代码与脚本按 Linux、macOS、Windows 实现；**本版未做实机安装/运行验证**。
+- 发布包内含前端构建产物；从源码安装时需先执行 `cd frontend && npm install && npx vite build`。
+- 本版未运行测试；CDS/Earthdata/CDSE 的真实受保护资源下载、GEE 真实 Export 未重新验证。
+- 未配置 AI Provider 也可使用：计划可手工导入，校验与下载完全本地。
+
 ## 项目边界
 
 RDH 负责数据发现、获取、恢复、验证、记录和交付。
@@ -318,6 +357,9 @@ RDH 负责数据发现、获取、恢复、验证、记录和交付。
 
 ## 进一步阅读
 
+- [安装：Windows](docs/installation/windows.md) · [macOS](docs/installation/macos.md) · [Linux](docs/installation/linux.md)
+- [Agent 部署](docs/AGENT_DEPLOYMENT.md) · [Agent Enablement](docs/agent-enablement.md)
+- [本地 API](docs/api/rdh2-api.md) · [实时进度架构](docs/architecture/REALTIME_PROGRESS_ARCHITECTURE.md)
 - [运维手册](docs/operations.md)
 - [配置说明](docs/configuration.md)
 - [数据完整性检查](docs/data-integrity.md)
@@ -325,8 +367,7 @@ RDH 负责数据发现、获取、恢复、验证、记录和交付。
 - [数据源说明](docs/providers/)
 - [MCP 接入说明](docs/mcp.md)
 - [平台支持](docs/platform-support.md)
-- [当前状态审计](docs/architecture/RDH_CURRENT_STATE_AUDIT.md)
-- [最终升级报告](docs/reports/RDH_FINAL_UPGRADE_REPORT.md)
+- [变更日志](CHANGELOG.md)
 
 ## 许可证
 

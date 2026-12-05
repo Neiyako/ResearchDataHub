@@ -33,8 +33,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Final
@@ -63,7 +64,6 @@ from researchdatahub.core.state import (
     can_transition,
     is_stale,
     lease_expired,
-    recover_stale,
     renew_lease,
     transition,
 )
@@ -653,17 +653,24 @@ class SqliteManifestRepository:
         now: datetime | None = None,
         stale_timeout_seconds: int = DEFAULT_STALE_TIMEOUT_SECONDS,
         lease_seconds: int = DEFAULT_LEASE_SECONDS,
+        owner_alive: Callable[[str | None], bool | None] | None = None,
     ) -> Sequence[RecoveryResult]:
         """回收“租约已失效”的在途任务，区分续租与接管两种情况。
 
         判定顺序（先短周期、后长周期）：
 
-        1. ``lease_expired(task, now)`` 为 ``False`` → 租约仍有效，跳过；
-        2. 租约失效但 ``is_stale == False``（心跳仍新）→ **不接管、也不代续租**，
+        1. owner 是**同机且进程已退出**的 worker → 立即回收（即使心跳仍新）；
+        2. ``lease_expired(task, now)`` 为 ``False`` 且 owner 无法判定死亡 → 跳过；
+        3. 租约失效但 ``is_stale == False``（心跳仍新）→ **不接管、也不代续租**，
            返回 ``previous_state == new_state`` 的 :class:`RecoveryResult`；
-        3. 心跳也超时 → :func:`~researchdatahub.core.state.recover_stale` 重新排队
-           （``RETRY_WAIT``，``scheduled_at`` 置为当前时间）或判 ``FAILED``，
-           并写 ``transfer_logs`` 审计事件。
+        4. 心跳也超时 → 重新排队（``RETRY_WAIT``，``scheduled_at`` 置为当前时间）
+           或判 ``FAILED``，并写 ``transfer_logs`` 审计事件。
+
+        Parameters
+        ----------
+        owner_alive:
+            可选回调：返回 ``False`` 表示该 owner 所在进程已确认死亡；``None`` 表示
+            无法判断（跨机/第三方格式），此时退回心跳超时逻辑。
 
         Raises
         ------
@@ -684,11 +691,20 @@ class SqliteManifestRepository:
             results: list[RecoveryResult] = []
             for row in rows:
                 task = task_from_row(row)
-                if not lease_expired(task, now=stamp):
+                owner_dead = (
+                    owner_alive is not None and owner_alive(task.worker_id) is False
+                )
+                if not owner_dead and not lease_expired(task, now=stamp):
                     continue
-                if is_stale(task, now=stamp, timeout_seconds=stale_timeout_seconds):
-                    recovered = recover_stale(
-                        task, now=stamp, timeout_seconds=stale_timeout_seconds
+                stale = is_stale(task, now=stamp, timeout_seconds=stale_timeout_seconds)
+                if owner_dead or stale:
+                    detail_reason = (
+                        "owner process exited"
+                        if owner_dead
+                        else f"heartbeat older than {stale_timeout_seconds}s"
+                    )
+                    recovered = self._recover_inflight(
+                        task, now=stamp, reason=detail_reason
                     )
                     if recovered.state is TaskState.RETRY_WAIT:
                         # 立即可领取；退避由调度器负责，恢复流程不猜退避时长。
@@ -698,7 +714,7 @@ class SqliteManifestRepository:
                         )
                     self._write_task(connection, recovered, expected_state=task.state)
                     reason = (
-                        f"heartbeat older than {stale_timeout_seconds}s; recovered "
+                        f"{detail_reason}; recovered "
                         f"{task.state.value}->{recovered.state.value}"
                     )
                     results.append(
@@ -719,12 +735,13 @@ class SqliteManifestRepository:
                             "previous_state": task.state.value,
                             "new_state": recovered.state.value,
                             "lease_owner": task.worker_id,
+                            "owner_confirmed_dead": owner_dead,
                         },
                     )
                 else:
                     # 不能在恢复流程里替一个未知 owner 刷新 heartbeat：若原进程已死，
                     # 这样做会把“心跳仍新”永久续命，孤儿 RUNNING 永远达不到 stale 阈值。
-                    # 此处只观察、不写状态；等 heartbeat 真正过期后再按 recover_stale 接管。
+                    # 此处只观察、不写状态；等 heartbeat 真正过期后再接管。
                     reason = (
                         "lease expired but heartbeat is still fresh; orphan suspected, "
                         "left unchanged until heartbeat becomes stale"
@@ -753,6 +770,82 @@ class SqliteManifestRepository:
 
         with self._guard():
             return self._factory.run_write(operation, connection=self._connection_or_raise())
+
+    def release_owner(
+        self,
+        *,
+        owner: str,
+        now: datetime | None = None,
+        reason: str = "worker released in-flight tasks on shutdown",
+    ) -> Sequence[RecoveryResult]:
+        """显式释放某个 owner 持有的在途任务（中断/关停时调用）。
+
+        与 ``release_expired`` 不同，这里不需要等待心跳过期：调用方**知道**自己
+        不再执行这些任务。任务回到 ``RETRY_WAIT``（预算耗尽则 ``FAILED``），租约与
+        worker 归属立即清空，下一次 ``claim_tasks`` 可重新领取。
+        """
+        if not owner.strip():
+            raise ManifestError("release_owner requires a non-empty owner")
+        stamp = normalize_now(now)
+
+        def operation(connection: sqlite3.Connection) -> Sequence[RecoveryResult]:
+            rows = connection.execute(
+                TASK_SELECT
+                + " WHERE t.state IN (?, ?) AND t.worker_id = ? ORDER BY t.task_id ASC",
+                (TaskState.RUNNING.value, TaskState.VERIFYING.value, owner),
+            ).fetchall()
+            results: list[RecoveryResult] = []
+            for row in rows:
+                task = task_from_row(row)
+                recovered = self._recover_inflight(task, now=stamp, reason=reason)
+                if recovered.state is TaskState.RETRY_WAIT:
+                    recovered = recovered.model_copy(
+                        update={
+                            "scheduled_at": stamp,
+                            "lease_expires_at": None,
+                            "worker_id": None,
+                        }
+                    )
+                self._write_task(connection, recovered, expected_state=task.state)
+                results.append(
+                    RecoveryResult(
+                        task_id=task.task_id,
+                        previous_state=task.state.value,
+                        new_state=recovered.state.value,
+                        lease_owner=owner,
+                        reason=reason,
+                    )
+                )
+                self._append_event_conn(
+                    connection,
+                    task.task_id,
+                    "lease_released",
+                    {
+                        "message": reason,
+                        "previous_state": task.state.value,
+                        "new_state": recovered.state.value,
+                        "lease_owner": owner,
+                    },
+                )
+            return results
+
+        with self._guard():
+            return self._factory.run_write(operation, connection=self._connection_or_raise())
+
+    @staticmethod
+    def _recover_inflight(
+        task: AcquisitionTask, *, now: datetime, reason: str
+    ) -> AcquisitionTask:
+        """把在途任务推进到可恢复状态（不依赖 ``is_stale`` 的时间判定）。"""
+        if task.attempt < task.max_attempts:
+            return transition(task, TaskState.RETRY_WAIT, reason=reason, now=now)
+        return transition(
+            task,
+            TaskState.FAILED,
+            reason=reason,
+            now=now,
+            error="worker exited while in flight and retry budget is exhausted",
+        )
 
     def append_event(self, task_id: str, event: str, payload: dict[str, object]) -> None:
         """追加一条不可变审计事件（任务必须已存在，外键保证）。"""
@@ -966,6 +1059,90 @@ class SqliteManifestRepository:
 
         with self._guard():
             self._factory.run_write(operation, connection=self._connection_or_raise())
+
+    def supersede_previous_plans(
+        self,
+        *,
+        signature: str,
+        keep_plan_id: str,
+        now: datetime | None = None,
+    ) -> Sequence[str]:
+        """把同一科学签名下的旧计划标记为 ``SUPERSEDED``（issue #13）。
+
+        * 只改**未执行**任务（PENDING/PLANNED/QUEUED/RETRY_WAIT/PAUSED）；
+        * 已完成文件、失败证据与隔离产物一律保留；
+        * 旧计划扩展写入 ``plan.superseded_by``，供下载中心默认隐藏历史计划。
+        """
+        if not signature.strip():
+            raise ManifestError("supersede_previous_plans requires a non-empty signature")
+        stamp = normalize_now(now)
+
+        def operation(connection: sqlite3.Connection) -> Sequence[str]:
+            rows = connection.execute(
+                "SELECT plan_id, extensions FROM plans WHERE plan_id != ?", (keep_plan_id,)
+            ).fetchall()
+            superseded: list[str] = []
+            for plan_id, extensions_text in rows:
+                try:
+                    extensions = json.loads(extensions_text) if extensions_text else {}
+                except (TypeError, ValueError):
+                    continue
+                if not isinstance(extensions, dict):
+                    continue
+                if extensions.get("planner.signature") != signature:
+                    continue
+                if extensions.get("plan.superseded_by"):
+                    continue
+                extensions["plan.superseded_by"] = keep_plan_id
+                extensions["plan.superseded_at"] = to_iso(stamp)
+                connection.execute(
+                    "UPDATE plans SET extensions = ? WHERE plan_id = ?",
+                    (json.dumps(extensions, ensure_ascii=False), str(plan_id)),
+                )
+                task_rows = connection.execute(
+                    TASK_SELECT + " WHERE t.plan_id = ?", (str(plan_id),)
+                ).fetchall()
+                for row in task_rows:
+                    task = task_from_row(row)
+                    if not can_transition(task.state, TaskState.SUPERSEDED):
+                        continue
+                    updated = transition(
+                        task,
+                        TaskState.SUPERSEDED,
+                        reason=f"superseded by plan {keep_plan_id}",
+                        now=stamp,
+                    )
+                    self._write_task(connection, updated, expected_state=task.state)
+                    self._append_event_conn(
+                        connection,
+                        task.task_id,
+                        "plan_superseded",
+                        {
+                            "previous_state": task.state.value,
+                            "new_state": updated.state.value,
+                            "superseded_by": keep_plan_id,
+                        },
+                    )
+                superseded.append(str(plan_id))
+            if superseded:
+                row = connection.execute(
+                    "SELECT extensions FROM plans WHERE plan_id = ?", (keep_plan_id,)
+                ).fetchone()
+                if row is not None:
+                    try:
+                        keep_extensions = json.loads(row[0]) if row[0] else {}
+                    except (TypeError, ValueError):
+                        keep_extensions = {}
+                    if isinstance(keep_extensions, dict):
+                        keep_extensions["plan.supersedes"] = sorted(set(superseded))
+                        connection.execute(
+                            "UPDATE plans SET extensions = ? WHERE plan_id = ?",
+                            (json.dumps(keep_extensions, ensure_ascii=False), keep_plan_id),
+                        )
+            return superseded
+
+        with self._guard():
+            return self._factory.run_write(operation, connection=self._connection_or_raise())
 
     def load_plan(self, plan_id: str) -> AcquisitionPlan:
         """读取计划（任务按计划声明顺序）。

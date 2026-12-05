@@ -15,7 +15,8 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from researchdatahub.studio.errors import PlanStateError
+from researchdatahub.policy import PolicyEngine, evaluate_download_plan
+from researchdatahub.studio.errors import PlanNotConfirmableError, PlanStateError
 from researchdatahub.studio.models import (
     DownloadPlan,
     PlanStatus,
@@ -66,11 +67,13 @@ class PlanStudioService:
         *,
         storage_probe: StorageProbe | None = default_storage_probe,
         capability_lookup: CapabilityLookup | None = None,
+        policy_engine: PolicyEngine | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._store = store
         self._storage_probe = storage_probe
         self._capability_lookup = capability_lookup
+        self._policy_engine = policy_engine
         self._clock = clock or _utc_now
 
     # -- 查询 ------------------------------------------------------------ #
@@ -124,6 +127,8 @@ class PlanStudioService:
         self._store.save_plan_with_version(
             draft, self._snapshot(draft, status=PlanStatus.DRAFT, note="draft")
         )
+        if existing is None:
+            self._supersede_siblings(draft)
         return draft
 
     def save_targets(self, plan: DownloadPlan) -> None:
@@ -139,6 +144,7 @@ class PlanStudioService:
             stage=stage,
             storage_probe=self._storage_probe,
             capability_lookup=self._capability_lookup,
+            policy_engine=self._policy_engine,
             clock=self._clock,
         )
         self._store.save_validation(report, stage=stage)
@@ -172,6 +178,7 @@ class PlanStudioService:
             stage="confirm",
             storage_probe=self._storage_probe,
             capability_lookup=self._capability_lookup,
+            policy_engine=self._policy_engine,
             clock=self._clock,
         )
         self._store.save_validation(report, stage="confirm")
@@ -223,12 +230,25 @@ class PlanStudioService:
 
     # -- 作业 ------------------------------------------------------------ #
     def create_job(self, plan_id: str) -> JobRecord:
-        """为已确认计划创建执行作业记录（真正入队由执行层完成）。"""
+        """为已确认计划创建执行作业记录（真正入队由执行层完成）。
+
+        确认与执行之间策略可能更新，因此这里**再次**执行 Policy；违规时不创建作业。
+        """
         plan = self._store.get_plan(plan_id)
         if plan.status is not PlanStatus.CONFIRMED:
             raise PlanStateError(
                 f"plan {plan_id!r} is {plan.status.value}; only CONFIRMED plans can be executed"
             )
+        if self._policy_engine is not None:
+            evaluation = evaluate_download_plan(self._policy_engine, plan)
+            if not evaluation.ok:
+                raise PlanNotConfirmableError(
+                    f"plan {plan_id!r} violates active policies; job was not created",
+                    detail={
+                        "violations": [item.as_dict() for item in evaluation.violations],
+                        "policy_version": evaluation.registry_version,
+                    },
+                )
         return self._store.create_job(
             job_id=_new_id("job"),
             plan_id=plan.plan_id,
@@ -256,6 +276,49 @@ class PlanStudioService:
     def get_job(self, job_id: str) -> JobRecord:
         """读取作业。"""
         return self._store.get_job(job_id)
+
+    def supersede(self, plan_id: str, *, superseded_by: str) -> DownloadPlan:
+        """把旧计划标记为 ``SUPERSEDED``（保留版本历史与已下载文件，不删除证据）。"""
+        plan = self._store.get_plan(plan_id)
+        if plan.status is PlanStatus.SUPERSEDED:
+            return plan
+        if plan.status is PlanStatus.REJECTED:
+            raise PlanStateError(f"plan {plan_id!r} was REJECTED; it cannot be superseded")
+        now = self._clock()
+        next_version = self._store.next_version(plan_id)
+        superseded = plan.model_copy(
+            update={
+                "version": next_version,
+                "parent_version": plan.version,
+                "status": PlanStatus.SUPERSEDED,
+                "updated_at": now,
+            }
+        )
+        self._store.save_plan_with_version(
+            superseded,
+            self._snapshot(
+                superseded,
+                status=PlanStatus.SUPERSEDED,
+                note=f"superseded by {superseded_by}",
+            ),
+        )
+        return superseded
+
+    def _supersede_siblings(self, plan: DownloadPlan) -> None:
+        """新计划落库后，把同一科学请求的旧计划标记为被替代（issue #13）。"""
+        signature = plan.request_signature()
+        for summary in self._store.list_plans(limit=500):
+            if summary.plan_id == plan.plan_id:
+                continue
+            if summary.status in (PlanStatus.SUPERSEDED, PlanStatus.REJECTED):
+                continue
+            try:
+                other = self._store.get_plan(summary.plan_id)
+            except Exception:  # 旧数据不可读时不影响新计划
+                continue
+            if other.request_signature() != signature:
+                continue
+            self.supersede(summary.plan_id, superseded_by=plan.plan_id)
 
     # -- 内部 ------------------------------------------------------------ #
     def _snapshot(
@@ -291,10 +354,14 @@ def build_studio_service(
     *,
     storage_probe: StorageProbe | None = default_storage_probe,
     capability_lookup: CapabilityLookup | None = None,
+    policy_engine: PolicyEngine | None = None,
 ) -> PlanStudioService:
     """便捷构造函数（供组合根使用）。"""
     return PlanStudioService(
-        store, storage_probe=storage_probe, capability_lookup=capability_lookup
+        store,
+        storage_probe=storage_probe,
+        capability_lookup=capability_lookup,
+        policy_engine=policy_engine,
     )
 
 

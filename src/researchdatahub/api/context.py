@@ -207,6 +207,25 @@ class AppContext:
         registry = self.registry()
         return [entry.adapter for entry in registry.entries if entry.enabled]
 
+    def agent_runtime(self) -> Any:
+        """Agent Enablement 的只读运行时视图（数据根与配置根分开）。"""
+        from researchdatahub.enablement.runtime import AgentRuntime
+        from researchdatahub.sources.registry import SourceRegistry
+
+        try:
+            registry = self.registry()
+        except RdhError:
+            registry = SourceRegistry.with_defaults()
+        return AgentRuntime(
+            storage_root=self.storage_root,
+            app_config=self.app_config,
+            sources_config=self.sources_config,
+            registry=registry,
+            adapters=(),
+            db_path=self.db_target.db_path,
+            home=self.ai_home,
+        )
+
     def storage_config(self) -> Any:
         """存储配置：``defaults.storage`` 的副本，根目录已应用启动覆盖。"""
         return self.app_config.defaults.storage.model_copy(update={"root": str(self.storage_root)})
@@ -384,7 +403,14 @@ def build_context(settings: AppSettings | None = None) -> AppContext:
     secrets = default_secret_store(ai_home)
     providers = ProviderStore(ai_home, secrets=secrets)
     route_registry = RouteExperienceRegistry(ai_home / "routes.json")
-    studio = PlanStudioService(store, capability_lookup=registry_capability_lookup(route_registry))
+    from researchdatahub.policy import build_engine
+
+    policy_engine = build_engine(ai_home)
+    studio = PlanStudioService(
+        store,
+        capability_lookup=registry_capability_lookup(route_registry),
+        policy_engine=policy_engine,
+    )
     benchmark = BenchmarkService(store)
 
     from researchdatahub.storage.settings import load_storage_settings, resolve_data_root

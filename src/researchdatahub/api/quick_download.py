@@ -207,8 +207,12 @@ def start_quick_download(
                 lease_seconds=120,
             )
             runner.submit(plan)
+            from researchdatahub.platform.power import keep_awake
+
             while not stop_event.is_set():
-                runner.run(plan_id=plan.plan_id, stop_event=stop_event)
+                # 只在真正执行任务时持有系统级电源断言；暂停等待期间释放。
+                with keep_awake(f"quick download {plan.plan_id}"):
+                    runner.run(plan_id=plan.plan_id, stop_event=stop_event)
                 states = _states()
                 if not states or all(state in terminal for state in states):
                     return

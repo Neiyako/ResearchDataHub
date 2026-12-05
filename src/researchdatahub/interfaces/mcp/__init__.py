@@ -3,7 +3,7 @@
 模块地图
 --------
 * :mod:`.server` —— stdio MCP 服务器与 ``rdh-mcp`` 命令行入口；
-* :mod:`.schemas` —— 18 个工具的稳定 ``inputSchema`` 与工具目录（副作用等级）；
+* :mod:`.schemas` —— 全部工具的稳定 ``inputSchema`` 与工具目录（副作用等级）；
 * :mod:`.tools` —— 18 个薄适配器：校验入参 → 调 Core service → 包装返回；
 * :mod:`.errors` —— 统一返回信封与错误码表；
 * :mod:`.auth` —— 副作用审批令牌（HMAC）与 ``mcp_approvals`` 记录表；

@@ -1088,12 +1088,16 @@ class IntegrityChecker:
             return _result(kind, CheckStatus.SKIPPED, expected_json, None, probe_result.skipped)
         if probe_result.summary is None:  # pragma: no cover
             raise IntegrityError("netcdf probe returned neither summary nor reason")
-        available = set(probe_result.summary.variables)
-        aliases = _expected_native_aliases(state.expected_metadata)
+        available = {name.casefold() for name in probe_result.summary.variables}
+        aliases = {
+            name.casefold(): {native.casefold() for native in natives}
+            for name, natives in _expected_native_aliases(state.expected_metadata).items()
+        }
         missing = [
             name
             for name in expected
-            if name not in available and not (aliases.get(name, frozenset()) & available)
+            if name.casefold() not in available
+            and not (aliases.get(name.casefold(), frozenset()) & available)
         ]
         return _result(
             kind,
@@ -1587,19 +1591,30 @@ def _compare_metadata(
                 else []
             )
             observed_raw = observed.get("variables")
-            observed_vars = (
-                {str(item) for item in observed_raw} if isinstance(observed_raw, list) else set()
+            observed_folded = (
+                {str(item).casefold() for item in observed_raw}
+                if isinstance(observed_raw, list)
+                else set()
             )
+            alias_folded = {
+                name.casefold(): {native.casefold() for native in natives}
+                for name, natives in aliases.items()
+            }
             unmatched = [
                 name
                 for name in expected_vars
-                if name not in observed_vars
-                and not (aliases.get(name, frozenset()) & observed_vars)
+                if name.casefold() not in observed_folded
+                and not (alias_folded.get(name.casefold(), frozenset()) & observed_folded)
             ]
             if unmatched:
+                observed_names = (
+                    sorted(str(item) for item in observed_raw)
+                    if isinstance(observed_raw, list)
+                    else []
+                )
                 problems.append(
                     "variables mismatch: expected "
-                    f"{sorted(expected_vars)}, observed {sorted(observed_vars)}"
+                    f"{sorted(expected_vars)}, observed {observed_names}"
                 )
             continue
         if key not in observed:

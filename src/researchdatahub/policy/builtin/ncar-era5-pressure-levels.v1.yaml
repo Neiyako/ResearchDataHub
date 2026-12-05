@@ -1,0 +1,38 @@
+schema_version: "1"
+policy_id: ncar-era5-pressure-levels
+version: 1
+title: NCAR ERA5 压力层请求限制
+scope: dataset
+source: ncar
+dataset: era5-pressure-levels
+hard:
+  max_concurrency: 2
+  max_active_tasks_per_source: 2
+  max_request_window_hours: 6
+  probe_size_allowed: false
+  probe_head_allowed: false
+soft:
+  preferred_source: ncar
+  declared_rate_limit_per_minute: 30
+evidence:
+  - note: NCAR NCSS 单请求实测约 6 小时 × 全层（约 222 场 / 8 MB）；更大窗口不稳定。
+    source: NCAR NCSS 实测
+    observed_at: "2026-11-30T00:00:00Z"
+    verified: true
+  - note: 观察到的 NCAR 并发为 2；超过后出现限流与连接失败。
+    source: NCAR 实测
+    observed_at: "2026-11-30T00:00:00Z"
+    verified: true
+  - note: HEAD 请求可能触发服务端子集生成，成本与 GET 相当，因此默认禁止尺寸探测。
+    source: NCAR 实测
+    observed_at: "2026-11-30T00:00:00Z"
+    verified: true
+  - note: 全天 30 MB 请求出现 500/SSL 不稳定；不能按整文件下载估算带宽。
+    source: NCAR 实测
+    observed_at: "2026-11-30T00:00:00Z"
+    verified: true
+notes: >-
+  这些限制来自对 NCAR RDA/NCSS 的实测，不是 NCAR 官方对所有数据集的通用承诺；
+  仅作用于 source=ncar 且 dataset=era5-pressure-levels。其他数据集应在有证据后再加策略。
+status: active
+last_verified_at: "2026-11-30T00:00:00Z"

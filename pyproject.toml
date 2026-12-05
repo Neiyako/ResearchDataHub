@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "researchdatahub"
-version = "1.2.1"
+version = "1.4.0"
 description = "Research Data Acquisition and Synchronization Hub — 面向气候与地球科学的多源科研数据采集基础设施"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -24,10 +24,11 @@ keywords = [
   "reproducibility",
 ]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
   "Environment :: Console",
   "Intended Audience :: Science/Research",
   "License :: OSI Approved :: MIT License",
+  "Operating System :: Microsoft :: Windows",
   "Operating System :: POSIX :: Linux",
   "Operating System :: MacOS :: MacOS X",
   "Programming Language :: Python :: 3.12",
@@ -83,15 +84,34 @@ Documentation = "https://github.com/Neiyako/ResearchDataHub/tree/main/docs"
 [tool.hatch.build.targets.wheel]
 packages = ["src/researchdatahub"]
 
+# 规范 Skills 只有一份源（仓库根 skills/）；wheel 把它打包为包内资源，
+# 安装后 `rdh_agent_skills_*` 仍能读取，不需要第二份客户端格式。
+[tool.hatch.build.targets.wheel.force-include]
+"skills" = "researchdatahub/_skills"
+"frontend/dist" = "researchdatahub/_frontend"
+
 # 配置文件与示例随源码分发包一起提供，便于 `rdh config validate` 在安装后找到默认样例。
 [tool.hatch.build.targets.sdist]
 include = [
   "src/researchdatahub",
   "configs",
   "examples",
+  "skills",
+  "scripts",
+  "docs",
+  "frontend",
   "README.md",
+  "CHANGELOG.md",
+  "CITATION.cff",
+  "CONTRIBUTING.md",
+  "INSTALL_PROMPT.md",
   "LICENSE",
   "pyproject.toml",
+]
+# 源码分发包只排除前端依赖缓存；dist 需随 sdist 一起提供给 wheel 打包。
+exclude = [
+  "frontend/node_modules",
+  "frontend/.vite",
 ]
 
 [tool.ruff]

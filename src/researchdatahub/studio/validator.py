@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Final, Literal
 
 from researchdatahub.core.models import IntegrityCheckKind, VerticalLevelKind
+from researchdatahub.policy import PolicyEngine, evaluate_download_plan
 from researchdatahub.studio.models import (
     AssertionKind,
     DownloadPlan,
@@ -524,6 +525,7 @@ def validate_plan(
     stage: PlanStage = "confirm",
     storage_probe: StorageProbe | None = None,
     capability_lookup: CapabilityLookup | None = None,
+    policy_engine: PolicyEngine | None = None,
     clock: Callable[[], datetime] | None = None,
 ) -> PlanValidationReport:
     """执行完整校验并返回报告；不修改计划。
@@ -535,6 +537,8 @@ def validate_plan(
     storage_probe:
         默认 ``None`` 表示不检查环境（纯逻辑校验）；API/确认流程应传
         :func:`default_storage_probe`。
+    policy_engine:
+        提供时追加 Policy 硬约束/软建议；硬违规是 ERROR，确认闸门会拒绝。
     """
     if stage not in ("draft", "confirm"):
         raise ValueError(f"unknown stage {stage!r}")
@@ -543,6 +547,8 @@ def validate_plan(
     findings.extend(_validate_structure(plan))
     findings.extend(_validate_capability(plan, stage=stage, capability_lookup=capability_lookup))
     findings.extend(_validate_environment(plan, storage_probe=storage_probe))
+    if policy_engine is not None:
+        findings.extend(_validate_policy(plan, policy_engine))
 
     passed = not any(item.severity is Severity.ERROR for item in findings)
     now = (clock or (lambda: datetime.now(UTC)))()
@@ -553,6 +559,35 @@ def validate_plan(
         findings=findings,
         validated_at=now,
     )
+
+
+def _validate_policy(plan: DownloadPlan, engine: PolicyEngine) -> list[ValidationFinding]:
+    """把 Policy 求值结果翻成校验结论：硬违规 ERROR，软建议 WARNING。"""
+    evaluation = evaluate_download_plan(engine, plan)
+    findings: list[ValidationFinding] = []
+    for violation in evaluation.violations:
+        findings.append(
+            _finding(
+                "policy_violation",
+                (
+                    f"{violation.reason}（policy={violation.policy_id}, "
+                    f"requested={violation.requested}, allowed={violation.allowed}）"
+                ),
+                Severity.ERROR,
+                field=violation.field,
+                hint="按 violations 修正拆分窗口/并发/数据源，或调整策略后重新校验。",
+            )
+        )
+    for advisory in evaluation.advisories:
+        findings.append(
+            _finding(
+                "policy_advisory",
+                str(advisory.get("reason", "policy advisory")),
+                Severity.WARNING,
+                field=str(advisory.get("field", "")) or None,
+            )
+        )
+    return findings
 
 
 def assert_confirmable(report: PlanValidationReport) -> None:

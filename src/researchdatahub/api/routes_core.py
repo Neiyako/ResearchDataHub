@@ -20,6 +20,7 @@ from researchdatahub.api.schemas import (
     DiskCreateDirRequest,
     DiskProbeRequest,
     ProxySettingsRequest,
+    RunStartRequest,
     StorageBrowseRequest,
     StorageCreateRequest,
     StorageMigrateRequest,
@@ -69,6 +70,25 @@ def dashboard(ctx: Context) -> dict[str, object]:
     return dashboard_snapshot(ctx)
 
 
+@router.post("/runs", status_code=201)
+def start_run(body: RunStartRequest, runner: Runner) -> dict[str, object]:
+    """在 API 进程内后台执行一个 Manifest 采集计划。
+
+    调用方（CLI/MCP）在拿到响应后即可结束本轮；执行线程属于独立的 ``rdh-api``
+    进程，关闭调用终端不会中断下载（issue #14）。
+    """
+    handle = runner.start_acquisition_plan(body.plan_id, max_workers=body.max_workers)
+    payload = handle.as_dict()
+    payload.update({"accepted": True, "health": "ok"})
+    return payload
+
+
+@router.get("/runs")
+def list_runs(runner: Runner) -> dict[str, object]:
+    """列出当前 API 进程内的后台执行作业。"""
+    return {"runs": runner.list_runs()}
+
+
 @router.get("/system/workers")
 def workers(ctx: Context, runner: Runner) -> dict[str, object]:
     """执行器与活跃 worker。"""
@@ -104,6 +124,14 @@ def resources(ctx: Context) -> dict[str, object]:
         else 0,
         "process_id": os.getpid(),
     }
+
+
+@router.get("/system/power")
+def power_status() -> dict[str, object]:
+    """下载期间的防休眠/防挂起状态（macOS / Windows / Linux）。"""
+    from researchdatahub.platform.power import describe_keep_awake
+
+    return describe_keep_awake()
 
 
 @router.get("/system/logs")

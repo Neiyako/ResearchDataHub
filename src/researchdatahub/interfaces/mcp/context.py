@@ -176,6 +176,12 @@ class McpContext:
     transports: tuple[TransferExecutor, ...] = field(default_factory=tuple)
     approval_authorizer: PlanApprovalAuthorizer | None = None
     optional: OptionalServices = field(default_factory=OptionalServices)
+    #: 启动时实际使用的配置文件路径；派发后台执行时原样传给 ``rdh-api``。
+    config_path: Path | None = None
+    sources_path: Path | None = None
+    #: 是否允许在 ``submit_acquisition`` 后启动独立 rdh-api 后台执行。
+    #: 单元测试直接构造 McpContext 时为 False，避免测试进程意外拉起真实服务。
+    background_dispatch: bool = False
 
     # -- 便捷属性 --------------------------------------------------------- #
     @property
@@ -321,6 +327,7 @@ def build_context(
             update={"defaults": app_config.defaults.model_copy(update={"storage": storage_config})}
         )
 
+    resolved_sources_path = _resolved_sources_path(sources_path)
     context = McpContext(
         app_config=effective_config,
         sources_config=sources_config,
@@ -337,6 +344,11 @@ def build_context(
             clock=clock,
         ),
         optional=services if services is not None else OptionalServices(),
+        config_path=defaults_path.resolve(),
+        sources_path=(
+            None if resolved_sources_path is None else resolved_sources_path.resolve()
+        ),
+        background_dispatch=os.environ.get("RDH_BACKGROUND_DISPATCH", "1").strip() != "0",
     )
     _ensure_approval_table(context)
     return context
@@ -393,6 +405,17 @@ def _load_sources_config(explicit: str | Path | None) -> SourcesLoadResult | Non
     else:
         return None
     return load_sources_isolated(candidate)
+
+
+def _resolved_sources_path(explicit: str | Path | None) -> Path | None:
+    """启动时实际使用的 sources 路径（用于把同一份配置传给后台 rdh-api）。"""
+    if explicit is not None:
+        return Path(explicit)
+    if LOCAL_SOURCES_PATH.is_file():
+        return LOCAL_SOURCES_PATH
+    if DEFAULT_SOURCES_PATH.is_file():
+        return DEFAULT_SOURCES_PATH
+    return None
 
 
 def _ensure_approval_table(context: McpContext) -> None:

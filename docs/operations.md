@@ -1,19 +1,23 @@
 # 运维手册（Operations）
 
-面向"每天真的在跑采集"的人。所有命令都已在仓库根实测；输出与退出码是契约的一部分。
+面向"每天真的在跑采集"的人。命令名与退出码是契约的一部分。
 
 ---
 
 ## 1. 首次部署（5 分钟）
 
 ```bash
+# 推荐：一键安装（创建 .venv、装依赖、初始化状态根）
+./scripts/install.sh              # Windows: .\scripts\install.ps1
+
+# 或手动：
 python3.12 -m venv .venv && . .venv/bin/activate
-pip install -e ".[sci,cds]"        # sci=NetCDF 检查；cds=CDS 通道
+pip install -e ".[mcp,sci,cds]"    # mcp=MCP Server；sci=NetCDF 检查；cds=CDS 通道
 cp configs/sources.example.yaml configs/sources.yaml   # 已被 .gitignore 忽略
 export CDSAPI_KEY="<your-token>"   # 只有走 CDS 才需要
-rdh config validate                # 必须 PASS（退出码 0）
-rdh db init                        # 建库 + 建 raw/staging/quarantine/temp/archive
-rdh db status                      # 确认 journal_mode=wal、foreign_keys=on
+rdh config validate
+rdh init                           # 建库 + 建 raw/staging/quarantine/temp/archive
+rdh status                         # 确认 journal_mode=wal、foreign_keys=on
 ```
 
 **目录规划**：`storage.root` 指向**外置 SSD** 时请写绝对路径（如
@@ -108,4 +112,4 @@ rdh report generate <request_id>   # 报告会列出失败/未完成/隔离
 ## 8. 相关文档
 
 [架构](architecture.md) · [配置](configuration.md) · [恢复](recovery.md) ·
-[完整性](data-integrity.md) · [工程报告](engineering-report.md)
+[完整性](data-integrity.md) · [Agent 部署](agents/overview.md)

@@ -1,6 +1,6 @@
 """工具 schema 与目录的一致性测试。
 
-这些断言保护的是**外部契约**：``tools/list`` 返回的 18 个工具名、``inputSchema`` 形状与
+这些断言保护的是**外部契约**：``tools/list`` 返回的工具名、``inputSchema`` 形状与
 错误码表，都是 Agent 会依赖的东西，不能因为一次重构改变。
 """
 
@@ -42,12 +42,36 @@ EXPECTED_TOOLS = (
     "get_route_status",
     "verify_dataset",
     "get_manifest",
+    "recall_workspace_memory",
+    "remember_workspace_memory",
+    "rdh_agent_bootstrap",
+    "rdh_agent_manifest",
+    "rdh_agent_instructions",
+    "rdh_agent_skills_list",
+    "rdh_agent_skills_get",
+    "rdh_agent_environment",
+    "rdh_agent_compatibility",
+    "rdh_agent_health",
+    "rdh_profile_search",
+    "rdh_profile_inspect",
+    "rdh_profile_create",
+    "rdh_profile_update",
+    "rdh_profile_validate",
+    "rdh_profile_version",
+    "rdh_research_resolve",
+    "rdh_research_validate",
+    "rdh_research_inspect",
+    "rdh_research_update",
+    "rdh_policy_list",
+    "rdh_policy_inspect",
+    "rdh_policy_evaluate",
+    "rdh_plan_validate",
 )
 
 
-def test_exactly_the_18_required_tools() -> None:
+def test_exactly_the_required_tools() -> None:
     assert TOOL_NAMES == EXPECTED_TOOLS
-    assert len(TOOL_NAMES) == 18
+    assert len(TOOL_NAMES) == 42
 
 
 def test_every_tool_has_a_handler_and_vice_versa() -> None:
@@ -95,7 +119,7 @@ def test_submit_acquisition_requires_plan_id_and_token() -> None:
 
 def test_tools_list_payload_matches_schema() -> None:
     payload = build_tool_list()
-    assert len(payload) == 18
+    assert len(payload) == 42
     by_name = {item["name"]: item for item in payload}
     assert set(by_name) == set(EXPECTED_TOOLS)
     for item in payload:

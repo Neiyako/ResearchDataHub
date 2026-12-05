@@ -40,6 +40,7 @@ __all__ = [
     "build_transports",
     "load_context",
     "open_repository",
+    "resolve_sources_path",
 ]
 
 DEFAULT_DEFAULTS_PATH: Path = Path("configs/defaults.yaml")
@@ -47,7 +48,7 @@ DEFAULT_SOURCES_PATH: Path = Path("configs/sources.example.yaml")
 LOCAL_SOURCES_PATH: Path = Path("configs/sources.yaml")
 
 
-def _resolve_sources_path(explicit: Path | None) -> Path:
+def resolve_sources_path(explicit: Path | None) -> Path:
     """选择数据源配置文件：显式 > 本地 `sources.yaml` > 示例文件。"""
     if explicit is not None:
         return explicit
@@ -114,7 +115,7 @@ def load_context(
     sources_config = None
     sources_errors: dict[str, str] = {}
     if with_sources:
-        chosen_sources = _resolve_sources_path(sources_path)
+        chosen_sources = resolve_sources_path(sources_path)
         if not chosen_sources.is_file():
             raise ConfigError(
                 f"数据源配置文件不存在：{chosen_sources}",
@@ -146,6 +147,13 @@ def load_context(
     root = Path(app_config.defaults.storage.root).expanduser()
     if storage_root is not None:
         root = Path(storage_root).expanduser()
+        # ``--root`` 必须同时改写 ``app_config.defaults.storage.root``：任务执行、恢复与
+        # 交付路径都直接读这份配置，只改 ``CliContext.storage_root`` 会让 Manifest 与
+        # 正式文件落在两个不同的根（issue #9）。
+        storage = app_config.defaults.storage.model_copy(update={"root": str(root)})
+        app_config = app_config.model_copy(
+            update={"defaults": app_config.defaults.model_copy(update={"storage": storage})}
+        )
     return CliContext(
         app_config=app_config,
         sources_config=sources_config,

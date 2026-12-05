@@ -16,7 +16,7 @@
    * 从 ``src/researchdatahub/interfaces/mcp/schemas/catalog.py`` 读出 ``TOOL_CATALOG`` 里的
      工具名（不 import 包，只用正则，避免依赖安装状态）；
    * 扫描每个 SKILL.md 正文里形如 ``tool_name(...)`` / ``` `tool_name` ``` 的标识符，
-     若某个标识符是"疑似工具名"（在 MCP 工具名字母表里的蛇形标识）但不在 18 个工具里，判失败。
+     若某个标识符是"疑似工具名"（在 MCP 工具名字母表里的蛇形标识）但不在工具目录里，判失败。
 
 用法::
 
@@ -169,7 +169,7 @@ def _try_yaml(text: str) -> tuple[dict[str, object] | None, str | None]:
 
 
 def catalog_tool_names() -> set[str]:
-    """从 catalog.py 里抠出 18 个工具名（不 import，避免依赖安装状态）。"""
+    """从 catalog.py 里抠出全部工具名（不 import，避免依赖安装状态）。"""
     text = CATALOG.read_text(encoding="utf-8")
     return set(_CATALOG_NAME.findall(text))
 
@@ -230,7 +230,7 @@ def check_frontmatter(path: Path, *, strict_text: bool) -> list[str]:
 
 
 def check_tool_names(path: Path, tools: set[str]) -> list[str]:
-    """正文里出现的疑似工具名，必须属于 18 个工具（代码块内不检查）。"""
+    """正文里出现的疑似工具名，必须属于工具目录（代码块内不检查）。"""
     _front, body, error = _frontmatter_and_body(path)
     if error is not None:
         return [error]
@@ -273,11 +273,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[ERROR] catalog not found: {CATALOG}", file=sys.stderr)
             return 2
         tools = catalog_tool_names()
-        if len(tools) != 18:
-            print(
-                f"[ERROR] expected 18 tools in catalog, parsed {len(tools)}: {sorted(tools)}",
-                file=sys.stderr,
-            )
+        if not tools:
+            print("[ERROR] catalog parser found no tools", file=sys.stderr)
             return 2
 
     failures = 0

@@ -28,6 +28,7 @@ __all__ = [
     "ProviderFromPresetRequest",
     "ProviderUpdateRequest",
     "RouteQualifyRequest",
+    "RunStartRequest",
     "SourcePauseRequest",
     "StorageBrowseRequest",
     "StorageCreateRequest",
@@ -149,6 +150,13 @@ class JobCreateRequest(_Body):
 
     plan_id: str = Field(min_length=2, max_length=64)
     run_now: bool = True
+    max_workers: int | None = Field(default=None, ge=1, le=64)
+
+
+class RunStartRequest(_Body):
+    """在 API 进程内后台执行一个 Manifest 采集计划（CLI/MCP 派发交接）。"""
+
+    plan_id: str = Field(min_length=2, max_length=128)
     max_workers: int | None = Field(default=None, ge=1, le=64)
 
 

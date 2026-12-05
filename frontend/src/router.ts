@@ -9,6 +9,11 @@ const routes = [
     name: 'download-detail',
     component: () => import('./views/TaskDetailView.vue')
   },
+  {
+    path: '/system',
+    name: 'system',
+    component: () => import('./views/SystemView.vue')
+  },
   { path: '/:pathMatch(.*)*', redirect: '/downloads' }
 ]
 
