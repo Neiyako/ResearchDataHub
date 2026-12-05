@@ -23,7 +23,11 @@ from fastapi import APIRouter, Depends
 from researchdatahub.api.context import AppContext
 from researchdatahub.api.deps import get_context
 from researchdatahub.api.local_auth import key_path, load_local_api_key
-from researchdatahub.api.source_setup import SOURCE_PRESETS, preset_status
+from researchdatahub.api.source_setup import (
+    SOURCE_PRESETS,
+    preset_status,
+    source_credentials_ready,
+)
 from researchdatahub.chat.service import ChatService
 
 __all__ = ["router"]
@@ -51,6 +55,14 @@ def setup_status(ctx: AppContext = Context) -> dict[str, object]:
             configured=ctx.sources_config is not None,
             configured_ids=configured_ids,
             error=ctx.sources_error,
+            credentials_ready=source_credentials_ready(
+                preset,
+                (
+                    ctx.sources_config.sources.get(preset.source_id)
+                    if ctx.sources_config is not None
+                    else None
+                ),
+            ),
         )
         for preset in SOURCE_PRESETS
     ]

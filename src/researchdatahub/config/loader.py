@@ -27,6 +27,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NoReturn, cast
 
@@ -38,6 +39,7 @@ from researchdatahub.config.models import (
     ConfigFileKind,
     ConfigKind,
     FileValidation,
+    SourceConfig,
     SourcesConfig,
     ValidationResult,
 )
@@ -45,11 +47,13 @@ from researchdatahub.core.errors import ConfigError
 
 __all__ = [
     "EnvResolver",
+    "SourcesLoadResult",
     "detect_config_kind",
     "load_config",
     "load_defaults",
     "load_raw_config",
     "load_sources",
+    "load_sources_isolated",
     "resolve_env_refs",
     "validate_config_files",
 ]
@@ -464,6 +468,89 @@ def load_sources(path: str | Path) -> SourcesConfig:
     return _validate_sources(
         SourcesConfig, {ConfigKind.SOURCES.top_level_key: section}, path=file_path
     )
+
+
+@dataclass(frozen=True)
+class SourcesLoadResult:
+    """按数据源隔离加载的结果。
+
+    ``config`` 只包含**成功加载**的数据源；``errors`` 是失败源的
+    ``source_id -> 原因``（原因只含变量名，不含值）；``error`` 是文件级错误
+    （文件缺失、YAML 语法错、顶层结构不符）。
+    """
+
+    config: SourcesConfig | None
+    errors: dict[str, str] = field(default_factory=dict)
+    error: str | None = None
+
+    @property
+    def failed_ids(self) -> list[str]:
+        """加载失败的数据源 ID（排序后）。"""
+        return sorted(self.errors)
+
+
+def load_sources_isolated(
+    path: str | Path, *, environ: Mapping[str, str] | None = None
+) -> SourcesLoadResult:
+    """逐个数据源加载：**一个源失败不影响其它源**。
+
+    为什么需要它
+    ------------
+    :func:`load_sources` 是全有或全无的：只要 CDS 的 ``env:CDSAPI_KEY`` 没设置，
+    整份配置就加载失败，NCAR 也跟着不可用、计划与下载全部停摆。运行时需要的是
+    隔离——缺 CDS 凭据只让 CDS 不可用，其它源照常工作，界面按源报告原因。
+
+    ``enabled: false`` 的源不参与展开：停用的源不应该因为它依赖的环境变量而报错。
+
+    文件级错误（缺失 / YAML 语法 / 顶层结构）仍然抛不动——那属于整份配置坏掉，
+    继续加载没有意义，会以 ``error`` 形式返回。
+    """
+    file_path = Path(path)
+    try:
+        document = _check_root_mapping(_read_yaml_document(file_path), path=file_path)
+        actual = detect_config_kind(document, path=file_path)
+        if actual is not ConfigKind.SOURCES:
+            _fail(
+                f"{_origin(file_path)} looks like a '{actual.value}' file but a "
+                f"'{ConfigKind.SOURCES.value}' file was expected",
+                path=file_path,
+                expected=ConfigKind.SOURCES.value,
+                actual=actual.value,
+                reason="kind_mismatch",
+            )
+        raw_section = _require_section(document, ConfigKind.SOURCES, path=file_path)
+    except ConfigError as exc:
+        return SourcesLoadResult(None, {}, exc.message)
+
+    resolver = _default_resolver(environ)
+    loaded: dict[str, SourceConfig] = {}
+    errors: dict[str, str] = {}
+    top_key = ConfigKind.SOURCES.top_level_key
+    for raw_id, raw_body in raw_section.items():
+        source_id = str(raw_id)
+        disabled = isinstance(raw_body, Mapping) and raw_body.get("enabled") is False
+        if disabled:
+            continue
+        try:
+            expanded = resolver.expand(
+                raw_body, path=file_path, location=f"{top_key}.{source_id}"
+            )
+            validated = _validate_sources(
+                SourcesConfig, {top_key: {source_id: expanded}}, path=file_path
+            )
+        except ConfigError as exc:
+            errors[source_id] = exc.message
+            continue
+        loaded[source_id] = validated.sources[source_id]
+
+    if not loaded:
+        reason = (
+            "没有可用的数据源：所有已启用的源都加载失败"
+            if errors
+            else "没有可用的数据源：配置里没有已启用的源"
+        )
+        return SourcesLoadResult(None, errors, reason)
+    return SourcesLoadResult(SourcesConfig(sources=loaded), errors, None)
 
 
 # --------------------------------------------------------------------------- #

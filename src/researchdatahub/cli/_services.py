@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import sys
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -81,6 +81,8 @@ class CliContext:
     sources_config: SourcesConfig | None
     storage_root: Path
     db_target: DbTarget
+    #: 单个数据源加载失败的原因（source_id → 不含密钥的说明）；其它源照常工作。
+    sources_errors: dict[str, str] = field(default_factory=dict)
 
 
 def load_context(
@@ -104,12 +106,13 @@ def load_context(
     ConfigError
         配置文件缺失、校验失败或环境变量未设置。
     """
-    from researchdatahub.config.loader import load_defaults, load_sources
+    from researchdatahub.config.loader import load_defaults, load_sources_isolated
     from researchdatahub.manifest.cli_service import resolve_db_target
 
     defaults_path = DEFAULT_DEFAULTS_PATH if config_path is None else config_path
     app_config = load_defaults(defaults_path)
     sources_config = None
+    sources_errors: dict[str, str] = {}
     if with_sources:
         chosen_sources = _resolve_sources_path(sources_path)
         if not chosen_sources.is_file():
@@ -117,7 +120,23 @@ def load_context(
                 f"数据源配置文件不存在：{chosen_sources}",
                 detail={"path": str(chosen_sources)},
             )
-        sources_config = load_sources(chosen_sources)
+        # 按源隔离：缺一个源的凭据只让该源不可用，其它源照常规划/下载。
+        loaded = load_sources_isolated(chosen_sources)
+        if loaded.config is None:
+            raise ConfigError(
+                loaded.error or "没有可用的数据源配置",
+                detail={"path": str(chosen_sources), "sources_errors": loaded.errors},
+            )
+        sources_config = loaded.config
+        sources_errors = dict(loaded.errors)
+        if sources_errors:
+            failed = "; ".join(
+                f"{source_id}: {reason}" for source_id, reason in sorted(sources_errors.items())
+            )
+            print(
+                f"[提示] 以下数据源配置加载失败，已跳过；其它源照常工作：{failed}",
+                file=sys.stderr,
+            )
     target = resolve_db_target(defaults_path=defaults_path, storage_root=storage_root)
     if not target.db_path.parent.is_dir() or not target.db_path.is_file():
         raise ConfigError(
@@ -132,6 +151,7 @@ def load_context(
         sources_config=sources_config,
         storage_root=root.resolve(strict=False),
         db_target=target,
+        sources_errors=sources_errors,
     )
 
 

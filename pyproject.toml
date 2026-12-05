@@ -47,6 +47,8 @@ dependencies = [
 [project.optional-dependencies]
 # CDS 模式数据（ERA5 的 Copernicus 访问路径）需要 cdsapi。
 cds = ["cdsapi>=0.7"]
+# Google Earth Engine Export 任务需要官方 ee 客户端（同时安装 google-auth）。
+gee = ["earthengine-api>=0.1.380"]
 # 科学数据检查（能力：NetCDF 可打开性、变量存在性、时间覆盖）需要 xarray 栈。
 sci = ["xarray>=2024.3", "netCDF4>=1.6"]
 # MCP Server（面向外部 AI Coding Agent 的唯一正式执行接口）使用官方 MCP Python SDK 的

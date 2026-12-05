@@ -230,7 +230,9 @@ def cleanup_files(
             "bytes": total_bytes,
             "targets": targets[:50],
             "skipped_active": skipped_active,
-            "message": f"将删除 {len(targets)} 个文件（{total_bytes} 字节）{note}。确认后不可恢复。",
+            "message": (
+                f"将删除 {len(targets)} 个文件（{total_bytes} 字节）{note}。确认后不可恢复。"
+            ),
         }
     removed: list[str] = []
     failed: list[str] = []

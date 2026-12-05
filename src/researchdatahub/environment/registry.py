@@ -266,14 +266,14 @@ _NCAR = ProviderRequirements(
     endpoints=[
         EndpointRequirement(
             name="rda-web",
-            url="https://rda.ucar.edu/",
+            url="https://gdex.ucar.edu/",
             method="HEAD",
             required=True,
-            purpose="RDA 门户可达性（GDEX 目录查询的前置条件）",
+            purpose="GDEX 数据门户可达性（旧门户 rda.ucar.edu 可能返回 503）",
         ),
         EndpointRequirement(
             name="rda-datasets-api",
-            url="https://rda.ucar.edu/api/datasets/ds633.0",
+            url="https://gdex.ucar.edu/api/datasets/d633000/groups/",
             method="GET",
             required=True,
             purpose="GDEX RDA Datasets API：RDH 用它在发现阶段查数据集元数据",

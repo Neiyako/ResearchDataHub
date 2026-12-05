@@ -17,7 +17,7 @@ from typing import Any
 
 from researchdatahub.api.approvals import ApprovalStore
 from researchdatahub.benchmark.service import BenchmarkService
-from researchdatahub.config.loader import load_defaults, load_sources
+from researchdatahub.config.loader import load_defaults, load_sources_isolated
 from researchdatahub.config.models import AppConfig, SourcesConfig
 from researchdatahub.core.errors import RdhError
 from researchdatahub.manifest.cli_service import DbTarget, resolve_db_target
@@ -91,6 +91,9 @@ class AppContext:
     route_registry: RouteExperienceRegistry | None = None
     sources_config: SourcesConfig | None = None
     sources_error: str | None = None
+    #: 单个数据源加载失败的原因（source_id → 不含密钥的说明）。缺一个源的凭据
+    #: 只让该源不可用，其余源照常工作。
+    sources_errors: dict[str, str] = field(default_factory=dict)
     adapter_override: Sequence[Any] | None = None
     transport_override: Sequence[Any] | None = None
     extras: dict[str, Any] = field(default_factory=dict)
@@ -348,6 +351,9 @@ class AppContext:
             "ai_home": str(self.ai_home),
             "sources_ready": self.sources_config is not None,
             "sources_error": self.sources_error,
+            # 单源故障不影响整体就绪；界面按源提示，而不是整段停摆。
+            "sources_errors": dict(self.sources_errors),
+            "sources_degraded": sorted(self.sources_errors),
             "schema_version": version,
         }
 
@@ -393,12 +399,20 @@ def build_context(settings: AppSettings | None = None) -> AppContext:
 
     sources_config: SourcesConfig | None = None
     sources_error: str | None = None
+    sources_errors: dict[str, str] = {}
     sources_path = resolved.sources_path or _default_sources_path()
     if sources_path is not None and sources_path.is_file():
-        try:
-            sources_config = load_sources(sources_path)
-        except RdhError as exc:
-            sources_error = f"{exc.message}"
+        # 按源隔离：一个源的凭据缺失不能拖垮其它源（否则 CDS 缺 key 会让 NCAR 也不可用）。
+        loaded = load_sources_isolated(sources_path)
+        sources_config = loaded.config
+        sources_error = loaded.error
+        sources_errors = dict(loaded.errors)
+        if sources_errors:
+            _LOG.warning(
+                "部分数据源配置不可用（其它源照常工作）：%s",
+                ", ".join(loaded.failed_ids),
+            )
+        if sources_error is not None:
             _LOG.warning("数据源配置加载失败：%s", sources_error)
     else:
         sources_error = "未找到 sources.yaml / sources.example.yaml"
@@ -418,6 +432,7 @@ def build_context(settings: AppSettings | None = None) -> AppContext:
         route_registry=route_registry,
         sources_config=sources_config,
         sources_error=sources_error,
+        sources_errors=sources_errors,
     )
     # 工具需要完整的 AppContext；在构造完成后注入，避免装配期循环依赖。
     from researchdatahub.api.toolbox import LocalToolbox

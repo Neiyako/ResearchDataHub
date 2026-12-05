@@ -230,6 +230,15 @@ def create_server(context: McpContext | None) -> Any:
             "再 validate_request + estimate_acquisition 估算规模，"
             "然后 create_execution_plan 获取 approval_token，"
             "最后 submit_acquisition 提交。所有返回都是 {ok,data,error,meta} 信封。"
+            "派发即停：submit_acquisition 成功后立即结束本轮，不轮询、不等待下载完成；"
+            "把 plan_id 与进度查看方式交给用户，等待用户下一次要求。"
+            "选源与拆分硬规则（实测 2026-11-30）：小区域/单月/要立即开始→NCAR；"
+            "整年/多变量/可等待/要官方权威版本→CDS。"
+            "CDS 单请求上限≈6天×24时次×全层（约5328场/0.2GB），超过即 403 cost limits，"
+            "必须按变量×≤6天块拆分；"
+            "NCAR NCSS 单请求上限≈6小时×全层（约222场/8MB），必须按≤6小时窗口拆分，并发≤2；"
+            "NCAR 默认不探测（probe_size=false）：HEAD 与 GET 成本相同，直接生成下载任务。"
+            "NCAR 全天30MB请求不稳定（500/SSL），整文件下载带宽不可用。"
         ),
         on_list_tools=on_list_tools,
         on_call_tool=on_call_tool,

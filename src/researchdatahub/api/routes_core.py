@@ -26,7 +26,12 @@ from researchdatahub.api.schemas import (
     StorageSettingsRequest,
     StorageValidateRequest,
 )
-from researchdatahub.api.source_setup import SOURCE_PRESETS, preset_status, probe_endpoint
+from researchdatahub.api.source_setup import (
+    SOURCE_PRESETS,
+    preset_status,
+    probe_endpoint,
+    source_credentials_ready,
+)
 from researchdatahub.api.views import dashboard_snapshot
 from researchdatahub.benchmark.service import BenchmarkRequest
 from researchdatahub.core.errors import RdhError
@@ -159,25 +164,42 @@ def test_proxy(ctx: Context) -> dict[str, object]:
 def sources_setup(ctx: Context) -> dict[str, object]:
     """三个预置入口（NCAR / CDS / GEE）的配置状态与下一步指引。"""
     configured_ids = set(ctx.sources_config.sources) if ctx.sources_config else set()
-    return {
-        "sources": [
+    items = []
+    for preset in SOURCE_PRESETS:
+        config = (
+            ctx.sources_config.sources.get(preset.source_id)
+            if ctx.sources_config is not None
+            else None
+        )
+        item = dict(
             preset_status(
                 preset,
                 configured=ctx.sources_config is not None,
                 configured_ids=configured_ids,
                 error=ctx.sources_error,
+                credentials_ready=source_credentials_ready(preset, config),
             )
-            for preset in SOURCE_PRESETS
-        ]
-    }
+        )
+        # 单源加载失败（例如 CDS 缺 CDSAPI_KEY）只标这一行，不影响其它源。
+        reason = ctx.sources_errors.get(preset.source_id)
+        if reason is not None:
+            item.update(status="CONFIG_ERROR", status_label="配置错误", next_action=reason)
+        items.append(item)
+    return {"sources": items, "config_errors": dict(ctx.sources_errors)}
 
 
 @router.post("/sources/setup/{source_id}/test")
-def test_source_setup(source_id: str) -> dict[str, object]:
+def test_source_setup(source_id: str, ctx: Context) -> dict[str, object]:
     """对预置端点发一次 GET，只判断连通性（不代表认证或数据权限）。"""
     preset = next((item for item in SOURCE_PRESETS if item.source_id == source_id), None)
     if preset is None:
         raise RdhError("unknown source", detail={"source_id": source_id})
+    config = (
+        ctx.sources_config.sources.get(preset.source_id)
+        if ctx.sources_config is not None
+        else None
+    )
+    credentials_ready = source_credentials_ready(preset, config)
     if not preset.implemented:
         return {
             "source_id": source_id,
@@ -185,11 +207,13 @@ def test_source_setup(source_id: str) -> dict[str, object]:
             "latency_ms": None,
             "http_status": None,
             "probed": False,
+            "credentials_ready": credentials_ready,
         }
     result = probe_endpoint(preset.probe_url)
     return {
         "source_id": source_id,
         "probed": True,
+        "credentials_ready": credentials_ready,
         **result,
         "hint": "连通性不代表认证或数据访问权限；认证需用真实请求验证。",
     }

@@ -75,4 +75,6 @@ def describe_source_status(ctx: AppContext) -> dict[str, Any]:
         "sources": items,
         "config_ready": ctx.sources_config is not None,
         "config_error": ctx.sources_error,
+        # 按源隔离：某个源缺凭据时，这里只有它一条错误，其它源照常运行。
+        "config_errors": dict(ctx.sources_errors),
     }

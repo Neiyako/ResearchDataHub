@@ -88,6 +88,7 @@ class QuickDownload:
         self.stop_event = stop_event
 
     def as_dict(self) -> dict[str, object]:
+        """返回可 JSON 序列化的状态视图。"""
         return {
             "request_id": self.request_id,
             "plan_id": self.plan_id,
