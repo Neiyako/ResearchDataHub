@@ -120,19 +120,13 @@ class ChatService:
                 else None
             ),
             "preset": preset.preset_id if preset else None,
-            "capabilities": describe_capabilities(
-                config, preset.capabilities if preset else None
-            ),
+            "capabilities": describe_capabilities(config, preset.capabilities if preset else None),
             "providers": [
-                dict(
-                    public_view(item, has_secret=providers.has_secret(item.provider_id))
-                )
+                dict(public_view(item, has_secret=providers.has_secret(item.provider_id)))
                 for item in providers.list_all()
             ],
             "tools": [spec.name for spec in toolbox.specs],
-            "secret_backend": "keyring"
-            if self._secret_backend().startswith("keyring")
-            else "file",
+            "secret_backend": "keyring" if self._secret_backend().startswith("keyring") else "file",
         }
 
     # -- 流式对话 -------------------------------------------------------- #
@@ -154,12 +148,9 @@ class ChatService:
 
         chosen_model = self._resolve_model(config, payload.get("model"), model)
         preset = self._preset_for(config)
-        capabilities = merge_capabilities(
-            config.protocol, preset.capabilities if preset else None
-        )
+        capabilities = merge_capabilities(config.protocol, preset.capabilities if preset else None)
         stream_id = (
-            f"msg_{chosen_model}_"
-            f"{abs(hash((config.provider_id, chosen_model))) & 0xFFFFFF:06x}"
+            f"msg_{chosen_model}_{abs(hash((config.provider_id, chosen_model))) & 0xFFFFFF:06x}"
         )
 
         try:
@@ -259,9 +250,7 @@ class ChatService:
                 excerpts.append(f"【附件 {names.get(file_id, file_id)}】\n{excerpt}")
         if excerpts and history:
             # 文本类附件的正文追加到最后一条用户消息里（官方 Files API 的等价物）。
-            history[-1]["content"] = (
-                str(history[-1]["content"]) + "\n\n" + "\n\n".join(excerpts)
-            )
+            history[-1]["content"] = str(history[-1]["content"]) + "\n\n" + "\n\n".join(excerpts)
         return system, history, file_ids
 
     def _ensure_attachments(self, file_ids: Sequence[str]) -> None:

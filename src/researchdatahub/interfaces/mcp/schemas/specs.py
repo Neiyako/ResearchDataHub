@@ -457,9 +457,7 @@ RDH_PROFILE_INSPECT_SCHEMA: Final[Schema] = _object(
     required=["profile_id"],
 )
 
-RDH_PROFILE_CREATE_SCHEMA: Final[Schema] = _object(
-    {"profile": _PAYLOAD}, required=["profile"]
-)
+RDH_PROFILE_CREATE_SCHEMA: Final[Schema] = _object({"profile": _PAYLOAD}, required=["profile"])
 
 RDH_PROFILE_UPDATE_SCHEMA: Final[Schema] = _object(
     {
@@ -507,8 +505,7 @@ RDH_RESEARCH_RESOLVE_SCHEMA: Final[Schema] = _object(
         "overrides": {
             **_PAYLOAD,
             "description": (
-                "当前任务的显式指令（优先级最高），"
-                '如 {"temporal": {"years": [2010]}}。'
+                '当前任务的显式指令（优先级最高），如 {"temporal": {"years": [2010]}}。'
             ),
         },
     }

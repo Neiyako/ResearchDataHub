@@ -101,9 +101,7 @@ def probe_plan_routes(ctx: AppContext, plan_id: str) -> list[dict[str, object]]:
 class _MeasuredProbe:
     """健康检查 + 真实小文件基准；基准失败时不授予资格。"""
 
-    def __init__(
-        self, inner: ConnectivityProbe, *, benchmark_url: str, max_bytes: int
-    ) -> None:
+    def __init__(self, inner: ConnectivityProbe, *, benchmark_url: str, max_bytes: int) -> None:
         self._inner = inner
         self._url = benchmark_url
         self._max_bytes = max_bytes

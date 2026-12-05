@@ -95,9 +95,7 @@ def save_proxy_settings(home: Path, *, mode: Mode, url: str | None) -> ProxySett
             raise ConfigError("manual proxy mode requires a url")
         parts = urlsplit(url)
         if parts.scheme not in {"http", "https", "socks5", "socks5h"}:
-            raise ConfigError(
-                "unsupported proxy scheme", detail={"scheme": parts.scheme}
-            )
+            raise ConfigError("unsupported proxy scheme", detail={"scheme": parts.scheme})
         if not parts.hostname:
             raise ConfigError("proxy url has no host")
     directory = Path(home)

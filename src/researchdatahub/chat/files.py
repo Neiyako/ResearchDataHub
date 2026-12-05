@@ -32,9 +32,35 @@ _MAX_TOTAL_BYTES: Final = 512 * 1024 * 1024
 _TEXT_EXCERPT_LIMIT: Final = 20_000
 _TEXT_SUFFIXES: Final = frozenset(
     {
-        ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", ".yaml", ".yml",
-        ".toml", ".ini", ".cfg", ".log", ".py", ".ts", ".tsx", ".js", ".jsx", ".go",
-        ".rs", ".java", ".c", ".h", ".cpp", ".sh", ".sql", ".nc.meta", ".xml", ".html",
+        ".txt",
+        ".md",
+        ".markdown",
+        ".csv",
+        ".tsv",
+        ".json",
+        ".jsonl",
+        ".yaml",
+        ".yml",
+        ".toml",
+        ".ini",
+        ".cfg",
+        ".log",
+        ".py",
+        ".ts",
+        ".tsx",
+        ".js",
+        ".jsx",
+        ".go",
+        ".rs",
+        ".java",
+        ".c",
+        ".h",
+        ".cpp",
+        ".sh",
+        ".sql",
+        ".nc.meta",
+        ".xml",
+        ".html",
     }
 )
 

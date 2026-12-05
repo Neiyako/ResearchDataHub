@@ -130,9 +130,7 @@ def _matches_event(event: object, plan_id: str | None) -> bool:
     return getattr(event, "plan_id", None) == plan_id
 
 
-async def _send_events(
-    websocket: WebSocket, bus: object, events: list[dict[str, object]]
-) -> None:
+async def _send_events(websocket: WebSocket, bus: object, events: list[dict[str, object]]) -> None:
     frame = {
         "type": "events",
         "seq": getattr(bus, "sequence", 0),
@@ -167,9 +165,7 @@ def _build_payload(context: AppContext, plan_id: str | None, bus: object) -> dic
         live: dict[str, dict[str, object]] = getattr(bus, "live_snapshot", lambda: {})()
         if plan_id is not None:
             live = {
-                task_id: state
-                for task_id, state in live.items()
-                if state.get("plan_id") == plan_id
+                task_id: state for task_id, state in live.items() if state.get("plan_id") == plan_id
             }
         return {
             "type": "snapshot",

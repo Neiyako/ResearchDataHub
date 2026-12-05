@@ -50,9 +50,7 @@ class _SourceRow:
     error: str | None = None
 
 
-def _rows_from_sources(
-    loaded: SourcesConfig, errors: Mapping[str, str]
-) -> list[_SourceRow]:
+def _rows_from_sources(loaded: SourcesConfig, errors: Mapping[str, str]) -> list[_SourceRow]:
     """把加载结果（成功的源 + 失败的源）转换为表格行。"""
     rows = [
         _SourceRow(

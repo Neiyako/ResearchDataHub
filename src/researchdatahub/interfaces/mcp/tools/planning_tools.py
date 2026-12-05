@@ -363,17 +363,13 @@ def _build_plan(
 # --------------------------------------------------------------------------- #
 def plan_validate(context: McpContext, arguments: Mapping[str, Any]) -> dict[str, Any]:
     """加载需求 → 生成计划 → Policy 校验；**不写库、不发令牌**。"""
-    args = coerce_arguments(
-        "rdh_plan_validate", arguments, _fields(RDH_PLAN_VALIDATE_SCHEMA)
-    )
+    args = coerce_arguments("rdh_plan_validate", arguments, _fields(RDH_PLAN_VALIDATE_SCHEMA))
     split = optional_str(args, "split_granularity", default="auto")
     probe_size = optional_bool(args, "probe_size", default=False)
     request, warnings = _load_request(args, tool="rdh_plan_validate")
     plan = _build_plan(context, request=request, split=split)
     engine = build_engine(context.storage_root)
-    evaluation = evaluate_acquisition_plan(
-        engine, plan, request=request, probe_size=probe_size
-    )
+    evaluation = evaluate_acquisition_plan(engine, plan, request=request, probe_size=probe_size)
     return {
         "status": evaluation.status,
         "plan": _plan_payload(plan),

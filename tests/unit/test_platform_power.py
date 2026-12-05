@@ -65,9 +65,7 @@ def test_release_is_idempotent() -> None:
 
 
 def test_unavailable_backend_is_reported_without_faking_success() -> None:
-    manager = power.KeepAwakeManager(
-        backend_factory=lambda: _BrokenBackend(), disabled=False
-    )
+    manager = power.KeepAwakeManager(backend_factory=lambda: _BrokenBackend(), disabled=False)
 
     lease = manager.acquire()
     status = manager.status()

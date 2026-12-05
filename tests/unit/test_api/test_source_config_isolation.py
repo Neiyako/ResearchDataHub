@@ -173,9 +173,7 @@ sources:
     assert set(result.errors) == {"cds"}
 
 
-def test_file_level_error_is_not_hidden(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_file_level_error_is_not_hidden(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     bad = tmp_path / "bad.yaml"
     bad.write_text("sources: [not-a-mapping]\n", encoding="utf-8")
     result = load_sources_isolated(bad)

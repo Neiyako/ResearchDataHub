@@ -28,9 +28,7 @@ def _fields(schema: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(str(key) for key in properties) if isinstance(properties, Mapping) else ()
 
 
-def recall_workspace_memory(
-    context: McpContext, arguments: Mapping[str, Any]
-) -> dict[str, Any]:
+def recall_workspace_memory(context: McpContext, arguments: Mapping[str, Any]) -> dict[str, Any]:
     """检索本工作区的历史失败与最优路径。"""
     args = coerce_arguments(
         "recall_workspace_memory", arguments, _fields(RECALL_WORKSPACE_MEMORY_SCHEMA)
@@ -50,9 +48,7 @@ def recall_workspace_memory(
     }
 
 
-def remember_workspace_memory(
-    context: McpContext, arguments: Mapping[str, Any]
-) -> dict[str, Any]:
+def remember_workspace_memory(context: McpContext, arguments: Mapping[str, Any]) -> dict[str, Any]:
     """写入一条工作区记忆（不写凭据）。"""
     args = coerce_arguments(
         "remember_workspace_memory", arguments, _fields(REMEMBER_WORKSPACE_MEMORY_SCHEMA)

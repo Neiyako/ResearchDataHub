@@ -23,9 +23,7 @@ def test_root_override_updates_storage_config(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     root = tmp_path / "override"
-    result = runner.invoke(
-        app, ["db", "init", "--config", str(config), "--root", str(root)]
-    )
+    result = runner.invoke(app, ["db", "init", "--config", str(config), "--root", str(root)])
     assert result.exit_code == 0, result.output
 
     context = load_context(config_path=config, storage_root=str(root))

@@ -121,9 +121,7 @@ def test_browse_missing_directory_reports_error(tmp_path: Path) -> None:
 
 
 def test_preview_structure_keeps_placeholders(tmp_path: Path) -> None:
-    preview = preview_structure(
-        str(tmp_path), dataset_dir_template="{dataset}/{variable}/{year}"
-    )
+    preview = preview_structure(str(tmp_path), dataset_dir_template="{dataset}/{variable}/{year}")
     assert "<dataset>" in preview["example_directory"]
     assert preview["lines"][0] == str(tmp_path)
 

@@ -91,9 +91,7 @@ class ChatSessionStore:
         """读取完整会话；不存在抛 :class:`SessionNotFoundError`。"""
         path = self._path(session_id)
         if not path.is_file():
-            raise SessionNotFoundError(
-                "chat session not found", detail={"session_id": session_id}
-            )
+            raise SessionNotFoundError("chat session not found", detail={"session_id": session_id})
         try:
             session = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:

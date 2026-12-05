@@ -88,8 +88,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="test_source_connection",
         description=(
-            "对该数据源端点发起一次真实 GET，判断本机能否连接。"
-            "会访问网络，不代表认证通过。"
+            "对该数据源端点发起一次真实 GET，判断本机能否连接。会访问网络，不代表认证通过。"
         ),
         parameters=_object({"source_id": _SOURCE_ID}, ["source_id"]),
     ),
@@ -569,9 +568,7 @@ class LocalToolbox:
     def _probe_network(self, _arguments: Mapping[str, object]) -> dict[str, object]:
         view = describe_proxy(self._ctx.ai_home)
         view_system = view.get("system")
-        system_configured = (
-            view_system.get("configured") if isinstance(view_system, dict) else None
-        )
+        system_configured = view_system.get("configured") if isinstance(view_system, dict) else None
         result = probe_proxy(self._ctx.ai_home)
         return {
             "proxy": {
@@ -685,9 +682,7 @@ class LocalToolbox:
 
             probe = probe_directory(path)
             if probe["status"] not in ("VALID", "NOT_EXISTS"):
-                raise RdhError(
-                    "storage path is not usable", detail={"probe": probe}
-                )
+                raise RdhError("storage path is not usable", detail={"probe": probe})
             params = {"path": path.strip()}
             summary = f"把新下载的默认保存位置改为 {path.strip()}"
         elif action == "cleanup_task_files":
@@ -727,9 +722,7 @@ class LocalToolbox:
             try:
                 plan_status = PlanStatus(str(raw_status))
             except ValueError as exc:
-                raise RdhError(
-                    "unknown plan status", detail={"status": str(raw_status)}
-                ) from exc
+                raise RdhError("unknown plan status", detail={"status": str(raw_status)}) from exc
         plans = self._ctx.store.list_plans(limit=20, status=plan_status)
         return {
             "plans": [
@@ -857,9 +850,7 @@ class LocalToolbox:
             return []
         return [item for item in sources if isinstance(item, dict)]
 
-    def _filtered_sources(
-        self, arguments: Mapping[str, object]
-    ) -> list[dict[str, object]]:
+    def _filtered_sources(self, arguments: Mapping[str, object]) -> list[dict[str, object]]:
         sources = self._source_status_payload()
         wanted = arguments.get("source_id")
         if isinstance(wanted, str) and wanted:

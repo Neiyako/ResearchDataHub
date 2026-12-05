@@ -180,12 +180,8 @@ class BenchmarkService:
         ok = [item for item in measurements if item.ok]
         failed = [item for item in measurements if item.status is BenchmarkStatus.FAILED]
         cancelled = any(item.status is BenchmarkStatus.CANCELLED for item in measurements)
-        throughputs = [
-            item.throughput_bps for item in ok if item.throughput_bps is not None
-        ]
-        concurrent_total = sum(
-            item.throughput_bps or 0.0 for item in concurrent if item.ok
-        ) or None
+        throughputs = [item.throughput_bps for item in ok if item.throughput_bps is not None]
+        concurrent_total = sum(item.throughput_bps or 0.0 for item in concurrent if item.ok) or None
         stability: float | None = None
         if len(throughputs) >= 2:
             mean = statistics.fmean(throughputs)

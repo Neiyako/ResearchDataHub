@@ -69,9 +69,7 @@ def save_dbas_config(context: Any, body: dict[str, Any]) -> dict[str, Any]:
         DbasSettings(
             enabled=bool(body.get("enabled", current.enabled)),
             python=str(body.get("python", current.python) or "").strip(),
-            project_root=str(
-                body.get("project_root", current.project_root) or ""
-            ).strip(),
+            project_root=str(body.get("project_root", current.project_root) or "").strip(),
             dataset_id=_optional(body.get("dataset_id"), current.dataset_id),
             volume_id=_optional(body.get("volume_id"), current.volume_id),
             mode="copy"
@@ -185,11 +183,17 @@ def send_to_dbas(
     if not settings.enabled:
         message = "DBAS integration is disabled; request is queued in RDH"
         _update_import(context, row["import_id"], error=message)
-        return _result(context, row["import_id"], manifest, exported["manifest_path"], {
-            "ok": False,
-            "status": "queued",
-            "message": message,
-        })
+        return _result(
+            context,
+            row["import_id"],
+            manifest,
+            exported["manifest_path"],
+            {
+                "ok": False,
+                "status": "queued",
+                "message": message,
+            },
+        )
     client = DbasClient(settings)
     try:
         outcome = client.import_manifest(
@@ -216,11 +220,17 @@ def send_to_dbas(
             manifest,
             {"import_id": row["import_id"], "error": message, "retryable": True},
         )
-        return _result(context, row["import_id"], manifest, exported["manifest_path"], {
-            "ok": False,
-            "status": "queued",
-            "message": f"DBAS unavailable: {message}",
-        })
+        return _result(
+            context,
+            row["import_id"],
+            manifest,
+            exported["manifest_path"],
+            {
+                "ok": False,
+                "status": "queued",
+                "message": f"DBAS unavailable: {message}",
+            },
+        )
     state = _map_state(outcome)
     _update_import(
         context,
@@ -232,9 +242,7 @@ def send_to_dbas(
         **_remote_fields(outcome),
     )
     event = (
-        EventType.DBAS_IMPORT_COMPLETED
-        if state == "REGISTERED"
-        else EventType.DBAS_IMPORT_FAILED
+        EventType.DBAS_IMPORT_COMPLETED if state == "REGISTERED" else EventType.DBAS_IMPORT_FAILED
     )
     _publish(
         context,

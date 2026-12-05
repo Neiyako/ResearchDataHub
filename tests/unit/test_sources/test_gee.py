@@ -162,9 +162,7 @@ def _request(dataset_id: str = "gee-sst") -> DatasetRequest:
                 start=datetime(2024, 1, 1, tzinfo=UTC),
                 end=datetime(2024, 1, 3, tzinfo=UTC),
             ),
-            spatial_extent=SpatialExtent(
-                west=10.0, south=40.0, east=12.0, north=42.0
-            ),
+            spatial_extent=SpatialExtent(west=10.0, south=40.0, east=12.0, north=42.0),
         ),
     )
 
@@ -209,9 +207,7 @@ def test_image_collection_requires_explicit_reducer() -> None:
 def test_discover_assets_submits_polls_and_builds_asset() -> None:
     bridge = FakeGeeBridge(
         states=[GeeTaskState.RUNNING, GeeTaskState.COMPLETED],
-        destination_uris=(
-            "gs://demo-bucket/exports/gee_sst_20240101_20240103_temperature_2m.tif",
-        ),
+        destination_uris=("gs://demo-bucket/exports/gee_sst_20240101_20240103_temperature_2m.tif",),
         size_bytes=4096,
     )
     adapter = _adapter(bridge=bridge)
@@ -242,9 +238,7 @@ def test_drive_destination_keeps_reported_uri() -> None:
         destination_uris=("https://drive.google.com/file/d/drive-file-1/view",),
         size_bytes=512,
     )
-    adapter = _adapter(
-        gee=_gee_config(export_destination="drive", gcs_bucket=None), bridge=bridge
-    )
+    adapter = _adapter(gee=_gee_config(export_destination="drive", gcs_bucket=None), bridge=bridge)
     asset = adapter.discover_assets(_request())[0]
     assert asset.origin_uri == "https://drive.google.com/file/d/drive-file-1/view"
     assert asset.file_name == "gee-sst_20240101_20240103_temperature_2m.tif"
@@ -374,9 +368,7 @@ def test_registry_builds_gee_without_importing_ee() -> None:
 
 def test_planner_preserves_completed_gee_result_uri() -> None:
     bridge = FakeGeeBridge(
-        destination_uris=(
-            "gs://demo-bucket/exports/gee_sst_20240101_20240103_temperature_2m.tif",
-        ),
+        destination_uris=("gs://demo-bucket/exports/gee_sst_20240101_20240103_temperature_2m.tif",),
         size_bytes=4096,
     )
     adapter = _adapter(bridge=bridge)
@@ -398,9 +390,7 @@ def test_gee_config_rejects_env_prefix_for_env_name() -> None:
         GeeSourceConfig.model_validate({"service_account_env": "env:GEE_KEY"})
 
 
-def test_load_sources_parses_gee_section(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_load_sources_parses_gee_section(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GEE_SA_FILE", "/tmp/gee-sa.json")
     path = tmp_path / "sources.yaml"
     path.write_text(

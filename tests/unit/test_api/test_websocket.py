@@ -58,8 +58,6 @@ def test_reconnect_replays_events_after_sequence(client: TestClient) -> None:
     event_ids = [event["event_id"] for event in replay["events"]]
     assert second.event_id in event_ids
     assert first.event_id not in event_ids
-    progress = next(
-        event for event in replay["events"] if event["event_type"] == "task.progress"
-    )
+    progress = next(event for event in replay["events"] if event["event_type"] == "task.progress")
     assert progress["sequence"] > first.sequence
     assert progress["payload"]["bytes_written"] == 42

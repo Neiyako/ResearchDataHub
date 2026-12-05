@@ -80,9 +80,7 @@ def context(tmp_path: Path) -> tuple[FakeContext, Path, bytes]:
 def test_dry_run_does_not_touch_files(context) -> None:
     ctx, source, body = context
     target_root = source.parents[3] / "new-root"
-    report = migrate_request(
-        ctx, request_id="req-1", target_root=str(target_root), dry_run=True
-    )
+    report = migrate_request(ctx, request_id="req-1", target_root=str(target_root), dry_run=True)
     assert report.ok
     assert report.moved == 1
     assert source.read_bytes() == body
@@ -92,9 +90,7 @@ def test_dry_run_does_not_touch_files(context) -> None:
 def test_real_migration_copies_verifies_and_updates(context) -> None:
     ctx, source, body = context
     target_root = source.parents[3] / "new-root"
-    report = migrate_request(
-        ctx, request_id="req-1", target_root=str(target_root), dry_run=False
-    )
+    report = migrate_request(ctx, request_id="req-1", target_root=str(target_root), dry_run=False)
     assert report.ok, report.as_dict()
     target = Path(report.items[0].target_path)
     assert target.is_file()
@@ -107,9 +103,7 @@ def test_corrupted_source_is_refused(context) -> None:
     ctx, source, _body = context
     source.write_bytes(b"tampered")
     target_root = source.parents[3] / "new-root"
-    report = migrate_request(
-        ctx, request_id="req-1", target_root=str(target_root), dry_run=False
-    )
+    report = migrate_request(ctx, request_id="req-1", target_root=str(target_root), dry_run=False)
     assert report.failed == 1
     assert report.moved == 0
     assert source.is_file(), "校验失败时源文件必须保留"
@@ -121,9 +115,7 @@ def test_md5_checksum_is_verified(context) -> None:
     record = _record(source, body, algorithm="md5")
     ctx.repository()._records = [record]
     target_root = source.parents[3] / "new-root"
-    report = migrate_request(
-        ctx, request_id="req-1", target_root=str(target_root), dry_run=False
-    )
+    report = migrate_request(ctx, request_id="req-1", target_root=str(target_root), dry_run=False)
     assert report.ok, report.as_dict()
     assert Path(report.items[0].target_path).read_bytes() == body
 
@@ -133,9 +125,7 @@ def test_md5_mismatch_is_refused(context) -> None:
     record = _record(source, b"different", algorithm="md5")
     ctx.repository()._records = [record]
     target_root = source.parents[3] / "new-root"
-    report = migrate_request(
-        ctx, request_id="req-1", target_root=str(target_root), dry_run=False
-    )
+    report = migrate_request(ctx, request_id="req-1", target_root=str(target_root), dry_run=False)
     assert report.failed == 1
     assert source.read_bytes() == body
 

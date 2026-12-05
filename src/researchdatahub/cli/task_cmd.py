@@ -227,10 +227,7 @@ def register_task_commands(app: typer.Typer) -> None:
                         owner_alive=owner_is_alive,
                     )
                 if plan_id is not None:
-                    wanted = {
-                        task.task_id
-                        for task in repository.list_tasks(plan_id=plan_id)
-                    }
+                    wanted = {task.task_id for task in repository.list_tasks(plan_id=plan_id)}
                     results = tuple(item for item in results if item.task_id in wanted)
         except RdhError as exc:
             render_error(exc)
@@ -344,9 +341,7 @@ def register_task_commands(app: typer.Typer) -> None:
             table.add_row("下载中心", str(result.get("app_url") or "-"))
             table.add_row("健康检查", str(result.get("health") or "-"))
             con_console.print(table)
-            con_console.print(
-                "[dim]可结束本轮/关闭终端；下载在独立的 rdh-api 进程中继续。[/]"
-            )
+            con_console.print("[dim]可结束本轮/关闭终端；下载在独立的 rdh-api 进程中继续。[/]")
         raise typer.Exit(code=EXIT_OK)
 
     @task_app.command("status", help="查看任务状态（不传 task_id 时列出任务）。")

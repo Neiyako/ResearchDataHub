@@ -166,9 +166,7 @@ def derive_title(metadata: dict[str, Any], fallback: str) -> tuple[str, str]:
     if isinstance(coverage, dict):
         period = _year_month_range(coverage.get("start"), coverage.get("end"))
     region = _region_label(metadata)
-    head = " ".join(
-        part for part in (product, region, f"{period}数据" if period else "") if part
-    )
+    head = " ".join(part for part in (product, region, f"{period}数据" if period else "") if part)
     title = (head + (f"（变量：{variable_part}）" if variable_part else "")).strip() or fallback
     description_parts = []
     if fallback and fallback not in title:
@@ -742,4 +740,3 @@ def view_detail(ctx: AppContext, view_id: str) -> dict[str, Any] | None:
             for row in event_rows
         ],
     }
-

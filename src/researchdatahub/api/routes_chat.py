@@ -128,9 +128,7 @@ async def put_session(session_id: str, request: Request, chat: Chat) -> dict[str
 
 
 @router.patch("/sessions/{session_id}")
-async def rename_session(
-    session_id: str, request: Request, chat: Chat
-) -> dict[str, object]:
+async def rename_session(session_id: str, request: Request, chat: Chat) -> dict[str, object]:
     """只改标题（列表页直接重命名，不需要加载全部消息）。"""
     payload = await request.json()
     title = payload.get("title") if isinstance(payload, dict) else None

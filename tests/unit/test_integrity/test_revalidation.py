@@ -164,16 +164,12 @@ def test_requeue_creates_new_task_and_keeps_original(
     assert repo.load_task(task.task_id).state is TaskState.FAILED
 
 
-def test_requeue_ignores_completed_tasks(
-    repo: SqliteManifestRepository, tmp_path: Path
-) -> None:
+def test_requeue_ignores_completed_tasks(repo: SqliteManifestRepository, tmp_path: Path) -> None:
     task, _ = _seed(repo, tmp_path)
     assert requeue_failed_tasks(repo, task_ids=[task.task_id]) == []
 
 
-def test_requeue_ids_are_unique(
-    repo: SqliteManifestRepository, tmp_path: Path
-) -> None:
+def test_requeue_ids_are_unique(repo: SqliteManifestRepository, tmp_path: Path) -> None:
     task, _ = _seed(repo, tmp_path, task_state=TaskState.RUNNING)
     failed = transition(task, TaskState.FAILED, reason="boom", now=NOW, error="boom")
     repo.save_task(failed, expected_state=TaskState.RUNNING)
@@ -184,9 +180,7 @@ def test_requeue_ids_are_unique(
         retry_task, TaskState.RUNNING, reason="retry", now=NOW, worker_id="w1"
     )
     repo.save_task(retry_failed, expected_state=TaskState.QUEUED)
-    retry_failed = transition(
-        retry_failed, TaskState.FAILED, reason="boom", now=NOW, error="boom"
-    )
+    retry_failed = transition(retry_failed, TaskState.FAILED, reason="boom", now=NOW, error="boom")
     repo.save_task(retry_failed, expected_state=TaskState.RUNNING)
     second = requeue_failed_tasks(repo, task_ids=[first[0]])
     assert second

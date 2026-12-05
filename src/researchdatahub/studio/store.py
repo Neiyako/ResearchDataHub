@@ -235,9 +235,7 @@ class StudioStore:
             raise PlanNotFoundError(f"plan {plan_id!r} not found")
         return DownloadPlan.model_validate_json(row[0])
 
-    def list_plans(
-        self, *, limit: int = 50, status: PlanStatus | None = None
-    ) -> list[PlanSummary]:
+    def list_plans(self, *, limit: int = 50, status: PlanStatus | None = None) -> list[PlanSummary]:
         """按更新时间倒序列出计划。"""
         query = (
             "SELECT plan_id, title, dataset_id, status, current_version, updated_at "
@@ -641,8 +639,7 @@ class StudioStore:
         """按更新时间倒序列出对话。"""
         with contextlib.closing(self._factory.connect()) as connection:
             rows = connection.execute(
-                "SELECT conversation_id FROM studio_conversations "
-                "ORDER BY updated_at DESC LIMIT ?",
+                "SELECT conversation_id FROM studio_conversations ORDER BY updated_at DESC LIMIT ?",
                 (max(1, min(limit, 200)),),
             ).fetchall()
         return [self.get_conversation(str(row[0])) for row in rows]

@@ -223,9 +223,7 @@ def test_source_setup(source_id: str, ctx: Context) -> dict[str, object]:
     if preset is None:
         raise RdhError("unknown source", detail={"source_id": source_id})
     config = (
-        ctx.sources_config.sources.get(preset.source_id)
-        if ctx.sources_config is not None
-        else None
+        ctx.sources_config.sources.get(preset.source_id) if ctx.sources_config is not None else None
     )
     credentials_ready = source_credentials_ready(preset, config)
     if not preset.implemented:

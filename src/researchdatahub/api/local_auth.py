@@ -174,8 +174,7 @@ class LocalKeyMiddleware(BaseHTTPMiddleware):
                     "message": "missing or invalid RDH local API key",
                     "detail": {
                         "hint": (
-                            "外部程序请发送 X-RDH-Key: <local_api_key>；"
-                            "密钥文件路径见 rdh app key"
+                            "外部程序请发送 X-RDH-Key: <local_api_key>；密钥文件路径见 rdh app key"
                         )
                     },
                 }

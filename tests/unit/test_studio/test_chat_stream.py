@@ -151,9 +151,7 @@ class FakeStreamLLM:
             yield ToolStreamEvent("delta", text=text)
             yield ToolStreamEvent(
                 "done",
-                turn=ToolTurn.build(
-                    text=text, tool_calls=(), model="fake", latency_ms=1.0
-                ),
+                turn=ToolTurn.build(text=text, tool_calls=(), model="fake", latency_ms=1.0),
             )
 
 

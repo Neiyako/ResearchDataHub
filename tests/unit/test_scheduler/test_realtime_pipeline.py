@@ -85,9 +85,7 @@ def test_download_emits_ordered_realtime_events(
     assert EventType.TASK_VALIDATION_COMPLETED in types
     assert types[-1] == EventType.TASK_COMPLETED
     assert types.index(EventType.TASK_STARTED) < types.index(EventType.TASK_PROGRESS)
-    assert types.index(EventType.TASK_VALIDATION_COMPLETED) < types.index(
-        EventType.TASK_COMPLETED
-    )
+    assert types.index(EventType.TASK_VALIDATION_COMPLETED) < types.index(EventType.TASK_COMPLETED)
 
     sequences = [event.sequence for event in events]
     assert sequences == sorted(sequences)

@@ -65,15 +65,9 @@ class _LiveTask:
     def as_payload(self) -> dict[str, Any]:
         """事件与快照共用的字段。"""
         remaining = max(0, self.expected_bytes - self.bytes_written)
-        eta = (
-            remaining / self.speed_bps
-            if self.expected_bytes > 0 and self.speed_bps > 0
-            else None
-        )
+        eta = remaining / self.speed_bps if self.expected_bytes > 0 and self.speed_bps > 0 else None
         fraction = (
-            min(self.bytes_written / self.expected_bytes, 1.0)
-            if self.expected_bytes > 0
-            else None
+            min(self.bytes_written / self.expected_bytes, 1.0) if self.expected_bytes > 0 else None
         )
         return {
             "task_id": self.task_id,

@@ -74,9 +74,7 @@ class RequirementPayload(_Strict):
     vertical: VerticalLevels
     split_granularity: SplitGranularity = "variable-year"
     storage_root: str | None = Field(default=None, max_length=1024)
-    dataset_dir_template: str = Field(
-        default=DEFAULT_DATASET_DIR_TEMPLATE, max_length=256
-    )
+    dataset_dir_template: str = Field(default=DEFAULT_DATASET_DIR_TEMPLATE, max_length=256)
     file_name_template: str | None = Field(default=None, max_length=256)
     execution: ExecutionSpec = Field(default_factory=ExecutionSpec)
     checks: list[IntegrityCheckKind] = Field(
@@ -89,6 +87,7 @@ class RequirementPayload(_Strict):
 
 RouteSource = Sequence[RouteProposal]
 """本地路由层给出的候选路线；AI 永远不参与生成它。"""
+
 
 def _is_cds(route: RouteProposal) -> bool:
     """路线是否来自 CDS 系数据源。"""
@@ -237,8 +236,7 @@ def assemble_plan(
         temporal=payload.temporal,
         spatial=payload.spatial,
         vertical_levels=len(payload.vertical.levels),
-        grid_degrees=payload.grid.resolution_degrees
-        or payload.spatial.grid_degrees,
+        grid_degrees=payload.grid.resolution_degrees or payload.spatial.grid_degrees,
         root=payload.storage_root or storage_root,
         dataset_dir_template=payload.dataset_dir_template,
         file_name_template=payload.file_name_template,

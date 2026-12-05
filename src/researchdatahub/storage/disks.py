@@ -214,9 +214,7 @@ def browse_disk(disk_id: str, path: str | None = None, *, limit: int = 500) -> d
     return payload
 
 
-def create_disk_directory(
-    disk_id: str, parent: str, name: str
-) -> dict[str, Any]:
+def create_disk_directory(disk_id: str, parent: str, name: str) -> dict[str, Any]:
     """在磁盘内创建目录（先做越界与路径段校验）。"""
     disk = disk_from_id(disk_id)
     if disk is None:
@@ -526,11 +524,7 @@ def _disk_from_mount(
     else:
         status = STATUS_ONLINE
     disk_id = _disk_id(volume_uuid, device, mount)
-    suggested = (
-        str(Path.home() / "ResearchData")
-        if is_system
-        else str(mount / "ResearchData")
-    )
+    suggested = str(Path.home() / "ResearchData") if is_system else str(mount / "ResearchData")
     return DiskInfo(
         disk_id=disk_id,
         name=label or mount.name or str(mount),

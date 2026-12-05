@@ -251,9 +251,7 @@ def probe_directory(path: str, required_bytes: int = 0) -> dict[str, object]:
 
     if usage.free - int(required_bytes) < 0:
         result["status"] = STATUS_INSUFFICIENT_SPACE
-        result["detail"] = (
-            f"空间不足：需要 {int(required_bytes)} 字节，可用 {usage.free} 字节"
-        )
+        result["detail"] = f"空间不足：需要 {int(required_bytes)} 字节，可用 {usage.free} 字节"
         return result
 
     result["status"] = STATUS_VALID if resolved.exists() else STATUS_NOT_EXISTS

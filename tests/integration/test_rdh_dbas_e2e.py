@@ -189,8 +189,9 @@ def test_rdh_download_to_dbas_registration(
     assert reports
     assert reports[-1].status.value.upper() == "PASSED"
     assert Path(record.local_path).is_file()
-    assert hashlib.sha256(Path(record.local_path).read_bytes()).hexdigest() == (
-        record.checksum.value.split(":", 1)[1]
+    assert (
+        hashlib.sha256(Path(record.local_path).read_bytes()).hexdigest()
+        == (record.checksum.value.split(":", 1)[1])
     )
 
     # 用真实任务记录组装与前端视图同形的 detail，再生成清单。
@@ -268,9 +269,7 @@ def test_rdh_download_to_dbas_registration(
         ],
         "storage": {"root": str(storage.root)},
     }
-    monkeypatch.setattr(
-        "researchdatahub.api.task_view.view_detail", lambda _ctx, _view_id: detail
-    )
+    monkeypatch.setattr("researchdatahub.api.task_view.view_detail", lambda _ctx, _view_id: detail)
     context = FakeContext(storage.root, storage.root)
     manifest = build_export_manifest(context, plan.plan_id, dataset_id="era5_cloud_water")
     assert manifest["integrity"]["status"] == "PASSED"

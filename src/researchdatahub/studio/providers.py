@@ -297,9 +297,7 @@ class ProviderStore:
         return provider_id
 
     def _persist(self, configs: list[AIProviderConfig]) -> None:
-        ordered: list[AIProviderConfig] = sorted(
-            configs, key=lambda config: config.provider_id
-        )
+        ordered: list[AIProviderConfig] = sorted(configs, key=lambda config: config.provider_id)
         _atomic_write_json(self._path, [config.to_json_dict() for config in ordered])
 
 

@@ -79,9 +79,7 @@ def discover_preset_models(body: ProviderDiscoverRequest) -> dict[str, object]:
     from researchdatahub.studio.llm import build_client
     from researchdatahub.studio.models import AIProviderConfig
 
-    protocol = (
-        ProviderProtocol.OPENAI_COMPATIBLE if body.protocol is None else body.protocol
-    )
+    protocol = ProviderProtocol.OPENAI_COMPATIBLE if body.protocol is None else body.protocol
     base_url = (body.base_url or "https://api.openai.com/v1").rstrip("/")
     provisional = AIProviderConfig(
         provider_id="preset-discovery",
@@ -105,9 +103,7 @@ def discover_preset_models(body: ProviderDiscoverRequest) -> dict[str, object]:
 
 
 @router.post("/providers/from-preset", status_code=201)
-def create_provider_from_preset(
-    body: ProviderFromPresetRequest, ctx: Context
-) -> dict[str, object]:
+def create_provider_from_preset(body: ProviderFromPresetRequest, ctx: Context) -> dict[str, object]:
     """按预置创建 Provider。首个 Provider 自动成为默认 Planner Provider。"""
     from researchdatahub.studio.presets import get_preset
 
@@ -282,9 +278,7 @@ def get_conversation(conversation_id: str, ctx: Context) -> dict[str, object]:
 
 
 @router.post("/conversations/{conversation_id}/messages")
-def send_message(
-    conversation_id: str, body: ChatSendRequest, ctx: Context
-) -> dict[str, object]:
+def send_message(conversation_id: str, body: ChatSendRequest, ctx: Context) -> dict[str, object]:
     """发送一轮消息；``action=plan`` 时返回装配好的草稿计划（未校验、未保存）。"""
     turn = ctx.conversations.send(
         conversation_id,
@@ -337,9 +331,7 @@ def send_message_stream(
 
 
 @router.post("/approvals/{approval_id}/confirm")
-def confirm_approval(
-    approval_id: str, ctx: Context, runner: Runner
-) -> dict[str, object]:
+def confirm_approval(approval_id: str, ctx: Context, runner: Runner) -> dict[str, object]:
     """执行模型提议、用户确认的动作（一次性；过期或已用返回 404）。"""
     from researchdatahub.network.proxy import describe_proxy, save_proxy_settings
     from researchdatahub.studio.models import PlanStatus
@@ -441,9 +433,7 @@ def confirm_approval(
         archived = bool(approval.params.get("archived", True))
         return {"action": approval.action, **archive_view(ctx, view_id, archived=archived)}
 
-    raise RdhError(
-        "unsupported approval action", detail={"action": approval.action}
-    )
+    raise RdhError("unsupported approval action", detail={"action": approval.action})
 
 
 # --------------------------------------------------------------------------- #
@@ -496,9 +486,7 @@ def edit_plan(plan_id: str, body: PlanDraftRequest, ctx: Context) -> dict[str, o
 
 
 @router.post("/plans/{plan_id}/validate")
-def validate_plan(
-    plan_id: str, body: PlanValidateRequest, ctx: Context
-) -> dict[str, object]:
+def validate_plan(plan_id: str, body: PlanValidateRequest, ctx: Context) -> dict[str, object]:
     """执行本地校验；返回完整结论列表。"""
     report = ctx.studio.validate(plan_id, stage=body.stage)
     return report.to_json_dict()
@@ -513,9 +501,7 @@ def probe_plan_routes(plan_id: str, ctx: Context) -> dict[str, object]:
 
 
 @router.post("/plans/{plan_id}/routes/qualify")
-def qualify_plan_route(
-    plan_id: str, body: RouteQualifyRequest, ctx: Context
-) -> dict[str, object]:
+def qualify_plan_route(plan_id: str, body: RouteQualifyRequest, ctx: Context) -> dict[str, object]:
     """对指定路线写入一次真实资格探活结果（可能仍不授予 QUALIFIED）。"""
     from researchdatahub.api.routing_service import qualify_plan_route as run_qualify
     from researchdatahub.studio.models import PlanStatus
@@ -575,9 +561,7 @@ def list_versions(plan_id: str, ctx: Context) -> dict[str, object]:
                 "status": version.status.value,
                 "digest": version.digest,
                 "created_at": version.created_at.isoformat(),
-                "confirmed_at": version.confirmed_at.isoformat()
-                if version.confirmed_at
-                else None,
+                "confirmed_at": version.confirmed_at.isoformat() if version.confirmed_at else None,
                 "confirmed_by": version.confirmed_by,
                 "note": version.note,
             }
@@ -589,9 +573,7 @@ def list_versions(plan_id: str, ctx: Context) -> dict[str, object]:
 @router.get("/plans/{plan_id}/validations")
 def list_validations(plan_id: str, ctx: Context) -> dict[str, object]:
     """列出校验历史。"""
-    return {
-        "validations": [report.to_json_dict() for report in ctx.studio.validations(plan_id)]
-    }
+    return {"validations": [report.to_json_dict() for report in ctx.studio.validations(plan_id)]}
 
 
 @router.get("/plans/{plan_id}/storage-preview")
@@ -612,8 +594,7 @@ def storage_preview(plan_id: str, ctx: Context) -> dict[str, object]:
                 "file_name": target.file_name,
                 "expected_bytes": target.expected_bytes,
                 "full_path": (
-                    f"{plan.storage.root.rstrip('/')}/"
-                    f"{target.relative_dir}/{target.file_name}"
+                    f"{plan.storage.root.rstrip('/')}/{target.relative_dir}/{target.file_name}"
                 ),
             }
             for target in plan.storage.targets
@@ -627,9 +608,7 @@ def storage_preview(plan_id: str, ctx: Context) -> dict[str, object]:
 @router.post("/jobs", status_code=201)
 def create_job(body: JobCreateRequest, ctx: Context, runner: Runner) -> dict[str, object]:
     """为已确认计划创建作业；``run_now`` 时立即后台执行。"""
-    handle = runner.start(
-        body.plan_id, run_now=body.run_now, max_workers=body.max_workers
-    )
+    handle = runner.start(body.plan_id, run_now=body.run_now, max_workers=body.max_workers)
     job = ctx.studio.get_job(handle.job_id)
     return {
         "job_id": job.job_id,
@@ -763,8 +742,7 @@ def task_events(task_id: str, ctx: Context, limit: int = 50) -> dict[str, object
                 for event in events
             ],
             "files": [
-                {"file_id": record.file_id, "local_path": record.local_path}
-                for record in files
+                {"file_id": record.file_id, "local_path": record.local_path} for record in files
             ],
         }
     finally:
@@ -772,9 +750,7 @@ def task_events(task_id: str, ctx: Context, limit: int = 50) -> dict[str, object
 
 
 @router.post("/downloads/tasks/{task_id}/{action}")
-def task_action(
-    task_id: str, action: str, body: TaskAction, ctx: Context
-) -> dict[str, object]:
+def task_action(task_id: str, action: str, body: TaskAction, ctx: Context) -> dict[str, object]:
     """暂停/恢复/取消/重试任务（动作白名单，非法动作 404）。"""
     if action not in ("pause", "resume", "cancel", "retry"):
         from fastapi import HTTPException
@@ -817,10 +793,7 @@ def download_views(ctx: Context, include_archived: bool = False) -> dict[str, ob
     from researchdatahub.api.task_view import collect_views
 
     return {
-        "views": [
-            item.as_dict()
-            for item in collect_views(ctx, include_archived=include_archived)
-        ]
+        "views": [item.as_dict() for item in collect_views(ctx, include_archived=include_archived)]
     }
 
 
@@ -832,9 +805,7 @@ def download_view_detail(view_id: str, ctx: Context) -> dict[str, object]:
 
     detail = view_detail(ctx, view_id)
     if detail is None:
-        raise DownloadViewNotFoundError(
-            "download view not found", detail={"view_id": view_id}
-        )
+        raise DownloadViewNotFoundError("download view not found", detail={"view_id": view_id})
     return detail
 
 
@@ -879,9 +850,7 @@ def reveal_download_folder(view_id: str, ctx: Context) -> dict[str, object]:
 
 
 @router.post("/downloads/views/{view_id}/cleanup-files")
-def cleanup_download_files(
-    view_id: str, body: CleanupRequest, ctx: Context
-) -> dict[str, object]:
+def cleanup_download_files(view_id: str, body: CleanupRequest, ctx: Context) -> dict[str, object]:
     """清理本地文件（``confirm=false`` 只预演）。与"移除记录"是两个动作。"""
     from researchdatahub.api.downloads_service import cleanup_files
 
@@ -889,9 +858,7 @@ def cleanup_download_files(
 
 
 @router.post("/downloads/views/{view_id}/rename-files")
-def rename_download_files(
-    view_id: str, body: CleanupRequest, ctx: Context
-) -> dict[str, object]:
+def rename_download_files(view_id: str, body: CleanupRequest, ctx: Context) -> dict[str, object]:
     """按任务标题重命名已完成文件（``confirm=false`` 只预演）。"""
     from researchdatahub.api.downloads_service import rename_files
 

@@ -36,18 +36,55 @@ class _Upstream(BaseHTTPRequestHandler):
         self.end_headers()
         if type(self).rounds == 1:
             chunks = [
-                {"choices": [{"delta": {"tool_calls": [
-                    {"index": 0, "id": "call_a", "function": {
-                        "name": "list_data_sources", "arguments": "{}"}}
-                ]}}]},
-                {"choices": [{"delta": {"tool_calls": [
-                    {"index": 1, "id": "call_b", "function": {
-                        "name": "update_todo_list",
-                        "arguments": json.dumps({"items": [
-                            {"text": "检查数据源", "status": "completed"},
-                            {"text": "汇总结果", "status": "in_progress"},
-                        ]})}}
-                ]}}]},
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "index": 0,
+                                        "id": "call_a",
+                                        "function": {
+                                            "name": "list_data_sources",
+                                            "arguments": "{}",
+                                        },
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "index": 1,
+                                        "id": "call_b",
+                                        "function": {
+                                            "name": "update_todo_list",
+                                            "arguments": json.dumps(
+                                                {
+                                                    "items": [
+                                                        {
+                                                            "text": "检查数据源",
+                                                            "status": "completed",
+                                                        },
+                                                        {
+                                                            "text": "汇总结果",
+                                                            "status": "in_progress",
+                                                        },
+                                                    ]
+                                                }
+                                            ),
+                                        },
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
             ]
         else:
             chunks = [
@@ -179,9 +216,7 @@ def test_sessions_round_trip_and_scrub(context) -> None:
     assert "api_key" not in saved
     listing = client.get("/api/ai/chat/sessions").json()
     assert [item["id"] for item in listing] == ["sess_0001"]
-    renamed = client.patch(
-        "/api/ai/chat/sessions/sess_0001", json={"title": "改名"}
-    ).json()
+    renamed = client.patch("/api/ai/chat/sessions/sess_0001", json={"title": "改名"}).json()
     assert renamed["title"] == "改名"
     assert client.delete("/api/ai/chat/sessions/sess_0001").status_code == 204
     assert client.get("/api/ai/chat/sessions").json() == []

@@ -105,9 +105,7 @@ class _WindowsBackend:
         self._error: str | None = None
 
     def start(self) -> None:
-        self._thread = threading.Thread(
-            target=self._run, name="rdh-keep-awake", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name="rdh-keep-awake", daemon=True)
         self._thread.start()
         self._ready.wait(timeout=2.0)
         if self._error is not None:
@@ -266,9 +264,7 @@ class KeepAwakeManager:
         self._leases = 0
         self._backend: _Backend | None = None
         self._status = "disabled" if self._disabled else "idle"
-        self._detail: str | None = (
-            f"{_ENV_DISABLE}=0" if self._disabled else None
-        )
+        self._detail: str | None = f"{_ENV_DISABLE}=0" if self._disabled else None
 
     # -- 租约 ------------------------------------------------------------ #
     def acquire(self, reason: str = "download") -> KeepAwakeLease:

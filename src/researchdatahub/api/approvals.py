@@ -91,8 +91,6 @@ class ApprovalStore:
 
     def _prune_locked(self) -> None:
         now = time.monotonic()
-        expired = [
-            key for key, item in self._items.items() if now - item.created_at > self._ttl
-        ]
+        expired = [key for key, item in self._items.items() if now - item.created_at > self._ttl]
         for key in expired:
             del self._items[key]

@@ -154,9 +154,7 @@ def _spawn_server(
             log_handle.close()
 
 
-def _wait_until_ready(
-    host: str, port: int, *, timeout: float, poll: float = 0.25
-) -> bool:
+def _wait_until_ready(host: str, port: int, *, timeout: float, poll: float = 0.25) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if is_running(host, port, timeout=0.5):

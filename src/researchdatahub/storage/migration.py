@@ -184,9 +184,7 @@ def migrate_request(
     try:
         records = list(repository.list_file_records(request_id=request_id))
         if not records:
-            raise RdhError(
-                "请求下没有已完成的文件可迁移", detail={"request_id": request_id}
-            )
+            raise RdhError("请求下没有已完成的文件可迁移", detail={"request_id": request_id})
         source_root = Path(ctx.storage_root)
         for record in records:
             report.items.append(_plan_item(record, source_root, target))
