@@ -38,6 +38,9 @@ _LOG = logging.getLogger(__name__)
 
 _ENV_DISABLE: Final[str] = "RDH_KEEP_AWAKE"
 _FALSEY: Final[frozenset[str]] = frozenset({"0", "false", "off", "no", "disabled"})
+# 非 Literal 的平台快照：mypy 会把 sys.platform 收窄成当前平台的 Literal，
+# 导致其它平台分支被误报为 unreachable。
+_PLATFORM: str = sys.platform
 _PROCESS_POLL_SECONDS: Final[float] = 2.0
 
 
@@ -102,9 +105,7 @@ class _WindowsBackend:
         self._error: str | None = None
 
     def start(self) -> None:
-        self._thread = threading.Thread(
-            target=self._run, name="rdh-keep-awake", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name="rdh-keep-awake", daemon=True)
         self._thread.start()
         self._ready.wait(timeout=2.0)
         if self._error is not None:
@@ -116,11 +117,15 @@ class _WindowsBackend:
         flags = es_continuous | es_system_required
         kernel32: Any | None = None
         try:
-            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            # WinDLL/WinError 只存在于 Windows 的 ctypes 类型存根；getattr 保持跨平台可导入。
+            windll = getattr(ctypes, "WinDLL")  # noqa: B009 - 仅 Windows 存在的属性
+            win_error = getattr(ctypes, "WinError")  # noqa: B009
+            get_last_error = getattr(ctypes, "get_last_error")  # noqa: B009
+            kernel32 = windll("kernel32", use_last_error=True)
             kernel32.SetThreadExecutionState.argtypes = [ctypes.c_uint]
             kernel32.SetThreadExecutionState.restype = ctypes.c_uint
             if not kernel32.SetThreadExecutionState(flags):
-                raise ctypes.WinError(ctypes.get_last_error())
+                raise win_error(get_last_error())
         except Exception as exc:  # pragma: no cover - 仅 Windows
             self._error = f"SetThreadExecutionState 失败：{exc}"
             self._ready.set()
@@ -163,9 +168,9 @@ def _posix_lifeline() -> list[str]:
 
 
 def _create_backend() -> _Backend:
-    if sys.platform == "win32":
+    if _PLATFORM == "win32":
         return _WindowsBackend()
-    if sys.platform == "darwin":
+    if _PLATFORM == "darwin":
         caffeinate = shutil.which("caffeinate") or "/usr/bin/caffeinate"
         if not os.path.exists(caffeinate):
             return _UnavailableBackend("未找到 caffeinate")
@@ -175,7 +180,7 @@ def _create_backend() -> _Backend:
             "caffeinate",
             [caffeinate, "-i", "-m", "-s", "-w", str(os.getpid())],
         )
-    if sys.platform.startswith("linux"):
+    if _PLATFORM.startswith("linux"):
         helper = _posix_lifeline()
         systemd = shutil.which("systemd-inhibit")
         if systemd is not None:
@@ -259,9 +264,7 @@ class KeepAwakeManager:
         self._leases = 0
         self._backend: _Backend | None = None
         self._status = "disabled" if self._disabled else "idle"
-        self._detail: str | None = (
-            f"{_ENV_DISABLE}=0" if self._disabled else None
-        )
+        self._detail: str | None = f"{_ENV_DISABLE}=0" if self._disabled else None
 
     # -- 租约 ------------------------------------------------------------ #
     def acquire(self, reason: str = "download") -> KeepAwakeLease:

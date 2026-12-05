@@ -59,12 +59,8 @@ def test_v5_adds_event_and_handoff_tables(
             str(row[0])
             for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
-        event_columns = {
-            row[1] for row in connection.execute("PRAGMA table_info(progress_events)")
-        }
-        handoff_columns = {
-            row[1] for row in connection.execute("PRAGMA table_info(dbas_imports)")
-        }
+        event_columns = {row[1] for row in connection.execute("PRAGMA table_info(progress_events)")}
+        handoff_columns = {row[1] for row in connection.execute("PRAGMA table_info(dbas_imports)")}
     finally:
         connection.close()
     assert {"progress_events", "dbas_imports"} <= tables

@@ -17,9 +17,9 @@ ILLEGAL_PAIRS = [pair for pair in ALL_PAIRS if pair[1] not in TRANSITIONS[pair[0
 
 
 def test_matrix_is_fully_partitioned() -> None:
-    """144 个组合必须恰好划分为合法/非法两部分，不存在"未定义"的空洞。"""
+    """所有组合必须恰好划分为合法/非法两部分，不存在“未定义”的空洞。"""
     legal = sum(len(targets) for targets in TRANSITIONS.values())
-    assert legal + len(ILLEGAL_PAIRS) == len(ALL_PAIRS) == 144
+    assert legal + len(ILLEGAL_PAIRS) == len(ALL_PAIRS)
     assert len(ILLEGAL_PAIRS) > 0
 
 

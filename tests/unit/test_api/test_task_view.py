@@ -163,7 +163,7 @@ def test_title_prefers_product_variables_and_years() -> None:
         },
         "era5-pressure-levels",
     )
-    assert title.startswith("ERA5 · clwc, ciwc 等 3 个变量 · 2010–2013")
+    assert title.startswith("ERA5 2010年1月-2012年12月数据（变量：clwc, ciwc 等 3 个变量）")
     assert "crwc" in description
 
 

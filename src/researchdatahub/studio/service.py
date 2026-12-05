@@ -81,9 +81,7 @@ class PlanStudioService:
         """读取计划当前版本。"""
         return self._store.get_plan(plan_id)
 
-    def list_plans(
-        self, *, limit: int = 50, status: PlanStatus | None = None
-    ) -> list[PlanSummary]:
+    def list_plans(self, *, limit: int = 50, status: PlanStatus | None = None) -> list[PlanSummary]:
         """列出计划摘要。"""
         return self._store.list_plans(limit=limit, status=status)
 

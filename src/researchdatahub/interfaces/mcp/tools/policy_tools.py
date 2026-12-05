@@ -85,10 +85,10 @@ def evaluate(context: McpContext, arguments: Mapping[str, Any]) -> dict[str, Any
             for value in active_counts.values()
         )
     ):
-            raise invalid_arguments(
-                "active_counts must map source id to a non-negative integer",
-                detail={"field": "active_counts"},
-            )
+        raise invalid_arguments(
+            "active_counts must map source id to a non-negative integer",
+            detail={"field": "active_counts"},
+        )
     facts = PlanFacts(
         source_ids=optional_str_list(args, "source_ids") or (),
         dataset_id=optional_str(args, "dataset_id"),

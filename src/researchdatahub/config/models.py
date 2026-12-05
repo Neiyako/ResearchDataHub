@@ -566,8 +566,7 @@ class GeeSourceConfig(_ConfigModel):
     collection_reducer: Literal["to_bands", "median", "mean", "mosaic"] | None = Field(
         default=None,
         description=(
-            "image_collection 的归约方式；不设置时适配器拒绝导出，"
-            "因为选哪种归约会改变科学含义"
+            "image_collection 的归约方式；不设置时适配器拒绝导出，因为选哪种归约会改变科学含义"
         ),
     )
     band_names: dict[str, str] = Field(
@@ -610,9 +609,7 @@ class GeeSourceConfig(_ConfigModel):
     @model_validator(mode="after")
     def _destination_consistent(self) -> GeeSourceConfig:
         if self.export_destination == "gcs" and not (self.gcs_bucket or "").strip():
-            raise ValueError(
-                "gee.gcs_bucket is required when gee.export_destination is 'gcs'"
-            )
+            raise ValueError("gee.gcs_bucket is required when gee.export_destination is 'gcs'")
         for dataset_id, kind in self.asset_kinds.items():
             if not dataset_id.strip():
                 raise ValueError("gee.asset_kinds keys must be non-empty dataset ids")

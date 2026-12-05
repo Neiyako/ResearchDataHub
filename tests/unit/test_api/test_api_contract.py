@@ -96,9 +96,7 @@ def test_storage_validate_does_not_create(client: TestClient, tmp_path: Path) ->
     assert response.json()["ok"] is True
     assert not target.exists(), "默认探测不得创建目录"
 
-    created = client.post(
-        "/api/storage/validate", json={"path": str(target), "create": True}
-    )
+    created = client.post("/api/storage/validate", json={"path": str(target), "create": True})
     assert created.status_code == 200
     assert created.json()["ok"] is True
     assert target.is_dir()

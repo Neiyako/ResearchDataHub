@@ -65,9 +65,7 @@ def test_release_is_idempotent() -> None:
 
 
 def test_unavailable_backend_is_reported_without_faking_success() -> None:
-    manager = power.KeepAwakeManager(
-        backend_factory=lambda: _BrokenBackend(), disabled=False
-    )
+    manager = power.KeepAwakeManager(backend_factory=lambda: _BrokenBackend(), disabled=False)
 
     lease = manager.acquire()
     status = manager.status()
@@ -125,7 +123,7 @@ def test_macos_backend_uses_caffeinate_waiting_on_current_pid(
 
 
 def test_linux_backend_prefers_systemd_inhibit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(power.sys, "platform", "linux")
+    monkeypatch.setattr(power, "_PLATFORM", "linux")
     monkeypatch.setattr(
         power.shutil,
         "which",
@@ -143,7 +141,7 @@ def test_linux_backend_prefers_systemd_inhibit(monkeypatch: pytest.MonkeyPatch) 
 def test_linux_without_inhibitor_is_explicitly_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(power.sys, "platform", "linux")
+    monkeypatch.setattr(power, "_PLATFORM", "linux")
     monkeypatch.setattr(power.shutil, "which", lambda name: None)
 
     backend = power._create_backend()

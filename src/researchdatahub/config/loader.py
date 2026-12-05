@@ -532,9 +532,7 @@ def load_sources_isolated(
         if disabled:
             continue
         try:
-            expanded = resolver.expand(
-                raw_body, path=file_path, location=f"{top_key}.{source_id}"
-            )
+            expanded = resolver.expand(raw_body, path=file_path, location=f"{top_key}.{source_id}")
             validated = _validate_sources(
                 SourcesConfig, {top_key: {source_id: expanded}}, path=file_path
             )

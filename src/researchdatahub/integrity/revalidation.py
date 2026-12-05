@@ -276,9 +276,7 @@ def revalidate_request(
                 expected_metadata=expected_metadata,
             )
             status = _map_status(outcome.status)
-            checks_run = [
-                result.kind.value for result in outcome.checks if result.kind.value
-            ]
+            checks_run = [result.kind.value for result in outcome.checks if result.kind.value]
             report = _report_from_check(
                 record=record,
                 status=status,
@@ -369,9 +367,7 @@ def requeue_failed_tasks(
             notes=[f"retry of {original.task_id}: {reason}"],
         )
         repo.save_task(task)
-        queued = transition(
-            task, TaskState.QUEUED, reason=f"requeue for retry: {reason}", now=now
-        )
+        queued = transition(task, TaskState.QUEUED, reason=f"requeue for retry: {reason}", now=now)
         repo.save_task_and_event(
             queued,
             expected_state=TaskState.PLANNED,
@@ -391,6 +387,4 @@ def _derived_task_id(repo: ManifestRepository, task_id: str) -> str:
             repo.load_task(candidate)
         except RdhError:
             return candidate
-    raise RdhError(
-        "cannot derive a retry task id", detail={"task_id": task_id, "tried": 49}
-    )
+    raise RdhError("cannot derive a retry task id", detail={"task_id": task_id, "tried": 49})

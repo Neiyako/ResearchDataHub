@@ -402,6 +402,7 @@ def test_ncss_discovery_uses_filelist_and_enforces_response_size(http_server: Lo
             "rda.ncss": {
                 "endpoint": f"{http_server.url}/thredds/ncss/grid/files",
                 "max_bytes": 4096,
+                "probe_size": True,
                 "file_interval_seconds": 86400,
                 "time_stride": 1,
                 "variables": {
@@ -505,6 +506,7 @@ def test_ncss_discovery_rejects_oversized_subset(http_server: LocalHttpServer):
             "rda.ncss": {
                 "endpoint": f"{http_server.url}/thredds/ncss/grid/files",
                 "max_bytes": 1024,
+                "probe_size": True,
                 "file_interval_seconds": 86400,
                 "variables": {
                     "clwc": {"var": "CLWC", "filename_contains": "128_246_clwc"},

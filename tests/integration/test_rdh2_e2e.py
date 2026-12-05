@@ -157,9 +157,7 @@ def test_end_to_end_plan_confirm_download_validate(
             reason="qualified by fixture",
         )
     ]
-    plan = assemble_plan(
-        _payload(), routes=routes, storage_root=str(tmp_path / "rdh" / "raw")
-    )
+    plan = assemble_plan(_payload(), routes=routes, storage_root=str(tmp_path / "rdh" / "raw"))
 
     app = create_app(context=context, require_local_key=False)
     client = TestClient(app)
@@ -172,9 +170,7 @@ def test_end_to_end_plan_confirm_download_validate(
     assert report.status_code == 200
     assert report.json()["passed"], report.json()
 
-    confirmed = client.post(
-        f"/api/plans/{plan_id}/confirm", json={"confirmed_by": "e2e-test"}
-    )
+    confirmed = client.post(f"/api/plans/{plan_id}/confirm", json={"confirmed_by": "e2e-test"})
     assert confirmed.status_code == 200, confirmed.text
     confirmed_body = confirmed.json()
     assert confirmed_body["status"] == "CONFIRMED"

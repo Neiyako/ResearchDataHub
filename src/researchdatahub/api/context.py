@@ -121,9 +121,7 @@ class AppContext:
 
         return ProgressRecorder(self.progress_bus(), job_id=job_id)
 
-    def progress_events_since(
-        self, since: int, *, limit: int = 2000
-    ) -> list[dict[str, Any]]:
+    def progress_events_since(self, since: int, *, limit: int = 2000) -> list[dict[str, Any]]:
         """回放 ``sequence > since`` 的事件：内存优先，缺口由 SQLite 日志补齐。
 
         进度事件不落库，因此跨重启只能回放生命周期事件；实时字节数由快照里的
@@ -131,9 +129,7 @@ class AppContext:
         """
         bus = self.progress_bus()
         memory, _gap = bus.events_since(since)
-        merged: dict[int, dict[str, Any]] = {
-            event.sequence: event.to_dict() for event in memory
-        }
+        merged: dict[int, dict[str, Any]] = {event.sequence: event.to_dict() for event in memory}
         journal = self._progress_journal
         if journal is not None:
             for row in journal.read_since(since, limit=limit):
@@ -248,9 +244,7 @@ class AppContext:
         current = load_storage_settings(self.ai_home)
         updated = save_storage_settings(
             self.ai_home,
-            StorageSettings(
-                default_root=default_root, per_project=dict(current.per_project)
-            ),
+            StorageSettings(default_root=default_root, per_project=dict(current.per_project)),
         )
         # 让对话服务的默认落盘位置立即跟随（新计划用新根，老计划用确认时的快照）。
         self.conversations.set_default_storage_root(self.default_data_root())
@@ -267,9 +261,7 @@ class AppContext:
             fallback=str(self.storage_root),
         )
 
-    def transports(
-        self, *, on_progress: Callable[[Any], None] | None = None
-    ) -> Sequence[Any]:
+    def transports(self, *, on_progress: Callable[[Any], None] | None = None) -> Sequence[Any]:
         """传输适配器；调用方负责关闭。``on_progress`` 用于实时进度回调。"""
         if self.transport_override is not None:
             return list(self.transport_override)
@@ -281,18 +273,14 @@ class AppContext:
         retry = RetryPolicy.from_config(self.app_config.defaults.retry)
         transfer_config = self.app_config.defaults.transfer
         return (
-            HttpTransportAdapter(
-                config=transfer_config, retry=retry, on_progress=on_progress
-            ),
+            HttpTransportAdapter(config=transfer_config, retry=retry, on_progress=on_progress),
             S3TransportAdapter(
                 config=transfer_config,
                 s3_config=transfer_config.s3,
                 retry=retry,
                 on_progress=on_progress,
             ),
-            CdsApiTransport(
-                config=transfer_config, retry=retry, on_progress=on_progress
-            ),
+            CdsApiTransport(config=transfer_config, retry=retry, on_progress=on_progress),
         )
 
     def close_transports(self, transports: Sequence[Any]) -> None:
@@ -348,9 +336,7 @@ class AppContext:
                 retry=retry,
                 on_progress=on_progress,
             ),
-            CdsApiTransport(
-                config=transfer_config, retry=retry, on_progress=on_progress
-            ),
+            CdsApiTransport(config=transfer_config, retry=retry, on_progress=on_progress),
         )
 
     # -- 展示 ------------------------------------------------------------ #

@@ -61,15 +61,13 @@ def plan_digest(plan: DownloadPlan) -> str:
     """计划内容摘要（sha256 前 32 hex），用于版本快照与校验报告绑定。"""
     import hashlib
 
-    payload = plan.model_dump_json(
-        exclude={"updated_at", "status"}, exclude_none=False
-    ).encode("utf-8")
+    payload = plan.model_dump_json(exclude={"updated_at", "status"}, exclude_none=False).encode(
+        "utf-8"
+    )
     return "sha256:" + hashlib.sha256(payload).hexdigest()[:32]
 
 
-def probe_storage(
-    root: str, required_bytes: int = 0, *, create: bool = True
-) -> tuple[bool, str]:
+def probe_storage(root: str, required_bytes: int = 0, *, create: bool = True) -> tuple[bool, str]:
     """存储路径探针。
 
     Parameters
@@ -149,9 +147,7 @@ def default_storage_probe(root: str, required_bytes: int) -> tuple[bool, str]:
     except OSError as exc:
         return False, f"无法读取剩余空间：{exc}"
     if free - required_bytes < 0:
-        return False, (
-            f"剩余空间不足：需要 {required_bytes} 字节，可用 {free} 字节"
-        )
+        return False, (f"剩余空间不足：需要 {required_bytes} 字节，可用 {free} 字节")
     return True, f"可用 {free} 字节"
 
 
@@ -163,9 +159,7 @@ def _finding(
     field: str | None = None,
     hint: str | None = None,
 ) -> ValidationFinding:
-    return ValidationFinding(
-        code=code, message=message, severity=severity, field=field, hint=hint
-    )
+    return ValidationFinding(code=code, message=message, severity=severity, field=field, hint=hint)
 
 
 def _validate_structure(plan: DownloadPlan) -> list[ValidationFinding]:

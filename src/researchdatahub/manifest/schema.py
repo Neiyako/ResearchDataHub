@@ -440,10 +440,8 @@ _V5_STATEMENTS: Final[tuple[str, ...]] = (
         updated_at       TEXT NOT NULL
     )
     """,
-    "CREATE UNIQUE INDEX IF NOT EXISTS idx_dbas_import_manifest "
-    "ON dbas_imports(manifest_id)",
-    "CREATE INDEX IF NOT EXISTS idx_dbas_import_view "
-    "ON dbas_imports(view_id, updated_at)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_dbas_import_manifest ON dbas_imports(manifest_id)",
+    "CREATE INDEX IF NOT EXISTS idx_dbas_import_view ON dbas_imports(view_id, updated_at)",
 )
 
 MIGRATIONS: Final[tuple[Migration, ...]] = (
@@ -472,8 +470,7 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
     ),
     Migration(
         version=5,
-        description="第四轮：进度生命周期事件日志 progress_events、"
-        "RDH→DBAS 交接记录 dbas_imports",
+        description="第四轮：进度生命周期事件日志 progress_events、RDH→DBAS 交接记录 dbas_imports",
         statements=_V5_STATEMENTS,
     ),
 )

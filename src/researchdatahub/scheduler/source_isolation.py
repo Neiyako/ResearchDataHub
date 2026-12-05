@@ -547,9 +547,7 @@ class SourceIsolatedRunner:
                 )
         return threads
 
-    def _next_retry_delay(
-        self, request_id: str | None, plan_id: str | None
-    ) -> float | None:
+    def _next_retry_delay(self, request_id: str | None, plan_id: str | None) -> float | None:
         """最早的 ``RETRY_WAIT`` 到期还有多少秒；没有退避任务时返回 ``None``。"""
         repo = self._repo_factory()
         try:
@@ -575,9 +573,7 @@ class SourceIsolatedRunner:
         share = max(1, budget // max(1, source_count))
         return min(limit, share)
 
-    def _discover_sources(
-        self, plan_id: str | None, request_id: str | None
-    ) -> list[str]:
+    def _discover_sources(self, plan_id: str | None, request_id: str | None) -> list[str]:
         """列出该计划下真正用到的数据源（按 source_id 排序）。"""
         repo = self._repo_factory()
         try:
@@ -746,9 +742,7 @@ class SourceIsolatedRunner:
         with contextlib.suppress(Exception):
             getattr(self._progress, method)(*args, **kwargs)
 
-    def _source_event(
-        self, event_type: EventType, source_id: str, payload: dict[str, Any]
-    ) -> None:
+    def _source_event(self, event_type: EventType, source_id: str, payload: dict[str, Any]) -> None:
         if self._progress is None:
             return
         with contextlib.suppress(Exception):

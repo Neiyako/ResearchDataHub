@@ -105,9 +105,7 @@ def send_view(view_id: str, body: DbasHandoffRequest, ctx: Context) -> dict[str,
 
 
 @router.get("/imports")
-def imports(
-    ctx: Context, view_id: str | None = None, limit: int = 50
-) -> dict[str, object]:
+def imports(ctx: Context, view_id: str | None = None, limit: int = 50) -> dict[str, object]:
     """交接记录列表（可按视图过滤）。"""
     return {"imports": list_imports(ctx, view_id=view_id, limit=limit)}
 

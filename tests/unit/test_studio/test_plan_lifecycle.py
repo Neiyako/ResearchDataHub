@@ -85,9 +85,7 @@ def service(tmp_path: Path) -> PlanStudioService:
 
 
 def _plan(tmp_path: Path, **plan_overrides: object):
-    plan = assemble_plan(
-        _payload(), routes=_routes(), storage_root=str(tmp_path / "raw")
-    )
+    plan = assemble_plan(_payload(), routes=_routes(), storage_root=str(tmp_path / "raw"))
     return plan.model_copy(update=plan_overrides) if plan_overrides else plan
 
 
@@ -101,9 +99,7 @@ def test_cds_restricted_raises_with_only_cds(tmp_path: Path) -> None:
     from researchdatahub.studio.errors import StudioError
 
     with pytest.raises(StudioError):
-        select_route(
-            [_routes()[1]], policy=RoutePolicyKind.CDS_RESTRICTED
-        )
+        select_route([_routes()[1]], policy=RoutePolicyKind.CDS_RESTRICTED)
 
 
 def test_unknown_capability_is_warning_in_draft_and_error_in_confirm(tmp_path: Path) -> None:
@@ -177,9 +173,7 @@ def test_confirm_requires_passing_validation(tmp_path: Path) -> None:
 
 def test_confirm_requires_storage_targets(service: PlanStudioService, tmp_path: Path) -> None:
     plan = _plan(tmp_path)
-    broken = plan.model_copy(
-        update={"storage": plan.storage.model_copy(update={"targets": []})}
-    )
+    broken = plan.model_copy(update={"storage": plan.storage.model_copy(update={"targets": []})})
     saved = service.save_draft(broken)
     report = service.validate(saved.plan_id, stage="confirm")
     assert report.passed is False

@@ -21,9 +21,7 @@ _NATIVE_MAPPING_KEYS = ("rdh.provider_native",)
 _ASSET_NATIVE_KEYS = ("rda.variable", "rda.variable_native", "variable.native")
 
 
-def request_variable_coverage(
-    repo: ManifestRepository, request_id: str
-) -> dict[str, object]:
+def request_variable_coverage(repo: ManifestRepository, request_id: str) -> dict[str, object]:
     """汇总一个请求的变量交付覆盖（只读，不修改任务状态）。
 
     Returns
@@ -65,9 +63,7 @@ def request_variable_coverage(
         original
         for folded, original in expected_folded.items()
         if folded not in delivered
-        and not any(
-            alias.casefold() in delivered for alias in aliases.get(original, ())
-        )
+        and not any(alias.casefold() in delivered for alias in aliases.get(original, ()))
     ]
     if unverified and missing:
         state = "UNVERIFIED"

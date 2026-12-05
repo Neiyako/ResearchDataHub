@@ -39,9 +39,7 @@ def reveal_in_file_manager(path: Path) -> dict[str, object]:
         command = ["open", "-R", str(target)] if target.is_file() else ["open", str(target)]
     elif system == "Windows":
         command = (
-            ["explorer", f"/select,{target}"]
-            if target.is_file()
-            else ["explorer", str(target)]
+            ["explorer", f"/select,{target}"] if target.is_file() else ["explorer", str(target)]
         )
     else:
         command = ["xdg-open", str(directory)]

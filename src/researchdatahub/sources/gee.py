@@ -502,9 +502,7 @@ def _build_export_image(ee: Any, spec: GeeExportSpec) -> Any:
         return reducers[spec.reducer]().clip(region)
     raise SourceUnavailableError(
         "unsupported GEE asset kind",
-        detail=_failure_detail(
-            GeeFailureKind.UNSUPPORTED_ASSET_KIND, asset_kind=spec.asset_kind
-        ),
+        detail=_failure_detail(GeeFailureKind.UNSUPPORTED_ASSET_KIND, asset_kind=spec.asset_kind),
     )
 
 
@@ -538,9 +536,7 @@ class EePythonBridge:
         if self._credentials.oauth_credentials_file:
             info = self._credentials.load_oauth_credentials()
             module = importlib.import_module("google.oauth2.credentials")
-            return module.Credentials.from_authorized_user_info(
-                dict(info), scopes=list(GEE_SCOPES)
-            )
+            return module.Credentials.from_authorized_user_info(dict(info), scopes=list(GEE_SCOPES))
         raise SourceUnavailableError(
             "GEE credentials are not configured",
             detail=_failure_detail(GeeFailureKind.MISSING_CREDENTIALS),
@@ -625,9 +621,7 @@ class EePythonBridge:
         except Exception as exc:
             raise SourceUnavailableError(
                 "GEE export submission failed",
-                detail=_failure_detail(
-                    GeeFailureKind.EXPORT_FAILED, error_type=type(exc).__name__
-                ),
+                detail=_failure_detail(GeeFailureKind.EXPORT_FAILED, error_type=type(exc).__name__),
             ) from exc
         if not task_id:
             raise SourceUnavailableError(
@@ -646,9 +640,7 @@ class EePythonBridge:
         except Exception as exc:
             raise SourceUnavailableError(
                 "GEE task status query failed",
-                detail=_failure_detail(
-                    GeeFailureKind.EXPORT_FAILED, error_type=type(exc).__name__
-                ),
+                detail=_failure_detail(GeeFailureKind.EXPORT_FAILED, error_type=type(exc).__name__),
             ) from exc
         if not isinstance(statuses, Sequence) or isinstance(statuses, (str, bytes)) or not statuses:
             raise SourceUnavailableError(
@@ -1137,9 +1129,7 @@ class GEEAdapter(SourceAdapter):
         asset_id = self._default_asset_id()
         project = self._credential_source.project
         origin_uri = (
-            f"{GEE_API_ROOT}/v1/projects/{quote(project, safe='')}"
-            if project
-            else GEE_API_ROOT
+            f"{GEE_API_ROOT}/v1/projects/{quote(project, safe='')}" if project else GEE_API_ROOT
         )
         extensions: dict[str, JsonValue] = {
             "gee.project": project,
@@ -1154,9 +1144,7 @@ class GEEAdapter(SourceAdapter):
             display_name=(
                 self._config.display_name if self._config is not None else "Google Earth Engine"
             ),
-            provider=(
-                self._config.provider if self._config is not None else "Google Earth Engine"
-            ),
+            provider=(self._config.provider if self._config is not None else "Google Earth Engine"),
             access_route=AccessRoute.GEE_EXPORT,
             dataset_id=asset_id,
             origin_uri=origin_uri,
@@ -1265,9 +1253,7 @@ class GEEAdapter(SourceAdapter):
             return self._bridge_instance
 
     def _make_lifecycle(self) -> GeeExportLifecycle:
-        return GeeExportLifecycle(
-            self._make_bridge(), clock=self.clock, sleep=self._sleep
-        )
+        return GeeExportLifecycle(self._make_bridge(), clock=self.clock, sleep=self._sleep)
 
     def submit_export(self, request: DatasetRequest) -> GeeSubmission:
         """翻译并提交一次 Export；返回生命周期起点。"""
@@ -1365,9 +1351,7 @@ class GEEAdapter(SourceAdapter):
             display_name=(
                 self._config.display_name if self._config is not None else "Google Earth Engine"
             ),
-            provider=(
-                self._config.provider if self._config is not None else "Google Earth Engine"
-            ),
+            provider=(self._config.provider if self._config is not None else "Google Earth Engine"),
             access_route=AccessRoute.GEE_EXPORT,
             dataset_id=spec.ee_asset_id,
             origin_uri=origin_uri,

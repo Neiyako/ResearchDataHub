@@ -98,9 +98,7 @@ def render_status(snapshot: DatabaseStatus) -> None:
     table.add_row("foreign_keys", "on" if snapshot.foreign_keys else "off")
     table.add_row("文件记录", str(snapshot.file_count))
     table.add_row("校验失败", str(snapshot.integrity_failures))
-    counts = ", ".join(
-        f"{state}={count}" for state, count in snapshot.task_counts.items() if count
-    )
+    counts = ", ".join(f"{state}={count}" for state, count in snapshot.task_counts.items() if count)
     table.add_row("任务状态", counts or "（无任务）")
     con_console.print(table)
     if snapshot.delivery_ready_requests:

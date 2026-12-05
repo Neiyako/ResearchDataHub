@@ -113,9 +113,7 @@ _STATUS_LABELS: Final[dict[str, str]] = {
 }
 
 
-def source_credentials_ready(
-    preset: SourcePreset, config: SourceConfig | None
-) -> bool | None:
+def source_credentials_ready(preset: SourcePreset, config: SourceConfig | None) -> bool | None:
     """该预置源是否具备认证配置；``None`` 表示该源没有独立凭据概念。
 
     只检查**引用是否存在**（project + 认证文件/变量名），不读取凭据内容。

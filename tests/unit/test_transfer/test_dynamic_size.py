@@ -47,9 +47,7 @@ def test_dynamic_endpoint_allows_unknown_declared_size(
     body = b"unknown-size" * 80
     server.add("/unknown.nc", Resource(body=body))
     adapter = make_http_adapter()
-    asset = make_http_asset(
-        server.url("/unknown.nc"), size_bytes=0, metadata_extensions=DYNAMIC
-    )
+    asset = make_http_asset(server.url("/unknown.nc"), size_bytes=0, metadata_extensions=DYNAMIC)
     metadata = adapter.get_remote_metadata(asset)
     assert metadata.size_bytes is None
     result = adapter.transfer(asset, tmp_path / "unknown.nc", task=make_task_for(asset))

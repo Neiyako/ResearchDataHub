@@ -189,7 +189,11 @@ def register_doctor_command(app: typer.Typer) -> None:
     def doctor(
         config: Annotated[
             Path | None,
-            typer.Option("--config", "-c", help="defaults.yaml 路径（默认 configs/defaults.yaml）。"),
+            typer.Option(
+                "--config",
+                "-c",
+                help="defaults.yaml 路径（默认 configs/defaults.yaml）。",
+            ),
         ] = None,
         root: Annotated[
             str | None,
@@ -211,7 +215,7 @@ def register_doctor_command(app: typer.Typer) -> None:
             if root is None:
                 effective_root = Path(storage.root).expanduser()
             checks.extend(_storage_checks(effective_root, floor_gb))
-        checks.append(_manifest_check(config_path, root))
+        checks.append(_manifest_check(config_path, Path(root).expanduser() if root else None))
         checks.extend(_dependency_checks())
         checks.extend(_credential_checks())
         checks.append(_directories_check())

@@ -345,9 +345,7 @@ def build_context(
         ),
         optional=services if services is not None else OptionalServices(),
         config_path=defaults_path.resolve(),
-        sources_path=(
-            None if resolved_sources_path is None else resolved_sources_path.resolve()
-        ),
+        sources_path=(None if resolved_sources_path is None else resolved_sources_path.resolve()),
         background_dispatch=os.environ.get("RDH_BACKGROUND_DISPATCH", "1").strip() != "0",
     )
     _ensure_approval_table(context)

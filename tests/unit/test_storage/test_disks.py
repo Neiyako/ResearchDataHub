@@ -110,9 +110,7 @@ def test_create_directory_is_confined_to_disk(
     assert outside["status"] == "INVALID_PATH"
 
 
-def test_probe_reports_writable_volume(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_probe_reports_writable_volume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = tmp_path / "volume"
     root.mkdir()
     fake = _fake_disk(root)

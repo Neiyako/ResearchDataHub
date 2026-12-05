@@ -387,9 +387,7 @@ class SqliteManifestRepository:
             ).fetchall()
         return [str(row[0]) for row in rows]
 
-    def mark_files_deleted(
-        self, file_ids: Sequence[str], *, now: datetime | None = None
-    ) -> int:
+    def mark_files_deleted(self, file_ids: Sequence[str], *, now: datetime | None = None) -> int:
         """标记文件字节已被清理（记录保留，``deleted_at`` 非空）。
 
         调用方必须在**删除磁盘文件成功之后**调用本方法；顺序反了会留下
@@ -511,9 +509,7 @@ class SqliteManifestRepository:
         if lease_seconds < 1:
             raise ManifestError(f"lease_seconds must be >= 1, got {lease_seconds}")
         if per_source_limit is not None and per_source_limit < 1:
-            raise ManifestError(
-                f"per_source_limit must be >= 1, got {per_source_limit}"
-            )
+            raise ManifestError(f"per_source_limit must be >= 1, got {per_source_limit}")
         if source_id is not None and not source_id.strip():
             raise ManifestError("source_id filter must be non-empty when provided")
         stamp = normalize_now(now)
@@ -691,9 +687,7 @@ class SqliteManifestRepository:
             results: list[RecoveryResult] = []
             for row in rows:
                 task = task_from_row(row)
-                owner_dead = (
-                    owner_alive is not None and owner_alive(task.worker_id) is False
-                )
+                owner_dead = owner_alive is not None and owner_alive(task.worker_id) is False
                 if not owner_dead and not lease_expired(task, now=stamp):
                     continue
                 stale = is_stale(task, now=stamp, timeout_seconds=stale_timeout_seconds)
@@ -703,9 +697,7 @@ class SqliteManifestRepository:
                         if owner_dead
                         else f"heartbeat older than {stale_timeout_seconds}s"
                     )
-                    recovered = self._recover_inflight(
-                        task, now=stamp, reason=detail_reason
-                    )
+                    recovered = self._recover_inflight(task, now=stamp, reason=detail_reason)
                     if recovered.state is TaskState.RETRY_WAIT:
                         # 立即可领取；退避由调度器负责，恢复流程不猜退避时长。
                         # 租约同时清空：恢复意味着已经没有 worker 持有它，留着会误导审计。
@@ -714,8 +706,7 @@ class SqliteManifestRepository:
                         )
                     self._write_task(connection, recovered, expected_state=task.state)
                     reason = (
-                        f"{detail_reason}; recovered "
-                        f"{task.state.value}->{recovered.state.value}"
+                        f"{detail_reason}; recovered {task.state.value}->{recovered.state.value}"
                     )
                     results.append(
                         RecoveryResult(
@@ -790,8 +781,7 @@ class SqliteManifestRepository:
 
         def operation(connection: sqlite3.Connection) -> Sequence[RecoveryResult]:
             rows = connection.execute(
-                TASK_SELECT
-                + " WHERE t.state IN (?, ?) AND t.worker_id = ? ORDER BY t.task_id ASC",
+                TASK_SELECT + " WHERE t.state IN (?, ?) AND t.worker_id = ? ORDER BY t.task_id ASC",
                 (TaskState.RUNNING.value, TaskState.VERIFYING.value, owner),
             ).fetchall()
             results: list[RecoveryResult] = []
@@ -833,9 +823,7 @@ class SqliteManifestRepository:
             return self._factory.run_write(operation, connection=self._connection_or_raise())
 
     @staticmethod
-    def _recover_inflight(
-        task: AcquisitionTask, *, now: datetime, reason: str
-    ) -> AcquisitionTask:
+    def _recover_inflight(task: AcquisitionTask, *, now: datetime, reason: str) -> AcquisitionTask:
         """把在途任务推进到可恢复状态（不依赖 ``is_stale`` 的时间判定）。"""
         if task.attempt < task.max_attempts:
             return transition(task, TaskState.RETRY_WAIT, reason=reason, now=now)

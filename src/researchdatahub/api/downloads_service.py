@@ -32,6 +32,7 @@ __all__ = [
     "view_task_ids",
 ]
 
+
 def _int_of(value: object) -> int:
     """把工具/JSON 里的数字收窄成 int（布尔与不可解析值按 0 处理）。"""
     if isinstance(value, bool) or value is None:
@@ -56,9 +57,7 @@ def _allowed_roots(ctx: AppContext, detail: dict[str, Any]) -> list[Path]:
     candidates = []
     if isinstance(storage, dict) and storage.get("root"):
         candidates.append(str(storage["root"]))
-    candidates.extend(
-        [ctx.default_data_root(), str(ctx.storage_root)]
-    )
+    candidates.extend([ctx.default_data_root(), str(ctx.storage_root)])
     roots: list[Path] = []
     for raw in candidates:
         try:
@@ -88,9 +87,7 @@ class DownloadViewNotFoundError(RdhError):
 def _require_view(ctx: AppContext, view_id: str) -> dict[str, Any]:
     detail = view_detail(ctx, view_id)
     if detail is None:
-        raise DownloadViewNotFoundError(
-            "download view not found", detail={"view_id": view_id}
-        )
+        raise DownloadViewNotFoundError("download view not found", detail={"view_id": view_id})
     return detail
 
 
@@ -117,9 +114,7 @@ def revalidate_view(ctx: AppContext, view_id: str) -> dict[str, object]:
     return {"view_id": view_id, **result.as_dict()}
 
 
-def retry_failed(
-    ctx: AppContext, view_id: str, *, runner: Any | None = None
-) -> dict[str, object]:
+def retry_failed(ctx: AppContext, view_id: str, *, runner: Any | None = None) -> dict[str, object]:
     """为失败/隔离任务派生新任务并继续执行。"""
     detail = _require_view(ctx, view_id)
     failed = [
@@ -195,9 +190,7 @@ def cleanup_files(
     """
     detail = _require_view(ctx, view_id)
     active = {
-        str(task["task_id"])
-        for task in detail["tasks"]
-        if str(task["state"]) in _ACTIVE_STATES
+        str(task["task_id"]) for task in detail["tasks"] if str(task["state"]) in _ACTIVE_STATES
     }
     targets: list[dict[str, object]] = []
     roots = _allowed_roots(ctx, detail)
@@ -230,7 +223,9 @@ def cleanup_files(
             "bytes": total_bytes,
             "targets": targets[:50],
             "skipped_active": skipped_active,
-            "message": f"将删除 {len(targets)} 个文件（{total_bytes} 字节）{note}。确认后不可恢复。",
+            "message": (
+                f"将删除 {len(targets)} 个文件（{total_bytes} 字节）{note}。确认后不可恢复。"
+            ),
         }
     removed: list[str] = []
     failed: list[str] = []
@@ -256,9 +251,7 @@ def cleanup_files(
             repository.close()
 
     # 删除后逐个复核：磁盘上确实不存在才算清理完成。
-    still_present = [
-        str(item["path"]) for item in targets if Path(str(item["path"])).exists()
-    ]
+    still_present = [str(item["path"]) for item in targets if Path(str(item["path"])).exists()]
     archived = False
     if not failed and not still_present:
         archive_view(ctx, view_id, archived=True)
@@ -277,11 +270,7 @@ def cleanup_files(
             f"已删除 {len(removed)} 个文件"
             + (f"，{len(failed)} 个删除失败" if failed else "")
             + (f"，{len(still_present)} 个仍存在" if still_present else "")
-            + (
-                "；校验通过，记录已自动移除。"
-                if archived
-                else "；记录保留，可重试清理。"
-            )
+            + ("；校验通过，记录已自动移除。" if archived else "；记录保留，可重试清理。")
         ),
     }
 
@@ -297,15 +286,11 @@ def _safe_stem(text: str) -> str:
     return cleaned.strip("._-") or "download"
 
 
-def rename_files(
-    ctx: AppContext, view_id: str, *, confirm: bool = False
-) -> dict[str, object]:
+def rename_files(ctx: AppContext, view_id: str, *, confirm: bool = False) -> dict[str, object]:
     """按任务标题重命名已完成文件；``confirm=False`` 只预演。"""
     detail = _require_view(ctx, view_id)
     active = [
-        str(task["task_id"])
-        for task in detail["tasks"]
-        if str(task["state"]) in _ACTIVE_STATES
+        str(task["task_id"]) for task in detail["tasks"] if str(task["state"]) in _ACTIVE_STATES
     ]
     if active:
         raise RdhError(
@@ -391,9 +376,7 @@ def rename_files(
         "renamed": renamed[:50],
         "failed": failed,
         "message": (
-            f"已重命名 {len(renamed)} 个文件"
-            + (f"，{len(failed)} 个失败" if failed else "")
-            + "。"
+            f"已重命名 {len(renamed)} 个文件" + (f"，{len(failed)} 个失败" if failed else "") + "。"
         ),
     }
 
@@ -420,9 +403,7 @@ def reveal_view(ctx: AppContext, view_id: str) -> dict[str, object]:
         storage = _as_root(detail)
         target = Path(storage).expanduser() if storage else roots[0]
     if not _under_any_root(target, roots):
-        raise RdhError(
-            "storage root is outside the allowed roots", detail={"path": str(target)}
-        )
+        raise RdhError("storage root is outside the allowed roots", detail={"path": str(target)})
     result = reveal_in_file_manager(target)
     return {"view_id": view_id, "path": str(target), **result}
 

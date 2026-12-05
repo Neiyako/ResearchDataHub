@@ -83,9 +83,7 @@ class MemoryEntry:
             details=str(payload.get("details") or ""),
             tags=tuple(str(item) for item in payload.get("tags") or () if str(item)),
             plan_id=None if payload.get("plan_id") is None else str(payload["plan_id"]),
-            request_id=(
-                None if payload.get("request_id") is None else str(payload["request_id"])
-            ),
+            request_id=(None if payload.get("request_id") is None else str(payload["request_id"])),
             created_at=_parse_time(payload.get("created_at")),
             signature=str(payload.get("signature") or ""),
         )
@@ -252,8 +250,7 @@ def record_run_outcome(
                         kind="failure",
                         task=f"plan {plan_id or '-'}",
                         summary=(
-                            f"{failed_count} 个任务未成功（{code}），"
-                            f"最近示例：{examples[:600]}"
+                            f"{failed_count} 个任务未成功（{code}），最近示例：{examples[:600]}"
                         ),
                         details=json.dumps(
                             {
@@ -278,9 +275,7 @@ def record_run_outcome(
                 )
         if records and failed_count == 0:
             raw_recovered = summary.get("recovered")
-            recovered: list[Any] = (
-                raw_recovered if isinstance(raw_recovered, list) else []
-            )
+            recovered: list[Any] = raw_recovered if isinstance(raw_recovered, list) else []
             entries.append(
                 store.record(
                     kind="best_path",

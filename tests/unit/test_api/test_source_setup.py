@@ -65,9 +65,7 @@ def test_missing_config_marks_source_not_configured() -> None:
 
 
 def test_configured_source_is_configured_not_connected() -> None:
-    status = preset_status(
-        _preset("ncar"), configured=True, configured_ids={"ncar"}, error=None
-    )
+    status = preset_status(_preset("ncar"), configured=True, configured_ids={"ncar"}, error=None)
     assert status["status"] == "CONFIGURED"
     assert status["connectivity"] is None
 
@@ -76,9 +74,7 @@ def test_probe_reports_reachability_without_credentials(monkeypatch: pytest.Monk
     monkeypatch.setattr(
         source_setup.httpx,
         "get",
-        lambda *args, **kwargs: httpx.Response(
-            401, request=httpx.Request("GET", "https://x")
-        ),
+        lambda *args, **kwargs: httpx.Response(401, request=httpx.Request("GET", "https://x")),
     )
     result = probe_endpoint("https://example.invalid")
     assert result["state"] == "CONNECTED"
@@ -202,9 +198,7 @@ def test_probe_reports_5xx_as_service_error(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(
         source_setup.httpx,
         "get",
-        lambda *args, **kwargs: httpx.Response(
-            503, request=httpx.Request("GET", "https://x")
-        ),
+        lambda *args, **kwargs: httpx.Response(503, request=httpx.Request("GET", "https://x")),
     )
     result = probe_endpoint("https://example.invalid")
     assert result["state"] == "SERVICE_ERROR"

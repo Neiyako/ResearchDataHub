@@ -277,17 +277,13 @@ class DbasClient:
         argv = [self._python(), "-m", "dbas", *args]
         return self._runner(argv, timeout)
 
-    def _default_runner(
-        self, argv: list[str], timeout: float
-    ) -> subprocess.CompletedProcess[str]:
+    def _default_runner(self, argv: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
         root = self._project_root()
         assert root is not None
         env = os.environ.copy()
         prior = env.get("PYTHONPATH", "")
         source = root / "src"
-        env["PYTHONPATH"] = (
-            str(source) if not prior else f"{source}{os.pathsep}{prior}"
-        )
+        env["PYTHONPATH"] = str(source) if not prior else f"{source}{os.pathsep}{prior}"
         try:
             return subprocess.run(
                 argv,

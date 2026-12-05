@@ -26,9 +26,7 @@ def queue_plan(
     stamp = now or datetime.now(UTC)
     signature = str(plan.extensions.get("planner.signature") or "")
     if signature:
-        repo.supersede_previous_plans(
-            signature=signature, keep_plan_id=plan.plan_id, now=stamp
-        )
+        repo.supersede_previous_plans(signature=signature, keep_plan_id=plan.plan_id, now=stamp)
     queued = 0
     for task in plan.tasks:
         current = repo.load_task(task.task_id)

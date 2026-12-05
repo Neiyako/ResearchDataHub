@@ -37,7 +37,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # mcp 是可选依赖：MCP Server 集成测试需要它（缺了会 ModuleNotFoundError）
-          pip install -e ".[dev,cds,sci,mcp]"
+          pip install -e ".[dev,cds,sci,mcp,api]"
 
       - name: Lint
         run: |
@@ -71,7 +71,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # mcp 是可选依赖：MCP Server 集成测试需要它（缺了会 ModuleNotFoundError）
-          pip install -e ".[dev,cds,sci,mcp]"
+          pip install -e ".[dev,cds,sci,mcp,api]"
 
       - name: Coverage
         run: |

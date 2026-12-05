@@ -44,9 +44,7 @@ def test_connect_method_reads_single_byte() -> None:
     server = TransferTestServer()
     server.add("/small.bin", Resource(body=b"x" * 65536))
     try:
-        result = measure_http(
-            server.url("/small.bin"), method=BenchmarkMethod.CONNECT, timeout=10
-        )
+        result = measure_http(server.url("/small.bin"), method=BenchmarkMethod.CONNECT, timeout=10)
     finally:
         server.close()
     assert result.status is BenchmarkStatus.OK

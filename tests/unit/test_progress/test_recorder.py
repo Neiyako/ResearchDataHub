@@ -13,9 +13,7 @@ class _Asset:
     file_name: str = "e5.1.nc"
     size_bytes: int = 1000
     source_id: str = "ncar"
-    access_route: SimpleNamespace = field(
-        default_factory=lambda: SimpleNamespace(value="https")
-    )
+    access_route: SimpleNamespace = field(default_factory=lambda: SimpleNamespace(value="https"))
 
 
 @dataclass
@@ -97,14 +95,17 @@ def test_live_snapshot_is_removed_on_completion() -> None:
     assert broker.live_snapshot()["task-1"]["bytes_written"] == 250
 
     recorder.validation_started(task)
-    recorder.task_completed(task, SimpleNamespace(
-        outcome=SimpleNamespace(value="COMPLETED"),
-        state=SimpleNamespace(value="COMPLETED"),
-        file_path="/data/raw/e5.1.nc",
-        report_id="report-1",
-        bytes_transferred=250,
-        resumed=False,
-    ))
+    recorder.task_completed(
+        task,
+        SimpleNamespace(
+            outcome=SimpleNamespace(value="COMPLETED"),
+            state=SimpleNamespace(value="COMPLETED"),
+            file_path="/data/raw/e5.1.nc",
+            report_id="report-1",
+            bytes_transferred=250,
+            resumed=False,
+        ),
+    )
     assert "task-1" not in broker.live_snapshot()
     assert _types(broker)[-1] == EventType.TASK_COMPLETED
 

@@ -97,9 +97,7 @@ def test_mcp_tool_note_reports_degraded_source_without_hiding_others(
     assert loaded is not None
     assert loaded.config is not None
 
-    context = SimpleNamespace(
-        sources_config=loaded.config, sources_errors=dict(loaded.errors)
-    )
+    context = SimpleNamespace(sources_config=loaded.config, sources_errors=dict(loaded.errors))
     note = _configuration_note(context)
 
     assert note is not None

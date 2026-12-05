@@ -100,9 +100,7 @@ def cloud_fixture(
                 "state": "COMPLETED",
             }
         ],
-        "integrity_reports": [
-            {"checked_at": "2026-11-29T01:00:01+00:00", "status": integrity}
-        ],
+        "integrity_reports": [{"checked_at": "2026-11-29T01:00:01+00:00", "status": integrity}],
         "storage": {"root": str(data_root)},
     }
     return FakeContext(storage_root, data_root), detail

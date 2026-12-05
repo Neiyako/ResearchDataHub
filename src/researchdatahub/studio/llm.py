@@ -429,9 +429,7 @@ class HttpLLMClient:
         """
         anthropic = self._config.protocol is ProviderProtocol.ANTHROPIC_COMPATIBLE
         url = (
-            f"{self._config.base_url}/v1/models"
-            if anthropic
-            else f"{self._config.base_url}/models"
+            f"{self._config.base_url}/v1/models" if anthropic else f"{self._config.base_url}/models"
         )
         try:
             response = self._http.get(url, headers=self._headers(anthropic=anthropic))
@@ -448,9 +446,7 @@ class HttpLLMClient:
         if not isinstance(data, list):
             raise AIProviderError("model list payload has no 'data' array")
         names = sorted(
-            str(item.get("id"))
-            for item in data
-            if isinstance(item, dict) and item.get("id")
+            str(item.get("id")) for item in data if isinstance(item, dict) and item.get("id")
         )
         return tuple(names)
 
@@ -556,9 +552,7 @@ class HttpLLMClient:
         model: str | None,
     ) -> ToolTurn:
         system_parts = [
-            str(item.get("content") or "")
-            for item in messages
-            if item.get("role") == "system"
+            str(item.get("content") or "") for item in messages if item.get("role") == "system"
         ]
         payload: dict[str, object] = {
             "model": model or self._config.default_model,
@@ -603,9 +597,7 @@ class HttpLLMClient:
                 "AI response has no content blocks",
                 detail={"provider_id": self._config.provider_id},
             )
-        blocks: list[dict[str, Any]] = [
-            block for block in raw_blocks if isinstance(block, dict)
-        ]
+        blocks: list[dict[str, Any]] = [block for block in raw_blocks if isinstance(block, dict)]
         text = "".join(
             str(block.get("text") or "") for block in blocks if block.get("type") == "text"
         )
@@ -731,9 +723,7 @@ class HttpLLMClient:
         model: str | None,
     ) -> Iterator[ToolStreamEvent]:
         system_parts = [
-            str(item.get("content") or "")
-            for item in messages
-            if item.get("role") == "system"
+            str(item.get("content") or "") for item in messages if item.get("role") == "system"
         ]
         payload: dict[str, object] = {
             "model": model or self._config.default_model,

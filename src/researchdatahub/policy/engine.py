@@ -240,10 +240,10 @@ def _hard_violations(
         ):
             add(
                 "concurrency",
-                    facts.concurrency,
-                    constraints.max_concurrency,
-                    "concurrency limit exceeded for the selected source",
-                )
+                facts.concurrency,
+                constraints.max_concurrency,
+                "concurrency limit exceeded for the selected source",
+            )
         if facts.per_source_limit is not None and (
             facts.per_source_limit > constraints.max_concurrency
         ):
@@ -325,20 +325,16 @@ def _soft_advisories(
 ) -> list[dict[str, Any]]:
     advisories: list[dict[str, Any]] = []
     soft = policy.soft
-    if (
-        soft.preferred_source is not None
-        and source is not None
-        and source != soft.preferred_source
-    ):
+    if soft.preferred_source is not None and source is not None and source != soft.preferred_source:
         advisories.append(
             {
                 "policy_id": policy.policy_id,
                 "field": "preferred_source",
-                    "requested": source,
-                    "preferred": soft.preferred_source,
-                    "reason": "policy prefers another source; not a hard restriction",
-                }
-            )
+                "requested": source,
+                "preferred": soft.preferred_source,
+                "reason": "policy prefers another source; not a hard restriction",
+            }
+        )
     if (
         soft.recommended_concurrency is not None
         and facts.concurrency is not None

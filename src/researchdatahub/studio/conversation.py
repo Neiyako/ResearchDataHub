@@ -170,9 +170,7 @@ def parse_model_payload(text: str) -> dict[str, object]:
         raise AIProviderError("model output must be a JSON object")
     action = payload.get("action")
     if action not in ("clarify", "plan"):
-        raise AIProviderError(
-            "model output has invalid action", detail={"action": action}
-        )
+        raise AIProviderError("model output has invalid action", detail={"action": action})
     return payload
 
 
@@ -367,9 +365,7 @@ class PlanningConversationService:
         assistant_message = spoken_clean or payload_message
         raw_questions = payload.get("questions")
         questions = (
-            tuple(str(item) for item in raw_questions)
-            if isinstance(raw_questions, list)
-            else ()
+            tuple(str(item) for item in raw_questions) if isinstance(raw_questions, list) else ()
         )
 
         plan: DownloadPlan | None = None
@@ -414,9 +410,7 @@ class PlanningConversationService:
                     }
                 )
 
-        history.append(
-            {"role": "assistant", "content": assistant_message or response.text[:8000]}
-        )
+        history.append({"role": "assistant", "content": assistant_message or response.text[:8000]})
         self._store.save_conversation(
             conversation_id=conversation_id,
             title=record.title,
@@ -706,9 +700,7 @@ def _trace_payload(trace: ToolTrace) -> dict[str, object]:
     return payload
 
 
-def _approval_detail(
-    name: str, result: Mapping[str, object]
-) -> Mapping[str, object] | None:
+def _approval_detail(name: str, result: Mapping[str, object]) -> Mapping[str, object] | None:
     """只把审批卡片所需的字段带到界面，避免把整份工具结果塞进消息。"""
     if name != "propose_action" or not result.get("ok"):
         return None
@@ -785,9 +777,7 @@ def _summarize_tool_result(name: str, result: Mapping[str, object]) -> str:
         results = data.get("results")
         if isinstance(results, list):
             ok = sum(
-                1
-                for item in results
-                if isinstance(item, Mapping) and item.get("state") == "OK"
+                1 for item in results if isinstance(item, Mapping) and item.get("state") == "OK"
             )
             return f"{ok}/{len(results)} 个数据源连通"
         return "已测试"

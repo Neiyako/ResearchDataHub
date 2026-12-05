@@ -143,7 +143,8 @@ class ExecutionManager:
             storage_root=plan.storage.root,
         )
         context.studio.mark_job(
-            job.job_id, state="RUNNING" if run_now else "PENDING",
+            job.job_id,
+            state="RUNNING" if run_now else "PENDING",
             acquisition_plan_id=acquisition_plan.plan_id,
         )
         with self._lock:
@@ -245,9 +246,7 @@ class ExecutionManager:
             handles = list(self._handles.values())
         return [handle.as_dict() for handle in handles]
 
-    def resume(
-        self, plan_id: str, *, max_workers: int | None = None
-    ) -> ExecutionHandle:
+    def resume(self, plan_id: str, *, max_workers: int | None = None) -> ExecutionHandle:
         """继续已确认计划：复用**已落库的执行计划**，只执行还没完成的部分。
 
         用于"恢复暂停的数据源"与"重试失败文件"：新派生的重试任务与原任务共用同一个
@@ -336,9 +335,7 @@ class ExecutionManager:
             sources = sorted({task.asset.source_id for task in acquisition_plan.tasks})
             for source_id in sources:
                 transports[source_id] = list(
-                    context.transports_for_source(
-                        source_id, on_progress=recorder.on_transfer
-                    )
+                    context.transports_for_source(source_id, on_progress=recorder.on_transfer)
                 )
 
             runner = SourceIsolatedRunner(

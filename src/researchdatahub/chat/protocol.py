@@ -86,8 +86,10 @@ def translate_messages(
             continue
         text = _content_text(message.get("content"), role=role, names=names)
         if role == "user" and pending_reminder:
-            text = f"{_REMINDER_PREFIX}{pending_reminder}\n\n{text}" if text else (
-                f"{_REMINDER_PREFIX}{pending_reminder}"
+            text = (
+                f"{_REMINDER_PREFIX}{pending_reminder}\n\n{text}"
+                if text
+                else (f"{_REMINDER_PREFIX}{pending_reminder}")
             )
             pending_reminder = ""
         if not text.strip():

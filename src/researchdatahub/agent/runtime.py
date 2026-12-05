@@ -36,9 +36,7 @@ _MAX_REPEAT_TOOL_CALLS = 2
 class AgentEvent:
     """agent 运行时对外的一次事件。``kind`` 决定界面怎么渲染。"""
 
-    kind: Literal[
-        "step", "delta", "thinking", "tool_call", "tool_result", "todos", "notice"
-    ]
+    kind: Literal["step", "delta", "thinking", "tool_call", "tool_result", "todos", "notice"]
     data: Mapping[str, object]
 
 

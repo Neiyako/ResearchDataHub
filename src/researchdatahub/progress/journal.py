@@ -54,9 +54,7 @@ class ProgressJournal:
         self._dropped = 0
         self._written = 0
         self._failed = False
-        self._thread = threading.Thread(
-            target=self._run, name="rdh-progress-journal", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name="rdh-progress-journal", daemon=True)
         self._thread.start()
 
     # -- 对外接口 -------------------------------------------------------- #

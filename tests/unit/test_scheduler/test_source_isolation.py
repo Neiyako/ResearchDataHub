@@ -75,9 +75,7 @@ def _plan(
                 max_attempts=max_attempts,
             )
         )
-    return AcquisitionPlan(
-        plan_id=plan_id, request_id=request_id, tasks=tasks, generated_at=NOW
-    )
+    return AcquisitionPlan(plan_id=plan_id, request_id=request_id, tasks=tasks, generated_at=NOW)
 
 
 def _runner(
@@ -118,9 +116,7 @@ def test_one_source_failure_does_not_block_another(
     cds_asset = make_https_asset(
         server, path="/cds/broken-cds.nc", data=b"x" * 64, source_id="cds", checksum=False
     )
-    plan = _plan(
-        repo, plan_id="plan-iso-1", request_id="req-iso-1", assets=[ncar_asset, cds_asset]
-    )
+    plan = _plan(repo, plan_id="plan-iso-1", request_id="req-iso-1", assets=[ncar_asset, cds_asset])
     registry = SourceExecutionRegistry()
     runner = _runner(
         config=no_retry_config,
@@ -157,9 +153,7 @@ def test_paused_source_does_not_claim_but_others_do(
         server, path="/cds/also-cds.nc", data=b"cds-bytes" * 8, source_id="cds"
     )
     repo.set_source_paused("cds", paused=True)
-    plan = _plan(
-        repo, plan_id="plan-iso-2", request_id="req-iso-2", assets=[ncar_asset, cds_asset]
-    )
+    plan = _plan(repo, plan_id="plan-iso-2", request_id="req-iso-2", assets=[ncar_asset, cds_asset])
     runner = _runner(
         config=no_retry_config,
         repo_factory=repo_factory,
@@ -197,12 +191,20 @@ def test_circuit_breaker_stops_one_source_only(
         server, path="/ncar/b-ncar.nc", data=good, source_id="ncar", asset_id="asset-ncar-b"
     )
     cds_1 = make_https_asset(
-        server, path="/cds/bad1-cds.nc", data=b"y" * 32, source_id="cds",
-        asset_id="asset-cds-1", checksum=False,
+        server,
+        path="/cds/bad1-cds.nc",
+        data=b"y" * 32,
+        source_id="cds",
+        asset_id="asset-cds-1",
+        checksum=False,
     )
     cds_2 = make_https_asset(
-        server, path="/cds/bad2-cds.nc", data=b"z" * 32, source_id="cds",
-        asset_id="asset-cds-2", checksum=False,
+        server,
+        path="/cds/bad2-cds.nc",
+        data=b"z" * 32,
+        source_id="cds",
+        asset_id="asset-cds-2",
+        checksum=False,
     )
     plan = _plan(
         repo,
@@ -253,11 +255,17 @@ def test_metrics_are_per_source(
         request_id="req-iso-4",
         assets=[
             make_https_asset(
-                server, path="/ncar/metrics.nc", data=good, source_id="ncar",
+                server,
+                path="/ncar/metrics.nc",
+                data=good,
+                source_id="ncar",
                 asset_id="asset-metric-ncar",
             ),
             make_https_asset(
-                server, path="/cds/metrics-cds.nc", data=b"other" * 8, source_id="cds",
+                server,
+                path="/cds/metrics-cds.nc",
+                data=b"other" * 8,
+                source_id="cds",
                 asset_id="asset-metric-cds",
             ),
         ],

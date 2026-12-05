@@ -81,9 +81,7 @@ def register_plan_commands(app: typer.Typer) -> None:
                 engine = build_engine(context.storage_root)
 
                 def _guard(candidate: AcquisitionPlan) -> None:
-                    enforce(
-                        evaluate_acquisition_plan(engine, candidate, request=loaded.request)
-                    )
+                    enforce(evaluate_acquisition_plan(engine, candidate, request=loaded.request))
 
                 plan = create_plan(
                     repo=repository,

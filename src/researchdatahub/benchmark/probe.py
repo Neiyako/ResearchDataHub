@@ -203,7 +203,9 @@ def measure_http(
             )
 
         budget = 1 if method is BenchmarkMethod.CONNECT else max_bytes
-        read_bytes = len(body)
+        # 读响应头时 recv(4096) 可能把响应体一并带回；统计必须按本次测量的
+        # 读取窗口截断，否则 CONNECT 会报出整个首块的大小、THROUGHPUT 会越过 max_bytes。
+        read_bytes = min(len(body), budget)
         read_started = clock()
         if read_bytes >= budget:
             read_started = t3

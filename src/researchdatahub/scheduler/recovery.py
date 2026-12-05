@@ -89,9 +89,7 @@ class RecoveryService:
         """显式释放某个 worker 持有的全部在途任务（中断/关停时使用）。"""
         repo = self._repo_factory()
         try:
-            return tuple(
-                repo.release_owner(owner=owner, now=self._clock(), reason=reason)
-            )
+            return tuple(repo.release_owner(owner=owner, now=self._clock(), reason=reason))
         finally:
             repo.close()
 

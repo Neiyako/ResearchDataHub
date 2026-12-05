@@ -31,9 +31,7 @@ class _ServiceContext:
         self.storage_root = tmp_path / "state"
         self.ai_home = tmp_path / "state" / "ai"
         self._data_root = data_root
-        self.factory = ManifestConnectionFactory(
-            tmp_path / "manifest.db", config=ManifestConfig()
-        )
+        self.factory = ManifestConnectionFactory(tmp_path / "manifest.db", config=ManifestConfig())
         self.factory.initialize()
         self.bus: Any = None
 
@@ -151,9 +149,7 @@ def test_validation_failure_needs_attention(
     assert "checksum mismatch" in str(result["import"]["error"])
 
 
-def test_retry_registered_is_noop(
-    setup: tuple[_ServiceContext, dict], tmp_path: Path
-) -> None:
+def test_retry_registered_is_noop(setup: tuple[_ServiceContext, dict], tmp_path: Path) -> None:
     context, _detail = setup
     _enable(context, tmp_path)
     _FakeClient.result = DbasResult(ok=True, status="imported", payload={})
@@ -188,9 +184,7 @@ def test_retry_missing_manifest_fails_explicitly(
         retry_import(context, str(queued["import"]["import_id"]))
 
 
-def test_status_reports_queue_without_calling_dbas(
-    setup: tuple[_ServiceContext, dict]
-) -> None:
+def test_status_reports_queue_without_calling_dbas(setup: tuple[_ServiceContext, dict]) -> None:
     context, _detail = setup
     status = dbas_status(context, probe=False)
     assert status["queue"]["total"] == 0
@@ -198,9 +192,7 @@ def test_status_reports_queue_without_calling_dbas(
     assert status["recent"] == []
 
 
-def test_export_only_does_not_contact_dbas(
-    setup: tuple[_ServiceContext, dict]
-) -> None:
+def test_export_only_does_not_contact_dbas(setup: tuple[_ServiceContext, dict]) -> None:
     context, _detail = setup
     exported = export_manifest(context, "plan-1")
     assert exported["import"]["state"] == "EXPORT_READY"

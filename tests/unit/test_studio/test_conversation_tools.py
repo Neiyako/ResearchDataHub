@@ -198,7 +198,9 @@ def _config(protocol: str) -> AIProviderConfig:
         provider_id="fake",
         label="Fake",
         protocol=protocol,
-        base_url="https://api.example.test/v1" if protocol == "openai-compatible" else "https://api.example.test",
+        base_url="https://api.example.test/v1"
+        if protocol == "openai-compatible"
+        else "https://api.example.test",
         default_model="fake-model",
         models=["fake-model"],
         created_at=datetime.now(UTC),
@@ -225,7 +227,7 @@ def test_openai_tool_payload_and_response_parsing() -> None:
                                     "type": "function",
                                     "function": {
                                         "name": "list_data_sources",
-                                        "arguments": "{\"limit\": 3}",
+                                        "arguments": '{"limit": 3}',
                                     },
                                 }
                             ],
@@ -240,9 +242,7 @@ def test_openai_tool_payload_and_response_parsing() -> None:
         "sk-test",
         http=httpx.Client(transport=httpx.MockTransport(handler)),
     )
-    turn = client.complete_with_tools(
-        [{"role": "user", "content": "有哪些数据源"}], [TOOL_SPEC]
-    )
+    turn = client.complete_with_tools([{"role": "user", "content": "有哪些数据源"}], [TOOL_SPEC])
     assert turn.tool_calls[0].name == "list_data_sources"
     assert turn.tool_calls[0].arguments == {"limit": 3}
     body = captured["body"]

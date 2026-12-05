@@ -89,9 +89,7 @@ def build_export_manifest(
         if entry is not None:
             files.append(entry)
 
-    expected_names = {
-        str(task.get("file_name") or "") for task in tasks if task.get("file_name")
-    }
+    expected_names = {str(task.get("file_name") or "") for task in tasks if task.get("file_name")}
     expected = len(expected_names) or len(files)
     actual = len(files)
     verified = sum(1 for entry in files if entry["validation_status"] == "PASSED")
@@ -163,8 +161,7 @@ def build_export_manifest(
     }
     import_block = {
         "mode": mode if mode in {"reference", "copy"} else "reference",
-        "suggested_volume_id": volume_id
-        or _slug(str(dataset["dataset_id"]) or "rdh-dataset"),
+        "suggested_volume_id": volume_id or _slug(str(dataset["dataset_id"]) or "rdh-dataset"),
         "suggested_dataset_id": dataset_id
         or str(dataset["dataset_id"])
         or _slug(str(view.get("view_id"))),
@@ -252,9 +249,7 @@ def _dataset_block(
 ) -> dict[str, Any]:
     variables_raw = plan.get("variables") or []
     if not variables_raw:
-        variables_raw = [
-            {"name": name, "units": None} for name in (view.get("variables") or ())
-        ]
+        variables_raw = [{"name": name, "units": None} for name in (view.get("variables") or ())]
     variables = [
         {
             "name": str(item.get("name")),
@@ -268,10 +263,7 @@ def _dataset_block(
     spatial = plan.get("spatial") or {}
     vertical = plan.get("vertical") or {"kind": "none", "levels": [], "units": None}
     temporal = plan.get("temporal") or view.get("temporal") or {"start": "", "end": ""}
-    units = {
-        str(item["name"]): _none_or_str(item.get("units"))
-        for item in variables
-    }
+    units = {str(item["name"]): _none_or_str(item.get("units")) for item in variables}
     return {
         "dataset_id": dataset_id
         or str(plan.get("dataset_id") or view.get("dataset_id") or view["view_id"]),

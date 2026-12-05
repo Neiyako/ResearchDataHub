@@ -110,9 +110,7 @@ def test_confirm_endpoint_sets_default_provider(context) -> None:
 
 def test_confirm_endpoint_sets_proxy(context) -> None:
     toolbox = LocalToolbox(context)
-    proposed = toolbox.run(
-        "propose_action", {"action": "set_proxy", "mode": "none"}
-    )
+    proposed = toolbox.run("propose_action", {"action": "set_proxy", "mode": "none"})
     approval = proposed["data"]  # type: ignore[index]
     client = TestClient(create_app(context=context, require_local_key=False))
     response = client.post(f"/api/approvals/{approval['approval_id']}/confirm")

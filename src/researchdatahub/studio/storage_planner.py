@@ -79,9 +79,7 @@ class TargetSpec:
 
     __slots__ = ("expected_bytes", "month", "variable", "year")
 
-    def __init__(
-        self, *, variable: str, year: int, month: int | None, expected_bytes: int
-    ) -> None:
+    def __init__(self, *, variable: str, year: int, month: int | None, expected_bytes: int) -> None:
         if expected_bytes < 0:
             raise StoragePlanningError("expected_bytes must be >= 0")
         self.variable = variable
@@ -355,13 +353,17 @@ def build_storage_plan(
 
     targets: list[StorageTarget] = []
     for index, spec in enumerate(specs):
-        relative_dir = render_template(
-            dataset_dir_template,
-            dataset_id=dataset_id,
-            spec=spec,
-            level_kind=level_kind,
-            field="dataset_dir_template",
-        ).replace("\\", "/").strip("/")
+        relative_dir = (
+            render_template(
+                dataset_dir_template,
+                dataset_id=dataset_id,
+                spec=spec,
+                level_kind=level_kind,
+                field="dataset_dir_template",
+            )
+            .replace("\\", "/")
+            .strip("/")
+        )
         file_name = render_template(
             file_name_template,
             dataset_id=dataset_id,

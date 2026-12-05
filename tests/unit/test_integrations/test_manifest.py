@@ -98,9 +98,7 @@ def _fixture(
                 "state": "COMPLETED",
             }
         ],
-        "integrity_reports": [
-            {"checked_at": "2026-11-29T01:00:01+00:00", "status": integrity}
-        ],
+        "integrity_reports": [{"checked_at": "2026-11-29T01:00:01+00:00", "status": integrity}],
         "storage": {"root": str(data_root)},
     }
     return _Context(storage_root, data_root), detail
@@ -136,9 +134,7 @@ def test_manifest_is_deterministic_and_relative(
     assert key == first["idempotency_key"]
 
 
-def test_manifest_refuses_unverified_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_manifest_refuses_unverified_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     context, detail = _fixture(tmp_path, integrity="UNKNOWN")
     _patch_detail(monkeypatch, detail)
     with pytest.raises(RdhError) as excinfo:
