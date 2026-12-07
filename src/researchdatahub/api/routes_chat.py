@@ -89,7 +89,7 @@ async def upload_file(chat: Chat, file: Annotated[UploadFile, File()]) -> dict[s
     )
 
 
-@router.delete("/v1/files/{file_id}", status_code=204)
+@router.delete("/v1/files/{file_id}", status_code=204, response_model=None)
 def delete_file(file_id: str, chat: Chat) -> None:
     """删除附件（不存在时同样返回 204，客户端重试无副作用）。"""
     chat.files.delete(file_id)
@@ -135,7 +135,7 @@ async def rename_session(session_id: str, request: Request, chat: Chat) -> dict[
     return chat.sessions.rename(session_id, str(title or ""))
 
 
-@router.delete("/sessions/{session_id}", status_code=204)
+@router.delete("/sessions/{session_id}", status_code=204, response_model=None)
 def delete_session(session_id: str, chat: Chat) -> None:
     """删除会话。"""
     chat.sessions.delete(session_id)

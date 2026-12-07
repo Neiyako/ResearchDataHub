@@ -549,7 +549,7 @@ class LocalStorageBackend:
         digest = sha256_file(source)
         if expected_checksum is not None:
             self._verify_expected_checksum(source, digest, expected_checksum)
-        target = self._raw_dir / dataset / name
+        target = self._validated_raw_target(self._raw_dir / dataset / name)
         self._ensure_dir(target.parent, field="raw_dir")
         if target.exists() or target.is_symlink():
             return self._handle_existing_target(source, target, size_bytes, digest)
@@ -580,6 +580,34 @@ class LocalStorageBackend:
             size_bytes=committed.size_bytes,
             sha256=committed.sha256,
         )
+
+    def _validated_raw_target(self, target: Path) -> Path:
+        """正式区目标必须是 raw_dir 内的普通路径，父目录不得是符号链接。"""
+        raw_root = self._raw_dir.expanduser().resolve(strict=False)
+        parent = target.parent
+        try:
+            resolved_parent = parent.resolve(strict=False)
+        except (OSError, RuntimeError) as exc:
+            raise StorageError(
+                "cannot resolve raw target parent",
+                detail={"target": str(target), "reason": str(exc)},
+            ) from exc
+        inside = resolved_parent == raw_root or resolved_parent.is_relative_to(raw_root)
+        if not inside:
+            raise StorageError(
+                "raw target escapes raw_dir (symlinked parent?)",
+                detail={
+                    "target": str(target),
+                    "resolved_parent": str(resolved_parent),
+                    "raw_dir": str(raw_root),
+                },
+            )
+        if parent.is_symlink():
+            raise StorageError(
+                "raw target path must not contain symlinks",
+                detail={"target": str(target), "parent": str(parent)},
+            )
+        return target
 
     def _journal_path(self, target: Path) -> Path:
         return target.with_name(target.name + COMMIT_JOURNAL_SUFFIX)
@@ -1156,6 +1184,15 @@ class LocalStorageBackend:
             return None
         target = journal.target_path
         source = journal.source_path
+        try:
+            target = self._validated_raw_target(target)
+        except StorageError as exc:
+            return CommitRecovery(
+                journal_path=journal.journal_path,
+                action=RecoveryAction.NEEDS_ATTENTION,
+                target_path=target,
+                detail=f"journal target rejected: {exc.message}",
+            )
         if target.is_symlink():
             return CommitRecovery(
                 journal_path=journal.journal_path,

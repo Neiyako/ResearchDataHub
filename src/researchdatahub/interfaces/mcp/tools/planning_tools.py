@@ -747,7 +747,12 @@ def _run_sync(
         config=with_transports.defaults,
     )
     workers = min(max_workers, DEFAULT_WORKER_LIMIT * 4)
-    summary = scheduler.run(max_workers=workers, request_id=plan.request_id, max_tasks=max_tasks)
+    summary = scheduler.run(
+        max_workers=workers,
+        request_id=plan.request_id,
+        plan_id=plan.plan_id,
+        max_tasks=max_tasks,
+    )
     payload = summary.as_dict()
     from researchdatahub.agent.workspace_memory import record_run_outcome
 

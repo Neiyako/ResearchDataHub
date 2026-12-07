@@ -256,6 +256,38 @@ def test_generated_source_splits_by_year_and_keeps_request_lifecycle() -> None:
     assert len({task.asset.asset_id for task in plan.tasks}) == 3
 
 
+def test_live_result_asset_is_not_split() -> None:
+    """适配器已完成 submit→poll→results 的资产只有一个远端文件，不得按年重复下载。"""
+    request = _request(
+        request={"name": "cds_live", "preferred_sources": ["cds"], "max_sources": 1},
+        variables=[{"name": "clwc", "units": "x"}],
+    )
+    span = _span("2011-01-01T00:00:00", "2015-01-01T00:00:00")
+    from researchdatahub.core.models import AccessRoute
+
+    live = make_asset(
+        source_id="cds",
+        file_name="cds-result.nc",
+        route=AccessRoute.CDS_API,
+        size_bytes=4096,
+        time_slice=span,
+        asset_id="asset-cds-live",
+    )
+    planner = DefaultTaskPlanner(
+        PlannerConfig(preferred_split="auto"),
+        retry=RetryConfig(max_attempts=3),
+        clock=lambda: FIXED_NOW,
+        split_hints={"cds": "year"},
+    )
+    plan = planner.plan(request, [FakeAdapter("cds", assets=[live])])
+    assert plan.extensions["planner.split_counts"] == [1]
+    assert len(plan.tasks) == 1
+    task = plan.tasks[0]
+    assert task.asset.asset_id == "asset-cds-live"
+    assert task.asset.origin_uri == live.origin_uri
+    assert task.asset.size_bytes == 4096
+
+
 def test_generated_source_request_granularity_for_short_span() -> None:
     request = _request(
         request={"name": "cds_single", "preferred_sources": ["cds"], "max_sources": 1},

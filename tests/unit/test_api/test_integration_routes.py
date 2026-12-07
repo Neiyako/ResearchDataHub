@@ -24,6 +24,7 @@ def test_dbas_routes_are_registered(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     for path in (
         "/api/integrations/dbas/status",
+        "/api/integrations/dbas/probe",
         "/api/integrations/dbas/settings",
         "/api/integrations/dbas/export/{view_id}",
         "/api/integrations/dbas/send/{view_id}",
@@ -76,6 +77,40 @@ def test_export_unknown_view_returns_structured_error(client: TestClient) -> Non
     assert response.status_code in (400, 404)
     detail = response.json()
     assert "error" in detail or "detail" in detail
+
+
+def test_dbas_rejects_untrusted_python_and_root(client: TestClient, tmp_path: Path) -> None:
+    dbas_root = tmp_path / "dbas"
+    (dbas_root / "src").mkdir(parents=True)
+    relative_python = client.put(
+        "/api/integrations/dbas/settings",
+        json={"python": "python3", "project_root": str(dbas_root)},
+    )
+    assert relative_python.status_code == 400
+
+    outside_python = client.put(
+        "/api/integrations/dbas/settings",
+        json={"python": "/bin/sh", "project_root": str(dbas_root)},
+    )
+    assert outside_python.status_code == 400
+
+    relative_root = client.put(
+        "/api/integrations/dbas/settings",
+        json={"python": sys.executable, "project_root": "relative/dbas"},
+    )
+    assert relative_root.status_code == 400
+
+
+def test_dbas_rejects_project_root_inside_storage(client: TestClient, tmp_path: Path) -> None:
+    storage_root = tmp_path / "rdh"
+    inside = storage_root / "raw" / "dbas"
+    inside.mkdir(parents=True)
+    response = client.put(
+        "/api/integrations/dbas/settings",
+        json={"python": sys.executable, "project_root": str(inside)},
+    )
+    assert response.status_code == 400
+    assert "storage" in response.text.lower()
 
 
 def test_storage_disks_endpoint_returns_real_volumes(client: TestClient) -> None:

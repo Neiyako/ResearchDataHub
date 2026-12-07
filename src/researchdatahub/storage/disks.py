@@ -20,8 +20,10 @@ FAILED，不会静默写到系统盘），本模块只负责如实报告当前�
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import plistlib
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -42,6 +44,8 @@ __all__ = [
     "list_disks",
     "probe_disk",
 ]
+
+_LOG = logging.getLogger(__name__)
 
 STATUS_ONLINE = "ONLINE"
 STATUS_READ_ONLY = "READ_ONLY"
@@ -140,6 +144,7 @@ def list_disks(*, include_network: bool = False) -> list[DiskInfo]:
         else:
             disks = _linux_disks()
     except Exception:
+        _LOG.warning("disk enumeration failed on platform %s", sys.platform, exc_info=True)
         disks = []
     if not include_network:
         disks = [disk for disk in disks if disk.kind != _KIND_NETWORK]
@@ -545,14 +550,43 @@ def _disk_from_mount(
 
 
 def _statvfs(mount: Path) -> tuple[int, int, bool] | None:
+    """返回 ``(total, free, readonly)``；Windows 没有 ``os.statvfs`` 时走回退。"""
     try:
         stats = os.statvfs(mount)
-    except OSError:
+    except AttributeError:
+        return _disk_usage_fallback(mount)
+    except (OSError, ValueError):
         return None
     total = stats.f_blocks * stats.f_frsize
     free = stats.f_bavail * stats.f_frsize
     readonly = bool(getattr(stats, "f_flag", 0) & getattr(os, "ST_RDONLY", 1))
     return total, free, readonly
+
+
+def _disk_usage_fallback(mount: Path) -> tuple[int, int, bool] | None:
+    """``shutil.disk_usage`` 跨平台回退（Windows 使用 ``GetDiskFreeSpaceExW``）。"""
+    try:
+        usage = shutil.disk_usage(mount)
+    except (OSError, ValueError):
+        return None
+    return int(usage.total), int(usage.free), _is_readonly_volume(mount)
+
+
+def _is_readonly_volume(mount: Path) -> bool:
+    """Windows 只读卷检测（``FILE_READ_ONLY_VOLUME``）；其他平台返回 ``False``。"""
+    if os.name != "nt":  # pragma: no cover - 仅 Windows
+        return False
+    try:  # pragma: no cover - 仅 Windows
+        import ctypes
+
+        kernel32 = _windows_kernel32()
+        flags = ctypes.c_ulong(0)
+        ok = kernel32.GetVolumeInformationW(
+            ctypes.c_wchar_p(str(mount)), None, 0, None, None, ctypes.byref(flags), None, 0
+        )
+        return bool(ok and flags.value & 0x80000)  # FILE_READ_ONLY_VOLUME
+    except Exception:  # pragma: no cover - 平台 API 失败按可写处理，由 os.access 兜底
+        return False
 
 
 def _disk_id(volume_uuid: str, device: str, mount: Path) -> str:

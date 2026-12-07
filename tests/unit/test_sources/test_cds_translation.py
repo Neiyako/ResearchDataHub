@@ -95,8 +95,8 @@ def test_area_uses_declared_order_and_is_marked_verified():
     assert CdsRequestTranslator.area_order_verified is True
 
 
-def test_temporal_range_is_expanded_by_union_and_end_is_exclusive():
-    """CDS 的 year/month/day 是笛卡尔积：区间按覆盖集展开，end 为开区间。"""
+def test_temporal_partial_months_are_refused_to_avoid_cartesian_overshoot() -> None:
+    """CDS 的 year/month/day 是笛卡尔积：部分月跨月必须由 planner 按月拆分。"""
     metadata = make_metadata(
         temporal_coverage={
             "start": "2011-03-01T00:00:00Z",
@@ -104,12 +104,52 @@ def test_temporal_range_is_expanded_by_union_and_end_is_exclusive():
         }
     )
     request = make_request(metadata=metadata.model_dump(mode="json"))
+    with pytest.raises(MetadataError) as caught:
+        _translator().translate(request)
+    assert "cartesian" in caught.value.message
+    assert caught.value.detail["hint"]
+
+
+def test_whole_month_range_is_kept_within_bounds() -> None:
+    metadata = make_metadata(
+        temporal_coverage={
+            "start": "2011-01-01T00:00:00Z",
+            "end": "2011-03-01T00:00:00Z",
+        }
+    )
+    request = make_request(metadata=metadata.model_dump(mode="json"))
     translated = _translator().translate(request)
-    assert translated.request["year"] == ["2011", "2012"]
-    # CDS 的 year/month/day 是笛卡尔积，因此 month 取区间覆盖到的月份并集：
-    # 2011-03..2012-06 覆盖了全部 12 个月；days 取覆盖月份中最大天数 31。
-    assert translated.request["month"] == [f"{month:02d}" for month in range(1, 13)]
+    assert translated.request["year"] == ["2011"]
+    assert translated.request["month"] == ["01", "02"]
+    # CDS 的 day 是全局笛卡尔积；完整月份区间取覆盖月份的最大天数，
+    # 2 月 29-31 日由 CDS 按无效日期忽略（单请求无法表达每月不同天数）。
     assert translated.request["day"] == [f"{day:02d}" for day in range(1, 32)]
+
+
+def test_cross_midnight_hours_are_covered_not_empty() -> None:
+    """06:00→次日 06:00 必须生成 24 个小时值，而不是空集合。"""
+    metadata = make_metadata(
+        temporal_coverage={
+            "start": "2011-01-01T06:00:00Z",
+            "end": "2011-01-02T06:00:00Z",
+        }
+    )
+    request = make_request(metadata=metadata.model_dump(mode="json"))
+    translated = _translator().translate(request)
+    assert translated.request["time"] == [f"{hour:02d}:00" for hour in range(24)]
+
+
+def test_short_cross_midnight_range_uses_real_hours() -> None:
+    """23:00→次日 01:00（end 开区间）覆盖 23 点与 0 点。"""
+    metadata = make_metadata(
+        temporal_coverage={
+            "start": "2011-01-01T23:00:00Z",
+            "end": "2011-01-02T01:00:00Z",
+        }
+    )
+    request = make_request(metadata=metadata.model_dump(mode="json"))
+    translated = _translator().translate(request)
+    assert translated.request["time"] == ["00:00", "23:00"]
 
 
 def test_variables_are_matched_by_long_name_not_guessed():

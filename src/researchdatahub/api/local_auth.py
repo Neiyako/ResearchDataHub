@@ -8,9 +8,16 @@
 
 浏览器为什么不需要粘贴本密钥
 ----------------------------
-本地应用由同一进程托管（同源）；浏览器发出的请求带 ``Sec-Fetch-Site: same-origin``，
-这个头由浏览器写入，页面脚本无法伪造，因此可以作为"同源网页"的凭据。curl / Agent
-不会带这个头，必须显式提供 ``X-RDH-Key`` 或 ``Authorization: Bearer``。
+本地应用由同一进程托管（同源），且只监听回环地址。只有同时满足：
+
+* ``Host`` 是 ``127.0.0.1`` / ``localhost`` / ``[::1]``（挡住 DNS rebinding），且
+* 浏览器声明 ``Sec-Fetch-Site: same-origin|none``，或 WebSocket 握手的
+  ``Origin`` 是同一回环主机
+
+才允许免密访问。``Origin`` / ``Sec-Fetch-Site`` 本身不是凭据，只有与回环
+``Host`` 组合时才作为 CSRF 的附加校验。curl / Agent 不会带这些头，必须显式
+提供 ``X-RDH-Key`` 或 ``Authorization: Bearer``；``--allow-remote`` 下一律强制
+密钥，浏览器头不再放行。
 """
 
 from __future__ import annotations
@@ -18,10 +25,13 @@ from __future__ import annotations
 import contextlib
 import hmac
 import json
+import logging
 import os
+import re
 import secrets
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
@@ -32,6 +42,7 @@ from researchdatahub.core.errors import ConfigError
 __all__ = [
     "KEY_FILENAME",
     "LocalKeyMiddleware",
+    "RedactSecretsFilter",
     "ensure_local_api_key",
     "is_authorized",
     "key_path",
@@ -48,6 +59,35 @@ _PUBLIC_PATHS = frozenset(
     {"/", "/api/health", "/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
 )
 _SAFE_SITES = frozenset({"same-origin", "none"})
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+_SECRET_RE = re.compile(r"rdh_[A-Za-z0-9_\-]{8,}")
+
+
+def _host_name(host: str) -> str:
+    """从 ``Host`` 头取主机名（处理端口与 IPv6 方括号）。"""
+    value = (host or "").strip().lower()
+    if value.startswith("["):
+        end = value.find("]")
+        return value[1:end] if end != -1 else ""
+    if value.count(":") == 1:
+        return value.rsplit(":", 1)[0]
+    return value
+
+
+def _is_loopback_host(host: str) -> bool:
+    return _host_name(host) in _LOOPBACK_HOSTS
+
+
+def _is_loopback_origin(origin: str, host: str) -> bool:
+    """``Origin`` 必须与回环 ``Host`` 同主机（WebSocket 握手无 Sec-Fetch-Site）。"""
+    try:
+        parsed = urlsplit(origin)
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    hostname = (parsed.hostname or "").lower()
+    return hostname in _LOOPBACK_HOSTS and hostname == _host_name(host)
 
 
 def key_path(home: Path) -> Path:
@@ -115,10 +155,11 @@ def rotate_local_api_key(home: Path) -> str:
     return token
 
 
-def is_authorized(headers: object, token: str) -> bool:
+def is_authorized(headers: object, token: str, *, allow_browser: bool = True) -> bool:
     """按请求头判断是否允许访问本地 API。
 
     ``headers`` 只需支持 ``.get(name)``（Starlette / 普通 dict 均可）。
+    密钥始终有效；浏览器免密仅在 ``allow_browser`` 且 ``Host`` 为回环地址时成立。
     """
     get = headers.get  # type: ignore[attr-defined]
     provided = get("x-rdh-key") or ""
@@ -127,33 +168,59 @@ def is_authorized(headers: object, token: str) -> bool:
         provided = authorization[7:].strip()
     if provided and hmac.compare_digest(provided, token):
         return True
+    if not allow_browser:
+        return False
+
+    host = get("host") or ""
+    if not _is_loopback_host(host):
+        return False
 
     site = (get("sec-fetch-site") or "").lower()
     if site in _SAFE_SITES:
         return True
 
     origin = get("origin")
-    host = get("host")
-    if origin and host:
-        return origin in {f"http://{host}", f"https://{host}"}
-    return False
+    return bool(origin and _is_loopback_origin(origin, host))
 
 
-def websocket_authorized(headers: object, query_token: str | None, token: str) -> bool:
-    """WebSocket 握手鉴权：查询串 ``?token=``、同源头或同源 Origin。"""
-    if query_token and hmac.compare_digest(query_token, token):
+def websocket_authorized(headers: object, token: str, *, allow_browser: bool = True) -> bool:
+    """WebSocket 握手鉴权：只接受握手头密钥或回环同源 ``Origin``。"""
+    return is_authorized(headers, token, allow_browser=allow_browser)
+
+
+class RedactSecretsFilter(logging.Filter):
+    """把日志里的本机密钥替换成 ``rdh_***``，防止访问日志落盘泄漏。"""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """原地改写记录中的密钥后放行。"""
+        record.msg = _redact(record.msg)
+        if record.args:
+            record.args = tuple(_redact(arg) for arg in record.args)
         return True
-    return is_authorized(headers, token)
+
+
+def _redact(value: object) -> object:
+    if isinstance(value, str):
+        return _SECRET_RE.sub("rdh_***", value)
+    return value
 
 
 class LocalKeyMiddleware(BaseHTTPMiddleware):
     """仅在启用时拦截 ``/api/*`` 与 ``/ws/*``；静态资源与健康检查保持公开。"""
 
-    def __init__(self, app: object, *, token: str, enabled: bool = True) -> None:
+    def __init__(
+        self,
+        app: object,
+        *,
+        token: str,
+        enabled: bool = True,
+        allow_browser: bool = True,
+    ) -> None:
         """``token`` 是本地 API Key；``enabled=False`` 只用于测试。"""
         super().__init__(app)  # type: ignore[arg-type]
         self._token = token
         self._enabled = enabled
+        self._allow_browser = allow_browser
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         """未鉴权的 ``/api``、``/ws`` 请求返回 401；其余原样放行。"""
@@ -164,7 +231,7 @@ class LocalKeyMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         if not (path == "/api" or path.startswith("/api/") or path.startswith("/ws/")):
             return await call_next(request)
-        if is_authorized(request.headers, self._token):
+        if is_authorized(request.headers, self._token, allow_browser=self._allow_browser):
             return await call_next(request)
         return JSONResponse(
             status_code=401,

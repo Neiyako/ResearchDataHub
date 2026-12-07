@@ -22,6 +22,7 @@ from typing import Any, cast
 from researchdatahub.core.errors import ManifestError
 from researchdatahub.core.models import JsonValue
 from researchdatahub.manifest.connection import ManifestConnectionFactory
+from researchdatahub.studio.errors import PlanStateError
 from researchdatahub.studio.models import (
     DownloadPlan,
     PlanStatus,
@@ -162,64 +163,92 @@ class StudioStore:
 
         self._factory.run_write(operation)
 
-    def save_plan_with_version(self, plan: DownloadPlan, version: PlanVersion) -> None:
+    def save_plan_with_version(
+        self,
+        plan: DownloadPlan,
+        version: PlanVersion,
+        *,
+        expected_version: int | None = None,
+    ) -> None:
         """在**同一事务**内写入计划当前版本与不可变快照。
 
         分开写会在两步之间崩溃时留下"版本号已前进但快照缺失"的不一致状态。
+        ``expected_version`` 提供乐观并发：调用方基于哪一版读取，就必须从哪一版写入。
         """
+        guard = "studio_plans.status != 'CONFIRMED'"
+        guard_params: tuple[object, ...] = ()
+        if expected_version is not None:
+            guard += " AND studio_plans.current_version = ?"
+            guard_params = (expected_version,)
 
         def operation(connection: sqlite3.Connection) -> None:
-            cursor = connection.execute(
-                """
-                INSERT INTO studio_plans
-                    (plan_id, title, dataset_id, status, current_version, digest,
-                     plan_json, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(plan_id) DO UPDATE SET
-                    title = excluded.title,
-                    dataset_id = excluded.dataset_id,
-                    status = excluded.status,
-                    current_version = excluded.current_version,
-                    digest = excluded.digest,
-                    plan_json = excluded.plan_json,
-                    updated_at = excluded.updated_at
-                """,
-                (
-                    plan.plan_id,
-                    plan.title,
-                    plan.dataset_id,
-                    plan.status.value,
-                    plan.version,
-                    plan.fingerprint(),
-                    plan.model_dump_json(),
-                    _stamp(plan.created_at),
-                    _stamp(plan.updated_at),
-                ),
-            )
-            if cursor.rowcount == 0:
-                raise ManifestError(
-                    f"plan {plan.plan_id!r} is CONFIRMED; edits must create a new plan"
+            try:
+                cursor = connection.execute(
+                    f"""
+                    INSERT INTO studio_plans
+                        (plan_id, title, dataset_id, status, current_version, digest,
+                         plan_json, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(plan_id) DO UPDATE SET
+                        title = excluded.title,
+                        dataset_id = excluded.dataset_id,
+                        status = excluded.status,
+                        current_version = excluded.current_version,
+                        digest = excluded.digest,
+                        plan_json = excluded.plan_json,
+                        updated_at = excluded.updated_at
+                    WHERE {guard}
+                    """,
+                    (
+                        plan.plan_id,
+                        plan.title,
+                        plan.dataset_id,
+                        plan.status.value,
+                        plan.version,
+                        plan.fingerprint(),
+                        plan.model_dump_json(),
+                        _stamp(plan.created_at),
+                        _stamp(plan.updated_at),
+                        *guard_params,
+                    ),
                 )
-            connection.execute(
-                """
-                INSERT INTO studio_plan_versions
-                    (version_id, plan_id, version, status, digest, snapshot,
-                     created_at, confirmed_at, confirmed_by, note)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    version.version_id,
-                    version.plan_id,
-                    version.version,
-                    version.status.value,
-                    version.digest,
-                    json.dumps(dict(version.snapshot), ensure_ascii=False),
-                    _stamp(version.created_at),
-                    _stamp(version.confirmed_at) if version.confirmed_at else None,
-                    version.confirmed_by,
-                    version.note,
-                ),
-            )
+            except sqlite3.IntegrityError as exc:
+                raise PlanStateError(
+                    f"plan {plan.plan_id!r} changed while saving; reload and retry",
+                    detail={"plan_id": plan.plan_id, "expected_version": expected_version},
+                ) from exc
+            if cursor.rowcount == 0:
+                raise PlanStateError(
+                    f"plan {plan.plan_id!r} is CONFIRMED or changed concurrently; reload and retry",
+                    detail={"plan_id": plan.plan_id, "expected_version": expected_version},
+                )
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO studio_plan_versions
+                        (version_id, plan_id, version, status, digest, snapshot,
+                         created_at, confirmed_at, confirmed_by, note)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        version.version_id,
+                        version.plan_id,
+                        version.version,
+                        version.status.value,
+                        version.digest,
+                        json.dumps(dict(version.snapshot), ensure_ascii=False),
+                        _stamp(version.created_at),
+                        _stamp(version.confirmed_at) if version.confirmed_at else None,
+                        version.confirmed_by,
+                        version.note,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise PlanStateError(
+                    f"plan {plan.plan_id!r} version {version.version} already exists; "
+                    "reload and retry",
+                    detail={"plan_id": plan.plan_id, "version": version.version},
+                ) from exc
 
         self._factory.run_write(operation)
 

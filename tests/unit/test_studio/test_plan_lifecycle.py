@@ -160,6 +160,73 @@ def test_confirm_publishes_immutable_version(service: PlanStudioService, tmp_pat
         service.save_draft(confirmed.model_copy(update={"title": "偷偷修改"}))
 
 
+def test_confirmed_plan_cannot_be_overwritten_by_concurrent_draft(
+    service: PlanStudioService, tmp_path: Path
+) -> None:
+    saved = service.save_draft(_plan(tmp_path))
+    service.confirm(saved.plan_id, confirmed_by="tester")
+    stale = saved.model_copy(update={"version": 3, "status": PlanStatus.DRAFT})
+    with pytest.raises(PlanStateError):
+        service._store.save_plan_with_version(
+            stale,
+            service._snapshot(stale, status=PlanStatus.DRAFT, note="race"),
+            expected_version=2,
+        )
+    current = service.get(saved.plan_id)
+    assert current.status is PlanStatus.CONFIRMED
+    assert current.version == 2
+
+
+def test_stale_expected_version_is_rejected(service: PlanStudioService, tmp_path: Path) -> None:
+    plan = _plan(tmp_path)
+    first = plan.model_copy(update={"version": 1})
+    service._store.save_plan_with_version(
+        first,
+        service._snapshot(first, status=PlanStatus.DRAFT, note="first"),
+        expected_version=0,
+    )
+    second = plan.model_copy(update={"version": 2, "title": "concurrent edit"})
+    with pytest.raises(PlanStateError):
+        service._store.save_plan_with_version(
+            second,
+            service._snapshot(second, status=PlanStatus.DRAFT, note="second"),
+            expected_version=0,
+        )
+    assert service.get(plan.plan_id).version == 1
+
+
+def test_route_evidence_must_match_full_identity(tmp_path: Path) -> None:
+    plan = _plan(tmp_path)
+    selected = plan.selected_route
+    assert selected is not None
+
+    def lookup(_route_id: str) -> dict[str, object]:
+        return {
+            "qualification": "QUALIFIED",
+            "capability_status": "PASS",
+            "source_id": selected.source_id,
+            "dataset_id": "a-different-dataset",
+            "transport": selected.transport,
+            "adapter": selected.adapter,
+        }
+
+    report = validate_plan(plan, stage="confirm", capability_lookup=lookup)
+    assert report.passed is False
+    assert "route.claim_mismatch" in {item.code for item in report.findings}
+
+    def matching(_route_id: str) -> dict[str, object]:
+        return {
+            "qualification": "QUALIFIED",
+            "capability_status": "PASS",
+            "source_id": selected.source_id,
+            "dataset_id": selected.dataset_id,
+            "transport": selected.transport,
+            "adapter": selected.adapter,
+        }
+
+    assert validate_plan(plan, stage="confirm", capability_lookup=matching).passed is True
+
+
 def test_confirm_requires_passing_validation(tmp_path: Path) -> None:
     factory = ManifestConnectionFactory(tmp_path / "manifest.db")
     factory.initialize()

@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -37,6 +38,30 @@ __all__ = [
 DEFAULT_HOST: Final[str] = "127.0.0.1"
 DEFAULT_PORT: Final[int] = 8765
 DOWNLOADS_PATH: Final[str] = "/downloads"
+_LOG_REDACT_LIMIT: Final[int] = 5 * 1024 * 1024
+_SECRET_RE: Final[re.Pattern[str]] = re.compile(r"rdh_[A-Za-z0-9_\-]{8,}")
+
+
+def _redact_existing_log(path: Path) -> None:
+    """清理历史日志中的本机密钥；只保留末尾 5MB，避免启动时读入超大文件。"""
+    try:
+        with path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - _LOG_REDACT_LIMIT))
+            data = handle.read()
+    except OSError:
+        return
+    text = data.decode("utf-8", "replace")
+    redacted = _SECRET_RE.sub("rdh_***", text)
+    if redacted == text:
+        return
+    tmp = path.with_name(path.name + ".redact")
+    try:
+        tmp.write_text(redacted, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True)
@@ -123,7 +148,9 @@ def _spawn_server(
         try:
             log_dir = Path(root).expanduser() / "logs"
             log_dir.mkdir(parents=True, exist_ok=True)
-            log_handle = (log_dir / "rdh-api.log").open("ab")
+            log_path = log_dir / "rdh-api.log"
+            _redact_existing_log(log_path)
+            log_handle = log_path.open("ab")
         except OSError:
             log_handle = None
     output = log_handle if log_handle is not None else subprocess.DEVNULL

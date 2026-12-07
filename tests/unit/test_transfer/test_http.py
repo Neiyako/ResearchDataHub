@@ -21,6 +21,7 @@ from tests.unit.test_transfer.helpers import (
     make_http_adapter,
     make_http_asset,
     make_task_for,
+    write_sidecar_fixture,
 )
 from tests.unit.test_transfer.http_server import Resource, TransferTestServer
 
@@ -31,6 +32,7 @@ from researchdatahub.core.errors import (
 from researchdatahub.core.models import AccessRoute, TransferStatus
 from researchdatahub.transfer import (
     PermanentTransferError,
+    RetryableTransferError,
     TransferCancelledError,
     TransferErrorCode,
     TransferEventSink,
@@ -667,3 +669,60 @@ def test_cancel_mid_stream_keeps_resumable_partial(
     assert result.resumed is True
     assert destination.read_bytes() == body
     resumed_adapter.close()
+
+
+def test_cancel_at_attempt_boundary_keeps_existing_partial(
+    server: TransferTestServer, tmp_path: Path
+) -> None:
+    """重试退避刚结束、进入下一次尝试就取消：已有 .part 必须保留。"""
+    body = BODY
+    server.add("/boundary.bin", Resource(body=body, etag='"v1"'))
+    asset = make_http_asset(server.url("/boundary.bin"), size_bytes=len(body), etag='"v1"')
+    destination = tmp_path / "boundary.bin"
+    partial = body[:4096]
+    part_path_for(destination).parent.mkdir(parents=True, exist_ok=True)
+    part_path_for(destination).write_bytes(partial)
+    write_sidecar_fixture(
+        destination,
+        asset=asset,
+        size_written=len(partial),
+        etag='"v1"',
+        expected_size=len(body),
+    )
+    cancel = threading.Event()
+    cancel.set()
+    adapter = make_http_adapter()
+    with pytest.raises(TransferCancelledError):
+        adapter.transfer(asset, destination, task=make_task_for(asset), cancel_event=cancel)
+    assert part_path_for(destination).read_bytes() == partial
+    assert sidecar_path_for(destination).exists()
+    adapter.close()
+
+
+def test_metadata_probe_exhaustion_keeps_existing_partial(
+    server: TransferTestServer, tmp_path: Path
+) -> None:
+    """探测阶段重试用尽时，已有合法 .part 不能被清理。"""
+    body = BODY
+    server.add(
+        "/probe-fail.bin",
+        Resource(body=body, etag='"v1"', head_status_plan=[500, 500, 500]),
+    )
+    asset = make_http_asset(server.url("/probe-fail.bin"), size_bytes=len(body), etag='"v1"')
+    destination = tmp_path / "probe-fail.bin"
+    partial = body[:4096]
+    part_path_for(destination).parent.mkdir(parents=True, exist_ok=True)
+    part_path_for(destination).write_bytes(partial)
+    write_sidecar_fixture(
+        destination,
+        asset=asset,
+        size_written=len(partial),
+        etag='"v1"',
+        expected_size=len(body),
+    )
+    adapter = make_http_adapter(retry=fast_retry(max_attempts=3))
+    with pytest.raises(RetryableTransferError):
+        adapter.transfer(asset, destination, task=make_task_for(asset))
+    assert part_path_for(destination).read_bytes() == partial
+    assert sidecar_path_for(destination).exists()
+    adapter.close()

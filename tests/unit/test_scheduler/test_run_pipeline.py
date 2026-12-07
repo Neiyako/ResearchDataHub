@@ -435,3 +435,35 @@ def test_lease_loss_stops_worker_without_writing_state(
     assert "task_failed" not in event_types
     assert "lease_lost" in event_types or "lease_lost_detected" in event_types
     assert _files_for(repo, task_id) == []
+
+
+def test_run_with_plan_id_does_not_claim_sibling_plan_tasks(
+    config, repo, repo_factory, storage, integrity, transport, server
+) -> None:
+    """同一 request 下有两个计划时，只执行本次指定的计划。"""
+    data_a = b"plan-a-bytes" * 100
+    data_b = b"plan-b-bytes" * 100
+    serve_bytes(server, "/multi/a.nc", data_a)
+    serve_bytes(server, "/multi/b.nc", data_b)
+    asset_a = make_https_asset(server, path="/multi/a.nc", data=data_a, file_name="a.nc")
+    asset_b = make_https_asset(server, path="/multi/b.nc", data=data_b, file_name="b.nc")
+    scheduler = make_scheduler(
+        config=config,
+        repo_factory=repo_factory,
+        storage=storage,
+        integrity=integrity,
+        transports=[transport],
+    )
+    request = new_request()
+    plan_a = create_and_submit(
+        scheduler=scheduler, repo=repo, request=request, assets=[asset_a], config=config
+    )
+    plan_b = create_and_submit(
+        scheduler=scheduler, repo=repo, request=request, assets=[asset_b], config=config
+    )
+
+    summary = scheduler.run(plan_id=plan_b.plan_id)
+
+    assert summary.completed == 1
+    assert repo.load_task(plan_b.task_ids()[0]).state is TaskState.COMPLETED
+    assert repo.load_task(plan_a.task_ids()[0]).state is TaskState.QUEUED

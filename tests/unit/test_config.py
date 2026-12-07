@@ -176,6 +176,33 @@ sources:
     assert "display_name" in message or "adapter" in message
 
 
+def test_literal_credentials_are_rejected(tmp_path: Path) -> None:
+    path = write(
+        tmp_path,
+        "sources.yaml",
+        MINIMAL_SOURCES.replace("key: env:DEMO_TOKEN", 'key: "super-secret-literal"'),
+    )
+    with pytest.raises(ConfigError) as excinfo:
+        load_sources(path)
+    assert "literal" in excinfo.value.message
+    assert excinfo.value.detail["field"] == "sources.demo.credentials.key"
+
+
+def test_public_credential_literals_are_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEMO_TOKEN", "secret-from-env")
+    path = write(
+        tmp_path,
+        "sources.yaml",
+        MINIMAL_SOURCES.replace(
+            "key: env:DEMO_TOKEN", "url: https://example.invalid/api\n      key: env:DEMO_TOKEN"
+        ),
+    )
+    sources = load_sources(path)
+    assert sources.sources["demo"].credentials["url"] == "https://example.invalid/api"
+
+
 def test_invalid_yaml_syntax_reports_location(tmp_path: Path) -> None:
     path = write(tmp_path, "defaults.yaml", "defaults:\n  storage:\n   root: [unclosed\n")
     with pytest.raises(ConfigError) as excinfo:

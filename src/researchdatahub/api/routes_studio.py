@@ -173,7 +173,7 @@ def update_provider(
     return dict(public_view(config, has_secret=ctx.providers.has_secret(provider_id)))
 
 
-@router.delete("/providers/{provider_id}", status_code=204)
+@router.delete("/providers/{provider_id}", status_code=204, response_model=None)
 def delete_provider(provider_id: str, ctx: Context) -> None:
     """删除 Provider 及其密钥。"""
     ctx.providers.delete(provider_id)

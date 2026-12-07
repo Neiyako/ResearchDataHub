@@ -274,7 +274,9 @@ class DbasClient:
                 "DBAS project root is not configured or missing",
                 detail={"project_root": str(root) if root else ""},
             )
-        argv = [self._python(), "-m", "dbas", *args]
+        # ``-P`` 阻止 ``-m`` 把 cwd 预置到 sys.path：即使 project_root 里有
+        # 同名 ``dbas.py``，也不会被导入执行。
+        argv = [self._python(), "-P", "-m", "dbas", *args]
         return self._runner(argv, timeout)
 
     def _default_runner(self, argv: list[str], timeout: float) -> subprocess.CompletedProcess[str]:

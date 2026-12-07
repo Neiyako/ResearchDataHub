@@ -22,7 +22,13 @@ from pydantic import ValidationError
 
 from researchdatahub.studio.errors import AIProviderError
 from researchdatahub.studio.models import AIProviderConfig, ProviderProtocol
-from researchdatahub.studio.secrets import SecretStore, keyring_available, ref_for
+from researchdatahub.studio.secrets import (
+    ChainedSecretStore,
+    FileSecretStore,
+    SecretStore,
+    keyring_available,
+    ref_for,
+)
 
 __all__ = ["ProviderStore", "preferred_secret_backend"]
 
@@ -87,6 +93,17 @@ class ProviderStore:
         self._prefs_path = Path(home) / "ai" / _PREFS_NAME
         self._secrets = secrets
         self._clock = clock or _utc_now
+
+    def _preferred_backend(self) -> str:
+        """按**注入的**存储能力选择引用前缀，而不是只看系统是否装了 keyring。"""
+        preferred = preferred_secret_backend()
+        if preferred != "keyring":
+            return preferred
+        if isinstance(self._secrets, FileSecretStore):
+            return "file"
+        if isinstance(self._secrets, ChainedSecretStore) and self._secrets._keyring is None:
+            return "file"
+        return preferred
 
     @property
     def path(self) -> Path:
@@ -174,7 +191,7 @@ class ProviderStore:
         if any(config.provider_id == provider_id for config in self.list_all()):
             raise AIProviderError(f"provider {provider_id!r} already exists")
         now = self._clock()
-        backend = preferred_secret_backend()
+        backend = self._preferred_backend()
         api_key_ref = ref_for(provider_id, backend=backend) if api_key else None
         config = AIProviderConfig(
             provider_id=provider_id,
@@ -225,7 +242,7 @@ class ProviderStore:
             api_key_ref = None
         elif api_key is not None:
             if api_key_ref is None:
-                api_key_ref = ref_for(provider_id, backend=preferred_secret_backend())
+                api_key_ref = ref_for(provider_id, backend=self._preferred_backend())
             self._secrets.set(api_key_ref, api_key)
 
         payload = current.model_dump()

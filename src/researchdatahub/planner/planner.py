@@ -389,8 +389,12 @@ class DefaultTaskPlanner:
         self, request: DatasetRequest, asset: SourceAsset
     ) -> list[tuple[datetime, datetime]]:
         """计算一个资产的采集单元时间窗。"""
-        granularity = self._granularity_for(asset)
         start, end = _asset_span(asset, request)
+        if asset.access_route in _GENERATED_ROUTES and _is_live_result_url(asset):
+            # 已完成 submit→poll→results 的结果资产是同一份远端文件；按年/月拆只会
+            # 复制出多个指向同一 origin_uri/asset_id 的任务并重复下载。
+            return [(start, end)]
+        granularity = self._granularity_for(asset)
         if granularity is SplitGranularity.FILE:
             return [(start, end)]
         return _chunk_windows(start, end, granularity, self._config.max_tasks_per_plan, request)

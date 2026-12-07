@@ -278,7 +278,9 @@ class TaskExecutor:
 
         try:
             size_bytes = path.stat().st_size
-            checksum = task.asset.checksum or Checksum.of_file(str(path))
+            # 本地实测摘要只作为 observation；是否与远端一致由 checker 用
+            # task.asset.checksum 判定，不能用本地值填补缺失的期望值。
+            checksum = Checksum.of_file(str(path))
         except (OSError, ValueError) as exc:
             return self._finish_quarantine(
                 repo=repo,
@@ -297,7 +299,7 @@ class TaskExecutor:
             checksum=checksum,
             now=now,
         )
-        kinds = self._checks_for(repo, task.request_id)
+        kinds = self._checks_for(repo, verifying)
         self._notify("validation_started", verifying)
         try:
             report = self._integrity.check(
@@ -742,16 +744,29 @@ class TaskExecutor:
             }
         return expected
 
-    def _checks_for(self, repo: ManifestRepository, request_id: str) -> tuple[str, ...]:
-        """请求声明的校验链；请求未登记时退回 ``integrity.default_checks``。"""
+    def _checks_for(self, repo: ManifestRepository, task: AcquisitionTask) -> tuple[str, ...]:
+        """请求声明的校验链；请求未登记时退回 ``integrity.default_checks``。
+
+        没有期望值的检查不应被请求：首轮没有远端 checksum/大小却执行对应检查，
+        只会得到“文件和自己比”的假 PASSED（见 issue #22）。
+        """
         try:
-            request = repo.get_request(request_id)
+            request = repo.get_request(task.request_id)
         except ManifestError:
-            return tuple(kind.value for kind in self._config.integrity.default_checks)
-        checks: Sequence[IntegrityCheckKind] = request.checks
-        if not checks:
-            return tuple(kind.value for kind in self._config.integrity.default_checks)
-        return tuple(kind.value for kind in checks)
+            kinds = [kind.value for kind in self._config.integrity.default_checks]
+        else:
+            checks: Sequence[IntegrityCheckKind] = request.checks
+            kinds = (
+                [kind.value for kind in checks]
+                if checks
+                else [kind.value for kind in self._config.integrity.default_checks]
+            )
+        asset = task.asset
+        if asset.checksum is None:
+            kinds = [kind for kind in kinds if kind != IntegrityCheckKind.CHECKSUM_MATCH.value]
+        if asset.size_bytes <= 0:
+            kinds = [kind for kind in kinds if kind != IntegrityCheckKind.SIZE_MATCH.value]
+        return tuple(kinds)
 
     def _ensure_lease(
         self,

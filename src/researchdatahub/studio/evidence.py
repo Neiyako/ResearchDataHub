@@ -45,6 +45,9 @@ def registry_capability_lookup(
             "qualification": getattr(qualification, "value", qualification),
             "capability_status": getattr(capability, "value", capability),
             "source_id": getattr(route, "source", None),
+            "dataset_id": getattr(route, "dataset", None),
+            "transport": getattr(route, "transport", None),
+            "adapter": getattr(route, "adapter", None),
         }
 
     return lookup

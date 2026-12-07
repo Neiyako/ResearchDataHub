@@ -88,6 +88,33 @@ def test_sha256_mismatch_fails(tmp_path: Path) -> None:
     assert any("checksum mismatch" in failure for failure in report.failures)
 
 
+def test_first_round_local_checksum_cannot_self_verify(tmp_path: Path) -> None:
+    """worker 首轮自算并标记 local_computed 的摘要，不能拿来做期望值。"""
+    path = write_bytes(tmp_path / "self.bin", b"self-computed")
+    record, task = make_context(
+        path,
+        content_type=None,
+        asset_checksum_matches=False,
+        extensions={"integrity.checksum_origin": "local_computed"},
+    )
+    report = IntegrityChecker().check(record, task=task, kinds=["checksum_match"])
+    checks = {item["kind"]: item for item in report.observed["checks"]}
+    assert checks["checksum_match"]["status"] == CheckStatus.SKIPPED.value
+    assert report.status is IntegrityStatus.SKIPPED
+    assert report.permits_completion is False
+
+
+def test_unknown_asset_size_never_passes_size_checks(tmp_path: Path) -> None:
+    """asset.size_bytes == 0 表示未声明长度，大小类检查必须 SKIPPED。"""
+    path = write_bytes(tmp_path / "unknown-size.bin", b"x" * 10)
+    record, task = make_context(path, size_bytes=0, content_type=None)
+    report = IntegrityChecker().check(record, task=task, kinds=["size_match", "truncation"])
+    checks = {item["kind"]: item for item in report.observed["checks"]}
+    assert checks["size_match"]["status"] == CheckStatus.SKIPPED.value
+    assert checks["truncation"]["status"] == CheckStatus.SKIPPED.value
+    assert report.permits_completion is False
+
+
 def test_sha256_match_passes(tmp_path: Path) -> None:
     content = b"real-bytes"
     path = write_bytes(tmp_path / "sha-ok.bin", content)

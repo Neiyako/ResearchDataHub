@@ -239,15 +239,18 @@ def _execute_item(
         report.errors.append(f"{record.file_id}: 源文件不存在")
         return
 
-    if (
-        target.is_file()
-        and target.stat().st_size == source.stat().st_size
-        and _matches(target, record)
-    ):
-        item.action = "SKIP"
-        item.detail = "目标已存在且校验一致"
-        repository.relocate_file(record.file_id, new_path=str(target))
-        report.skipped += 1
+    if target.is_file():
+        if target.stat().st_size == source.stat().st_size and _matches(target, record):
+            item.action = "SKIP"
+            item.detail = "目标已存在且校验一致"
+            repository.relocate_file(record.file_id, new_path=str(target))
+            report.skipped += 1
+            return
+        # 目标已有不同内容：这是与本次迁移无关的数据，绝不能静默覆盖。
+        item.action = "FAILED"
+        item.detail = "目标已存在且内容不一致（拒绝覆盖）"
+        report.failed += 1
+        report.errors.append(f"{record.file_id}: 目标路径已有不同内容")
         return
 
     if target.exists() and not target.is_file():
@@ -270,6 +273,8 @@ def _execute_item(
         shutil.copyfile(source, tmp)
         if not _matches(tmp, record):
             raise RdhError("复制后校验失败", detail={"file_id": record.file_id})
+        if target.exists():
+            raise RdhError("目标文件在迁移过程中出现，拒绝覆盖", detail={"file_id": record.file_id})
         os.replace(tmp, target)
     except (OSError, RdhError) as exc:
         tmp.unlink(missing_ok=True)

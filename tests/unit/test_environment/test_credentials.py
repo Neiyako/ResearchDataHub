@@ -373,6 +373,13 @@ def test_load_credential_references_handles_keyring_and_missing_file(tmp_path: P
         load_credential_references(tmp_path / "nope.yaml")
 
 
+def test_load_credential_references_rejects_literal_secret(tmp_path: Path) -> None:
+    path = tmp_path / "sources.yaml"
+    path.write_text("sources:\n  demo:\n    credentials:\n      key: super-secret-literal\n")
+    with pytest.raises(ValueError, match="literal"):
+        load_credential_references(path)
+
+
 def test_load_credential_references_ignores_malformed_document(tmp_path: Path) -> None:
     path = tmp_path / "sources.yaml"
     path.write_text("- just\n- a\n- list\n")

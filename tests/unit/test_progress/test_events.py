@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -20,6 +21,29 @@ def test_publish_assigns_monotonic_sequence_and_event_ids() -> None:
     assert first.event_id != second.event_id
     assert first.event_type == "task.started"
     assert first.to_dict()["task_id"] == "t1"
+
+
+def test_concurrent_publish_keeps_sequence_and_queue_order() -> None:
+    """多线程并发发布时，deque 顺序必须与序号严格一致（否则重连回放漏事件）。"""
+    broker = EventBroker(retention=1000)
+    barrier = threading.Barrier(8)
+
+    def worker() -> None:
+        barrier.wait()
+        for _ in range(50):
+            broker.publish(EventType.TASK_PROGRESS, task_id="t1")
+
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    replay, gap = broker.events_since(0)
+    sequences = [event.sequence for event in replay]
+    assert gap is False
+    assert sequences == list(range(1, 401))
+    assert sequences == sorted(sequences)
 
 
 def test_events_since_replays_and_detects_gap() -> None:

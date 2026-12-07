@@ -25,7 +25,11 @@ from fastapi.staticfiles import StaticFiles
 
 from researchdatahub.api.context import AppContext, AppSettings, build_context
 from researchdatahub.api.errors import install_error_handlers
-from researchdatahub.api.local_auth import LocalKeyMiddleware, ensure_local_api_key
+from researchdatahub.api.local_auth import (
+    LocalKeyMiddleware,
+    RedactSecretsFilter,
+    ensure_local_api_key,
+)
 from researchdatahub.api.routes_chat import router as chat_router
 from researchdatahub.api.routes_core import router as core_router
 from researchdatahub.api.routes_enablement import router as enablement_router
@@ -97,12 +101,14 @@ def create_app(
     *,
     context: AppContext | None = None,
     require_local_key: bool = True,
+    allow_remote: bool = False,
 ) -> FastAPI:
     """构造应用；``context`` 注入用于测试（不碰真实用户目录）。
 
     ``require_local_key`` 默认开启：启动时生成/读取 ``<storage.root>/local_api_key``，
-    并对 ``/api/*``、``/ws/*`` 校验。同源网页（``Sec-Fetch-Site: same-origin``）放行，
-    外部 Agent 必须带 ``X-RDH-Key``。测试可显式关闭。
+    并对 ``/api/*``、``/ws/*`` 校验。回环 ``Host`` 上的浏览器同源请求可免密，
+    外部 Agent 必须带 ``X-RDH-Key``；``allow_remote`` 时浏览器头不再放行。
+    测试可显式关闭。
     """
     app_context = context or build_context(settings)
 
@@ -121,10 +127,11 @@ def create_app(
     app.state.context = app_context
     app.state.runner = ExecutionManager(app_context)
     app.state.local_api_key = None
+    app.state.allow_remote = allow_remote
     if require_local_key:
         token = ensure_local_api_key(app_context.ai_home)
         app.state.local_api_key = token
-        app.add_middleware(LocalKeyMiddleware, token=token)
+        app.add_middleware(LocalKeyMiddleware, token=token, allow_browser=not allow_remote)
 
     app.add_middleware(
         CORSMiddleware,
@@ -206,14 +213,18 @@ def main(argv: list[str] | None = None) -> None:
         level=getattr(logging, args.log_level.upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    redact = RedactSecretsFilter()
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(redact)
     settings = AppSettings(
         config_path=args.config, sources_path=args.sources, storage_root=args.root
     )
-    app = create_app(settings)
+    app = create_app(settings, allow_remote=args.allow_remote)
 
     import uvicorn
 
-    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
+    # log_config=None：沿用上面的 root handler，脱敏 filter 才能覆盖 uvicorn 访问日志。
+    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level, log_config=None)
 
 
 if __name__ == "__main__":  # pragma: no cover - 入口

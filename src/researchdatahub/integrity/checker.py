@@ -597,14 +597,24 @@ class IntegrityChecker:
             if expected_metadata is not None
             else self._derive_expected_metadata(task)
         )
+        # 期望值只能来自任务携带的远端声明，或调用方/历史记录显式给出的值；
+        # 首轮 worker 自算并标记 local_computed 的摘要不得反过来给自己判定通过。
+        marker = file_record.extensions.get(_CHECKSUM_ORIGIN_KEY)
+        if task.asset.checksum is not None:
+            expected_checksum = task.asset.checksum
+        elif marker == ChecksumOrigin.LOCAL_COMPUTED.value:
+            expected_checksum = None
+        else:
+            expected_checksum = file_record.checksum
+        declared_size = task.asset.size_bytes
         state = _CheckState(
             path=path,
-            expected_size=file_record.size_bytes,
-            expected_checksum=file_record.checksum,
+            expected_size=declared_size if declared_size > 0 else None,
+            expected_checksum=expected_checksum,
             expected_metadata=resolved_metadata,
             expected_format=self._expected_format(file_record, task),
             content_type=file_record.content_type,
-            asset_size=task.asset.size_bytes,
+            asset_size=declared_size if declared_size > 0 else None,
             checksum_origin=origin,
             checksum_origin_problem=origin_problem,
         )

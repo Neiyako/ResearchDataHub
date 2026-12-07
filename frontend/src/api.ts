@@ -309,7 +309,9 @@ export const api = {
 
   // DBAS 交接
   dbasStatus: (probe = false) =>
-    get<DbasStatus>(`/api/integrations/dbas/status${probe ? '?probe=true' : ''}`),
+    probe
+      ? post<DbasStatus>('/api/integrations/dbas/probe', {})
+      : get<DbasStatus>('/api/integrations/dbas/status'),
   saveDbasSettings: (body: Partial<DbasSettings>) =>
     put<{ saved: DbasSettings; status: DbasStatus }>('/api/integrations/dbas/settings', body),
   exportToDbas: (viewId: string, body: Record<string, unknown> = {}) =>

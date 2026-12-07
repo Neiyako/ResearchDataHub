@@ -99,6 +99,37 @@ def test_build_delivery_manifest_rejects_non_passed_report(
         repo.build_delivery_manifest(REQUEST_ID)
 
 
+def test_delivery_manifest_survives_failed_attempt_then_retry(
+    repo: SqliteManifestRepository,
+) -> None:
+    """首次失败（无 file_id 的 FAILED 报告）被重试成功取代后，请求仍可交付。"""
+    repo.save_request(make_request())
+    failed = seed_running_task(repo, task_id="task-failed")
+    repo.save_integrity_report(
+        make_integrity_report(
+            report_id="report-failed",
+            task_id="task-failed",
+            file_id=None,
+            status="failed",
+            failures=["first attempt failed"],
+        )
+    )
+    failed = transition(failed, TaskState.FAILED, reason="attempt failed", now=FIXED_NOW)
+    repo.save_task_and_event(
+        failed,
+        expected_state=TaskState.RUNNING,
+        event="task_failed",
+        payload={},
+    )
+    _complete_task_with_evidence(
+        repo, task_id="task-retry", file_id="file-0001", report_id="report-retry"
+    )
+
+    manifest = repo.build_delivery_manifest(REQUEST_ID)
+    assert [report.report_id for report in manifest.integrity] == ["report-retry"]
+    assert manifest.complete is True
+
+
 def test_build_delivery_manifest_requires_passed_report_for_every_file(
     repo: SqliteManifestRepository,
 ) -> None:

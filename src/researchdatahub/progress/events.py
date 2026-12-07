@@ -239,22 +239,23 @@ class EventBroker:
         payload: dict[str, Any] | None = None,
     ) -> ProgressEvent:
         """发布一条事件；返回构造出的不可变事件对象。"""
+        # 取号、构造与入队必须在同一临界区：分开加锁会让后取号的事件先进入 deque，
+        # 造成 seq 乱序，重连回放因此漏事件。
         with self._lock:
             self._sequence += 1
             sequence = self._sequence
-        event = ProgressEvent(
-            event_id=f"evt-{uuid.uuid4().hex}",
-            event_type=str(event_type),
-            task_id=task_id,
-            plan_id=plan_id,
-            job_id=job_id,
-            source_id=source_id,
-            request_id=request_id,
-            timestamp=self._clock().isoformat(),
-            sequence=sequence,
-            payload=dict(payload or {}),
-        )
-        with self._lock:
+            event = ProgressEvent(
+                event_id=f"evt-{uuid.uuid4().hex}",
+                event_type=str(event_type),
+                task_id=task_id,
+                plan_id=plan_id,
+                job_id=job_id,
+                source_id=source_id,
+                request_id=request_id,
+                timestamp=self._clock().isoformat(),
+                sequence=sequence,
+                payload=dict(payload or {}),
+            )
             if len(self._events) == self._events.maxlen:
                 self._dropped += 1
             self._events.append(event)

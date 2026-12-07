@@ -97,6 +97,22 @@ def _expand(path_text: str) -> Path:
 
 _NAME_LIMIT: Final[int] = 160
 
+_SECRET_KEY_HINTS: Final[tuple[str, ...]] = (
+    "key",
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "credential",
+    "auth",
+)
+
+
+def _looks_secret(key: str) -> bool:
+    """键名是否像凭据（key/token/secret/...）；公开的 url/username 不算。"""
+    lowered = key.strip().lower()
+    return any(hint in lowered for hint in _SECRET_KEY_HINTS)
+
 
 def _display_name(key: str, reference: CredentialReference) -> str:
     """结果里的展示名：``key@去哪找``。超长时截断引用描述，保留 ``key@`` 前缀不变。"""
@@ -215,8 +231,14 @@ def load_credential_references(path: str | Path) -> dict[str, dict[str, Credenti
                 continue
             try:
                 parsed[str(key)] = parse_credential_reference(value)
-            except ValueError:
-                # 公开字面量（如 url: https://…）不是凭据引用，跳过而不是让整份配置不可读。
+            except ValueError as exc:
+                # 公开字面量（如 url: https://…）不是凭据引用；但 secret-like 键
+                # 出现字面量说明密钥被写进了配置文件，必须显式报错而不是跳过。
+                if _looks_secret(str(key)):
+                    raise ValueError(
+                        f"credential {key!r} of source {source_id!r} is a literal value; "
+                        "use env:VAR / file:PATH / keyring:SERVICE/USERNAME"
+                    ) from exc
                 continue
         if parsed:
             result[str(source_id)] = parsed

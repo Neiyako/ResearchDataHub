@@ -123,7 +123,9 @@ class PlanStudioService:
             }
         )
         self._store.save_plan_with_version(
-            draft, self._snapshot(draft, status=PlanStatus.DRAFT, note="draft")
+            draft,
+            self._snapshot(draft, status=PlanStatus.DRAFT, note="draft"),
+            expected_version=existing.version if existing is not None else 0,
         )
         if existing is None:
             self._supersede_siblings(draft)
@@ -201,6 +203,7 @@ class PlanStudioService:
                 confirmed_at=now,
                 confirmed_by=confirmed_by,
             ),
+            expected_version=plan.version,
         )
         self._store.save_targets(plan_id, confirmed.version, confirmed.storage.targets)
         return confirmed
@@ -223,6 +226,7 @@ class PlanStudioService:
         self._store.save_plan_with_version(
             rejected,
             self._snapshot(rejected, status=PlanStatus.REJECTED, note=f"rejected: {reason}"),
+            expected_version=plan.version,
         )
         return rejected
 
@@ -299,6 +303,7 @@ class PlanStudioService:
                 status=PlanStatus.SUPERSEDED,
                 note=f"superseded by {superseded_by}",
             ),
+            expected_version=plan.version,
         )
         return superseded
 

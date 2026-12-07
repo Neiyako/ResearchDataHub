@@ -94,6 +94,19 @@ from researchdatahub.manifest.rows import (
 
 __all__ = ["SqliteManifestRepository"]
 
+_ACTIVE_TASK_STATES = frozenset(
+    {
+        TaskState.PENDING.value,
+        TaskState.PLANNED.value,
+        TaskState.QUEUED.value,
+        TaskState.RUNNING.value,
+        TaskState.VERIFYING.value,
+        TaskState.RETRY_WAIT.value,
+        TaskState.PAUSED.value,
+    }
+)
+"""仍可能产出文件的“当前尝试”状态；无 file_id 的失败报告只在此时阻断交付。"""
+
 #: 恢复为 RETRY_WAIT 时使用的排程基准：'1970...' 让无 scheduled_at 的 QUEUED 任务排在
 #: 有时间戳的任务之后（SQLite 里 TEXT 按字典序比较，ISO 8601 正好可比）。
 _EPOCH_ISO: Final[str] = "1970-01-01T00:00:00+00:00"
@@ -1362,13 +1375,13 @@ class SqliteManifestRepository:
 
         证据链要求（ADR-0003 §2）：
         * 请求下至少一条文件记录；
-        * 请求下**不存在**非 ``PASSED`` 的完整性报告；
-        * 每条文件记录至少有一条 ``PASSED`` 报告，且每条报告 ``permits_completion``。
+        * 每个文件以**最新**完整性报告为准，且必须 ``PASSED``；
+        * 没有 ``file_id`` 的历史失败报告只在其任务仍是当前尝试（活动状态）时阻断。
 
         Raises
         ------
         ManifestError
-            没有文件、存在非 PASSED 报告、文件缺少 PASSED 报告、请求或数据源未登记。
+            没有文件、文件最新报告非 PASSED、文件缺少 PASSED 报告、请求或数据源未登记。
         """
         with self._snapshot() as connection:
             request_row = connection.execute(
@@ -1400,14 +1413,38 @@ class SqliteManifestRepository:
                     (request_id,),
                 ).fetchall()
             ]
-            non_passed = [report for report in reports if not report.permits_completion]
-            if non_passed:
+            task_states = {
+                str(row["task_id"]): str(row["state"])
+                for row in connection.execute(
+                    "SELECT task_id, state FROM tasks WHERE request_id = ?", (request_id,)
+                ).fetchall()
+            }
+            # 每个文件以最新报告为准；失败后重试成功的历史报告不应永久污染请求。
+            latest_by_file: dict[str, IntegrityReport] = {}
+            latest_without_file: dict[str, IntegrityReport] = {}
+            for report in reports:
+                if report.file_id is None:
+                    latest_without_file[report.task_id] = report
+                else:
+                    latest_by_file[report.file_id] = report
+            blocking: list[IntegrityReport] = [
+                report for report in latest_by_file.values() if not report.permits_completion
+            ]
+            for task_id, report in latest_without_file.items():
+                state = task_states.get(task_id)
+                # 活动任务仍可能产出文件；已完成任务之后出现的失败报告是“late failure”，
+                # 两者都必须阻断。终态失败/隔离任务的历史报告由新尝试取代，不再阻断。
+                if state in _ACTIVE_TASK_STATES or (
+                    state == TaskState.COMPLETED.value and not report.permits_completion
+                ):
+                    blocking.append(report)
+            if blocking:
                 raise ManifestError(
-                    f"request {request_id!r} has {len(non_passed)} non-PASSED integrity "
-                    f"report(s): {', '.join(sorted(report.report_id for report in non_passed))}",
+                    f"request {request_id!r} has {len(blocking)} non-PASSED integrity "
+                    f"report(s): {', '.join(sorted(report.report_id for report in blocking))}",
                     detail={"request_id": request_id},
                 )
-            passed_file_ids = {report.file_id for report in reports if report.file_id is not None}
+            passed_file_ids = set(latest_by_file)
             missing = sorted(
                 record.file_id for record in files if record.file_id not in passed_file_ids
             )
@@ -1443,6 +1480,11 @@ class SqliteManifestRepository:
                         source_id=source_id,
                     )
                 sources.append(source_from_row(source_row))
+            effective_reports = [
+                report
+                for report in (*latest_by_file.values(), *latest_without_file.values())
+                if report.permits_completion
+            ]
             total_bytes = sum(record.size_bytes for record in files)
             return DeliveryManifest(
                 delivery_id=_delivery_id(request_id),
@@ -1450,7 +1492,7 @@ class SqliteManifestRepository:
                 plan_id=plan_id,
                 dataset_metadata=request.metadata,
                 files=files,
-                integrity=reports,
+                integrity=effective_reports,
                 sources=sources,
                 created_at=utc_now(),
                 tool_version=_tool_version(),

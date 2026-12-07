@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -61,6 +63,60 @@ def test_unknown_disk_is_reported_as_unavailable() -> None:
     assert disk_from_id("disk-does-not-exist") is None
     probe = probe_disk("disk-does-not-exist")
     assert probe["status"] == STATUS_UNAVAILABLE
+
+
+def test_statvfs_absent_uses_disk_usage_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows 没有 os.statvfs：容量回退到 shutil.disk_usage，不能再抛 AttributeError。"""
+    monkeypatch.delattr(disks_module.os, "statvfs", raising=False)
+    monkeypatch.setattr(
+        disks_module.shutil,
+        "disk_usage",
+        lambda _path: SimpleNamespace(total=1000, used=400, free=600),
+    )
+    stats = disks_module._statvfs(tmp_path)
+    assert stats == (1000, 600, False)
+
+
+def test_disk_from_mount_survives_missing_statvfs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delattr(disks_module.os, "statvfs", raising=False)
+    monkeypatch.setattr(
+        disks_module.shutil,
+        "disk_usage",
+        lambda _path: SimpleNamespace(total=2048, used=1024, free=1024),
+    )
+    disk = disks_module._disk_from_mount(
+        tmp_path,
+        total=None,
+        free=None,
+        filesystem="NTFS",
+        label="C:",
+        external=False,
+        removable=False,
+        volume_uuid="",
+        device="C:\\",
+        kind_override=disks_module._KIND_SYSTEM,
+    )
+    assert disk is not None
+    assert disk.total_bytes == 2048
+    assert disk.free_bytes == 1024
+    assert disk.status == STATUS_ONLINE
+
+
+def test_enumeration_failure_is_logged_not_silent(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def _boom() -> list[object]:
+        raise RuntimeError("platform API exploded")
+
+    monkeypatch.setattr(disks_module, "_macos_disks", _boom)
+    monkeypatch.setattr(disks_module.sys, "platform", "darwin")
+    with caplog.at_level(logging.WARNING, logger=disks_module.__name__):
+        assert list_disks() == []
+    assert "disk enumeration failed" in caplog.text
 
 
 def test_browse_rejects_parent_escape_and_symlink(

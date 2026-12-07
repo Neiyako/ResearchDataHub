@@ -63,9 +63,15 @@ class DbasSyncRequest(_Body):
 
 
 @router.get("/status")
-def status(ctx: Context, probe: bool = False) -> dict[str, object]:
-    """DBAS 是否可连接、当前配置、交接队列与最近记录。"""
-    return dbas_status(ctx, probe=probe)
+def status(ctx: Context) -> dict[str, object]:
+    """DBAS 是否可连接、当前配置、交接队列与最近记录（不执行子进程）。"""
+    return dbas_status(ctx, probe=False)
+
+
+@router.post("/probe")
+def probe_status(ctx: Context) -> dict[str, object]:
+    """显式探活：真实执行 ``python -m dbas status``（POST 避免被 GET/图片触发）。"""
+    return dbas_status(ctx, probe=True)
 
 
 @router.put("/settings")

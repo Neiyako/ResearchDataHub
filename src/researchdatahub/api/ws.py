@@ -50,7 +50,9 @@ async def downloads_stream(websocket: WebSocket) -> None:
     """事件流：先快照，再增量；断开不影响任何下载任务。"""
     token = getattr(websocket.app.state, "local_api_key", None)
     if token and not websocket_authorized(
-        websocket.headers, websocket.query_params.get("token"), token
+        websocket.headers,
+        token,
+        allow_browser=not getattr(websocket.app.state, "allow_remote", False),
     ):
         await websocket.close(code=1008)
         return

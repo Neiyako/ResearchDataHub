@@ -130,6 +130,36 @@ def test_md5_mismatch_is_refused(context) -> None:
     assert source.read_bytes() == body
 
 
+def test_existing_different_target_is_not_overwritten(context) -> None:
+    ctx, source, body = context
+    target_root = source.parents[3] / "new-root"
+    target = target_root / source.relative_to(ctx.storage_root)
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"OLD-EXISTING-DATA")
+    report = migrate_request(ctx, request_id="req-1", target_root=str(target_root), dry_run=False)
+    assert report.failed == 1
+    assert report.moved == 0
+    assert target.read_bytes() == b"OLD-EXISTING-DATA"
+    assert source.read_bytes() == body
+    assert not ctx.repository().relocated
+
+
+def test_relocate_failure_rolls_back_only_new_copy(context, monkeypatch) -> None:
+    ctx, source, body = context
+    target_root = source.parents[3] / "new-root"
+
+    def _boom(_file_id: str, *, new_path: str) -> None:
+        raise RuntimeError("manifest db unavailable")
+
+    monkeypatch.setattr(ctx.repository(), "relocate_file", _boom)
+    report = migrate_request(ctx, request_id="req-1", target_root=str(target_root), dry_run=False)
+    assert report.failed == 1
+    assert report.moved == 0
+    target = Path(report.items[0].target_path)
+    assert not target.exists(), "回滚应删除本次新写入的副本"
+    assert source.read_bytes() == body, "源文件必须保留"
+
+
 def test_active_tasks_block_migration(context, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx, source, _body = context
     monkeypatch.setattr(

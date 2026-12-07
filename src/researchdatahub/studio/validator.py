@@ -327,6 +327,20 @@ def _validate_claim_against_local_evidence(
         ]
 
     mismatches: list[str] = []
+    # route_id 只是索引；资格证据必须绑定到完整的 dataset/source/transport/adapter
+    # 身份，否则可以拿另一条已资格化的 route 记录冒充新组合。
+    identity = {
+        "source_id": selected.source_id,
+        "dataset_id": selected.dataset_id,
+        "transport": selected.transport,
+        "adapter": selected.adapter,
+    }
+    for field, claimed in identity.items():
+        actual_identity = _evidence_value(evidence, field)
+        if actual_identity is None:
+            mismatches.append(f"{field}: 本地证据缺少该字段（无法绑定）")
+        elif actual_identity != claimed:
+            mismatches.append(f"{field}: 计划声明 {claimed}，本地记录 {actual_identity}")
     # routing 的枚举是小写（qualified/pass），计划里可能以大写书写；比较时归一化，
     # 但报告里保留双方原始写法，便于排查。
     if actual_qualification.upper() != claimed_qualification.upper():

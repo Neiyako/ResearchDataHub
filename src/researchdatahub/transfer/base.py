@@ -887,6 +887,7 @@ class TransportAdapterBase(ABC):
         state: _AttemptState,
     ) -> TransferResult:
         """执行一次完整尝试：探测 → 续传决策 → 流式落盘 → 校验 → 原子提交。"""
+        self._prime_partial_state(asset, destination, state)
         self._check_cancel(cancel_event, state)
 
         metadata = self.get_remote_metadata(asset)
@@ -1312,6 +1313,31 @@ class TransportAdapterBase(ABC):
             },
         )
         return result
+
+    def _prime_partial_state(
+        self, asset: SourceAsset, destination: Path, state: _AttemptState
+    ) -> None:
+        """在探测前用磁盘事实初始化续传状态。
+
+        取消/探测失败可能发生在第一次 ``get_remote_metadata`` 之前；如果此时
+        ``resume_possible`` 仍是默认 ``False``，清理逻辑会把已有的合法 ``.part`` 删掉。
+        """
+        part = part_path_for(destination)
+        try:
+            state.part_size = part.stat().st_size if part.exists() else 0
+        except OSError:
+            state.part_size = 0
+        try:
+            sidecar = read_sidecar(sidecar_path_for(destination))
+        except (OSError, ValueError):
+            sidecar = None
+        state.sidecar = sidecar
+        identity_known = bool(
+            sidecar is not None
+            and sidecar.origin_uri == asset.origin_uri
+            and (strong_etag(sidecar.etag) is not None or sidecar.last_modified is not None)
+        )
+        state.resume_possible = state.part_size > 0 and identity_known
 
     def _notify_progress(
         self, task: AcquisitionTask, part: Path, state: _AttemptState, written: int

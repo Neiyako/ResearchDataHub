@@ -10,7 +10,7 @@
 
 `GET /ws/downloads?plan_id=<可选>&since=<可选序号>`
 
-客户端可用 `?token=` 或 `X-RDH-Key`（WebSocket 握手头）鉴权。
+客户端须用 `X-RDH-Key`（或 `Authorization: Bearer`）鉴权；WebSocket 也只在握手头提供密钥，不接受查询串 `?token=`（避免密钥进入访问日志）。
 
 ### 1.1 帧
 

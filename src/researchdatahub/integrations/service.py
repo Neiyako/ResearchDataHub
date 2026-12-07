@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -61,15 +62,77 @@ def dbas_client(context: Any) -> DbasClient:
     return DbasClient(load_dbas_settings(context.ai_home))
 
 
+def _validate_dbas_paths(context: Any, python: str, project_root: str) -> None:
+    """限制 DBAS 解释器与项目根，避免把下载目录变成可执行代码目录。"""
+    if not project_root:
+        return
+    root = Path(project_root).expanduser()
+    if not root.is_absolute():
+        raise RdhError(
+            "DBAS project_root must be an absolute path",
+            detail={"project_root": project_root},
+        )
+    try:
+        resolved_root = root.resolve(strict=True)
+    except OSError as exc:
+        raise RdhError(
+            "DBAS project_root does not exist",
+            detail={"project_root": project_root, "reason": str(exc)},
+        ) from exc
+    if not resolved_root.is_dir():
+        raise RdhError(
+            "DBAS project_root must be a directory",
+            detail={"project_root": project_root},
+        )
+
+    storage_root = getattr(context, "storage_root", None)
+    if storage_root:
+        storage = Path(storage_root).expanduser().resolve()
+        if resolved_root == storage or resolved_root.is_relative_to(storage):
+            raise RdhError(
+                "DBAS project_root must not be inside the RDH storage root",
+                detail={"project_root": project_root, "storage_root": str(storage)},
+            )
+
+    if not python:
+        return
+    interpreter = Path(python).expanduser()
+    if not interpreter.is_absolute():
+        raise RdhError(
+            "DBAS python must be an absolute path",
+            detail={"python": python, "hint": "使用 <project_root>/.venv/bin/python"},
+        )
+    try:
+        resolved_python = interpreter.resolve(strict=True)
+    except OSError as exc:
+        raise RdhError(
+            "DBAS python does not exist",
+            detail={"python": python, "reason": str(exc)},
+        ) from exc
+    if not resolved_python.is_file():
+        raise RdhError("DBAS python must be a file", detail={"python": python})
+    trusted = resolved_python == Path(sys.executable).resolve() or (
+        resolved_python.is_relative_to(resolved_root)
+    )
+    if not trusted:
+        raise RdhError(
+            "DBAS python must be RDH's interpreter or inside project_root",
+            detail={"python": python, "project_root": str(resolved_root)},
+        )
+
+
 def save_dbas_config(context: Any, body: dict[str, Any]) -> dict[str, Any]:
     """保存 DBAS 连接配置；不会启动 DBAS，也不会读取任何凭据。"""
     current = load_dbas_settings(context.ai_home)
+    python = str(body.get("python", current.python) or "").strip()
+    project_root = str(body.get("project_root", current.project_root) or "").strip()
+    _validate_dbas_paths(context, python, project_root)
     updated = save_dbas_settings(
         context.ai_home,
         DbasSettings(
             enabled=bool(body.get("enabled", current.enabled)),
-            python=str(body.get("python", current.python) or "").strip(),
-            project_root=str(body.get("project_root", current.project_root) or "").strip(),
+            python=python,
+            project_root=project_root,
             dataset_id=_optional(body.get("dataset_id"), current.dataset_id),
             volume_id=_optional(body.get("volume_id"), current.volume_id),
             mode="copy"

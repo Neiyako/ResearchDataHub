@@ -150,6 +150,21 @@ def test_publish_rejects_symlink_raw_target(tmp_path: Path) -> None:
     assert source.read_bytes() == b"new-content"
 
 
+def test_publish_rejects_symlinked_dataset_dir(tmp_path: Path) -> None:
+    """raw/<dataset> 是指向外部的符号链接时，正式区提交必须拒绝。"""
+    backend = make_backend(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    backend.raw_dir.mkdir(parents=True, exist_ok=True)
+    (backend.raw_dir / "era5").symlink_to(outside, target_is_directory=True)
+    source = write_staging(backend, "task-0001", "data.nc", b"new-content")
+    with pytest.raises(StorageError) as excinfo:
+        backend.commit_staging(source, dataset_id="era5", file_name="data.nc")
+    assert "symlink" in excinfo.value.message or "escapes" in excinfo.value.message
+    assert not (outside / "data.nc").exists()
+    assert source.read_bytes() == b"new-content"
+
+
 def test_archive_rejects_unsafe_name(tmp_path: Path) -> None:
     backend = make_backend(tmp_path)
     source = write_staging(backend, "task-0001", "ok.bin", b"payload")

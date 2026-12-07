@@ -442,6 +442,19 @@ class CdsRequestTranslator:
                 "temporal coverage is empty after applying the [start, end) convention",
                 detail={"start": start.isoformat(), "end": extent.end.isoformat()},
             )
+        # CDS 把 year/month/day/time 当作**笛卡尔积**解释。跨月请求如果不是完整
+        # 自然月，笛卡尔积会带上区间外的月份/日期；这种区间必须由 planner 按
+        # 月份拆成多个请求，不能在这里静默放大取数范围。
+        if _covers_multiple_months(start, last) and not _covers_whole_months(start, last):
+            raise MetadataError(
+                "CDS temporal inputs are a cartesian product; a range spanning "
+                "partial months must be split by month before submission",
+                detail={
+                    "start": start.isoformat(),
+                    "end": extent.end.isoformat(),
+                    "hint": "使用 split_granularity=month 生成按月请求",
+                },
+            )
         translated: dict[str, list[str]] = {
             "year": [f"{year:04d}" for year in range(start.year, last.year + 1)],
             "month": [f"{month:02d}" for month in _covered_months(start, last)],
@@ -449,7 +462,13 @@ class CdsRequestTranslator:
         if granularity in ("hourly", "daily"):
             translated["day"] = [f"{day:02d}" for day in _covered_days(start, last)]
         if granularity == "hourly":
-            translated["time"] = [f"{hour:02d}:00" for hour in _covered_hours(start, last)]
+            hours = _covered_hours(start, last)
+            if not hours:
+                raise MetadataError(
+                    "temporal coverage expands to an empty hour set",
+                    detail={"start": start.isoformat(), "end": extent.end.isoformat()},
+                )
+            translated["time"] = [f"{hour:02d}:00" for hour in hours]
         # 远端 schema 没有该参数时不要多发（例如某些月度数据集无 day/time）。
         return {name: values for name, values in translated.items() if self._schema.input(name)}
 
@@ -558,6 +577,8 @@ def _covered_months(start: datetime, last: datetime) -> list[int]:
 
 
 def _covered_days(start: datetime, last: datetime) -> list[int]:
+    if (start.year, start.month) == (last.year, last.month):
+        return list(range(start.day, last.day + 1))
     max_day = 0
     for year, month in _year_months(start, last):
         max_day = max(max_day, _days_in_month(year, month))
@@ -565,9 +586,38 @@ def _covered_days(start: datetime, last: datetime) -> list[int]:
 
 
 def _covered_hours(start: datetime, last: datetime) -> list[int]:
-    if start.hour == 0 and (last - start).total_seconds() >= 86_400:
+    """覆盖到的小时集合；跨午夜时按真实时间轴取小时，而不是首尾相减。"""
+    first = start.replace(minute=0, second=0, microsecond=0)
+    final = last.replace(minute=0, second=0, microsecond=0)
+    if (final - first).total_seconds() >= 86_400:
         return list(range(24))
-    return list(range(start.hour, last.hour + 1))
+    hours: set[int] = set()
+    cursor = first
+    while cursor <= final:
+        hours.add(cursor.hour)
+        cursor += timedelta(hours=1)
+    return sorted(hours)
+
+
+def _covers_multiple_months(start: datetime, last: datetime) -> bool:
+    return (start.year, start.month) != (last.year, last.month)
+
+
+def _covers_whole_months(start: datetime, last: datetime) -> bool:
+    """区间是否恰好覆盖每个涉及时段的完整自然月（无部分月）。"""
+    if start.day != 1 or (start.hour, start.minute, start.second, start.microsecond) != (
+        0,
+        0,
+        0,
+        0,
+    ):
+        return False
+    return last.day == _days_in_month(last.year, last.month) and (
+        last.hour,
+        last.minute,
+        last.second,
+        last.microsecond,
+    ) == (23, 59, 59, 999999)
 
 
 def _year_months(start: datetime, last: datetime) -> list[tuple[int, int]]:

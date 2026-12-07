@@ -59,6 +59,61 @@ __all__ = [
 ]
 
 _ENV_PREFIX = "env:"
+_CREDENTIAL_REF_PREFIXES = ("env:", "file:", "keyring:")
+# credentials 里允许出现公开字面量的键（端点/账号标识不是密钥）。
+_PUBLIC_CREDENTIAL_KEYS = frozenset(
+    {
+        "url",
+        "endpoint",
+        "base_url",
+        "host",
+        "port",
+        "region",
+        "project",
+        "project_id",
+        "dataset",
+        "dataset_id",
+        "account",
+        "username",
+        "user",
+        "email",
+        "client_id",
+        "service_account_email",
+    }
+)
+
+
+def _validate_credential_literals(document: object, *, path: Path) -> None:
+    """展开 ``env:`` 之前校验：credentials 的值必须是引用，不能是裸字面量密钥。"""
+    if not isinstance(document, Mapping):
+        return
+    sources = document.get(ConfigKind.SOURCES.top_level_key)
+    if not isinstance(sources, Mapping):
+        return
+    for raw_source_id, body in sources.items():
+        if not isinstance(body, Mapping):
+            continue
+        credentials = body.get("credentials")
+        if not isinstance(credentials, Mapping):
+            continue
+        for key, value in credentials.items():
+            if not isinstance(value, str):
+                continue
+            text = value.strip()
+            if text.startswith(_CREDENTIAL_REF_PREFIXES):
+                continue
+            if str(key).strip().lower() in _PUBLIC_CREDENTIAL_KEYS:
+                continue
+            _fail(
+                f"credential {key!r} of source {raw_source_id!r} is a literal value; "
+                "use env:VAR / file:PATH / keyring:SERVICE/USERNAME",
+                path=path,
+                reason="literal_credential",
+                source_id=str(raw_source_id),
+                field=f"sources.{raw_source_id}.credentials.{key}",
+            )
+
+
 _ENV_INLINE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
@@ -411,6 +466,7 @@ def load_raw_config(path: str | Path, *, kind: ConfigKind) -> dict[str, object]:
             reason="kind_mismatch",
         )
     section = _require_section(document, kind, path=file_path)
+    _validate_credential_literals(document, path=file_path)
     expanded = _default_resolver(None).expand(section, path=file_path, location=kind.top_level_key)
     if not isinstance(expanded, dict):  # pragma: no cover - _require_section 已保证是映射
         _fail(f"expanded section in {_origin(file_path)} is not a mapping", path=file_path)
@@ -519,6 +575,7 @@ def load_sources_isolated(
                 reason="kind_mismatch",
             )
         raw_section = _require_section(document, ConfigKind.SOURCES, path=file_path)
+        _validate_credential_literals(document, path=file_path)
     except ConfigError as exc:
         return SourcesLoadResult(None, {}, exc.message)
 
