@@ -545,8 +545,12 @@ def _disk_from_mount(
 
 
 def _statvfs(mount: Path) -> tuple[int, int, bool] | None:
+    # Windows 没有 os.statvfs；把它当可选能力而不是启动期依赖。
+    statvfs = getattr(os, "statvfs", None)
+    if statvfs is None:
+        return None
     try:
-        stats = os.statvfs(mount)
+        stats = statvfs(mount)
     except OSError:
         return None
     total = stats.f_blocks * stats.f_frsize

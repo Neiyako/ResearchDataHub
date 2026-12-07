@@ -119,3 +119,10 @@ def test_probe_reports_writable_volume(tmp_path: Path, monkeypatch: pytest.Monke
     assert probe["status"] in {"VALID", "NOT_EXISTS"}
     assert probe["disk_id"] == fake.disk_id
     assert probe["mount_point"] == str(root)
+
+
+def test_statvfs_is_optional_when_platform_lacks_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delattr(disks_module.os, "statvfs", raising=False)
+    assert disks_module._statvfs(tmp_path) is None
