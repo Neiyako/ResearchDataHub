@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>How to download ERA5 data reliably with Python — RDH guide</title>
+  <meta name="description" content="Step-by-step ERA5 download with Python: install ResearchDataHub, configure a Copernicus CDS token, validate a request, plan routes, resume downloads, verify NetCDF files and generate an audit report.">
+  <meta name="keywords" content="how to download ERA5 data, ERA5 Python, Copernicus CDS API, cdsapi, ERA5 NetCDF, resume download, verify NetCDF, research data">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://neiyako.github.io/ResearchDataHub/docs/era5-download/">
+  <link rel="alternate" hreflang="en" href="https://neiyako.github.io/ResearchDataHub/docs/era5-download/">
+  <link rel="alternate" hreflang="x-default" href="https://neiyako.github.io/ResearchDataHub/docs/era5-download/">
+  <link rel="sitemap" type="application/xml" href="https://neiyako.github.io/ResearchDataHub/sitemap.xml">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ResearchDataHub">
+  <meta property="og:title" content="How to download ERA5 data reliably with Python — RDH guide">
+  <meta property="og:description" content="A reproducible ERA5 workflow: validate the request, plan across CDS and NCAR, resume interrupted transfers, verify NetCDF and keep an auditable manifest.">
+  <meta property="og:url" content="https://neiyako.github.io/ResearchDataHub/docs/era5-download/">
+  <meta property="og:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "How to download ERA5 data reliably with Python",
+    "description": "Step-by-step ERA5 acquisition with ResearchDataHub: install, configure Copernicus CDS credentials, validate a DatasetRequest, plan routes, download with resume, verify NetCDF and generate a report.",
+    "inLanguage": "en",
+    "datePublished": "2026-12-07",
+    "dateModified": "2026-12-07",
+    "author": { "@type": "Organization", "name": "ResearchDataHub contributors", "url": "https://github.com/Neiyako/ResearchDataHub" },
+    "publisher": { "@type": "Organization", "name": "ResearchDataHub contributors", "url": "https://github.com/Neiyako/ResearchDataHub" },
+    "mainEntityOfPage": "https://neiyako.github.io/ResearchDataHub/docs/era5-download/",
+    "about": { "@type": "Thing", "name": "ERA5 reanalysis data acquisition" },
+    "proficiencyLevel": "Beginner"
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "ResearchDataHub", "item": "https://neiyako.github.io/ResearchDataHub/" },
+      { "@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://neiyako.github.io/ResearchDataHub/docs/" },
+      { "@type": "ListItem", "position": 3, "name": "ERA5 download guide", "item": "https://neiyako.github.io/ResearchDataHub/docs/era5-download/" }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <nav class="nav wrap" aria-label="Primary">
+      <a class="brand" href="../../">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+        </span>
+        ResearchDataHub <small>RDH</small>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">menu</button>
+      <div class="nav-links" id="nav-links">
+        <a href="../../#problem">Why RDH</a>
+        <a href="../../#how">How it works</a>
+        <a href="../../#sources">Sources</a>
+        <a href="../../#agents">AI agents</a>
+        <a href="../">Docs</a>
+        <a class="lang" href="../../zh/" hreflang="zh-CN" lang="zh-CN">中文</a>
+        <a href="https://github.com/Neiyako/ResearchDataHub">GitHub ↗</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="doc-hero">
+      <div class="wrap">
+        <p class="breadcrumb"><a href="../../">ResearchDataHub</a> / <a href="../">Docs</a> / ERA5 download guide</p>
+        <h1>How to download ERA5 data reliably with Python</h1>
+        <p class="lede">A reproducible path from a data requirement to a verified NetCDF file and an auditable delivery manifest. Written for RDH with Python 3.12+.</p>
+        <p class="small muted">Updated 2026-12-07 · Applies to ResearchDataHub 1.x with the RDH 2.0 local app.</p>
+      </div>
+    </section>
+
+    <section style="padding-top:0">
+      <div class="wrap split">
+        <div class="doc-body">
+          <div class="callout">
+            <p><strong>What this guide is not.</strong> RDH does not analyse, plot or model data. It acquires data and proves the transfer. Use xarray or your preferred scientific stack after delivery.</p>
+          </div>
+
+          <h2 id="requirements">1. What you need</h2>
+          <ul>
+            <li>Python 3.12 or newer.</li>
+            <li>A Copernicus CDS account and a personal access token if you use the CDS route. ERA5 is also published through NSF NCAR RDA, which RDH can use as a preferred route.</li>
+            <li>Enough local disk for staging plus the final files. Large ERA5 requests can be tens or hundreds of gigabytes.</li>
+            <li>Network access to the data providers. Real downloads cannot be validated offline.</li>
+          </ul>
+
+          <h2 id="install">2. Install RDH</h2>
+          <p>Clone the repository and install the CLI, the MCP server and the scientific inspection extras. Add the <code>cds</code> extra for Copernicus CDS access.</p>
+<pre><code>git clone https://github.com/Neiyako/ResearchDataHub.git
+cd ResearchDataHub
+python -m venv .venv
+python -m pip install -e ".[mcp,sci,cds]"
+rdh version</code></pre>
+
+          <h2 id="configure">3. Configure the data source</h2>
+          <p>Copy the source template. Credentials are never written into the template — they are referenced as environment variables and expanded by the loader.</p>
+<pre><code>cp configs/sources.example.yaml configs/sources.yaml
+export CDSAPI_KEY="&lt;your-cds-personal-access-token&gt;"
+.venv/bin/rdh config validate</code></pre>
+          <p class="small muted">The only secret required for CDS is the token. Endpoints are public values. See <a href="https://github.com/Neiyako/ResearchDataHub/blob/main/docs/security/CREDENTIAL_SECURITY.md">credential security</a> for the storage model.</p>
+
+          <h2 id="request">4. Describe the dataset you want</h2>
+          <p>A request is a YAML <code>DatasetRequest</code>: the scientific identity of what you want, not instructions for a particular portal. Save this as <code>era5-t2m-china-2015.yaml</code>. It validates offline.</p>
+<pre><code>schema_version: "1.0"
+request_id: era5-t2m-china-2015
+dataset_id: era5-single-levels
+
+metadata:
+  product: ERA5
+  product_type: reanalysis
+  variables:
+    - name: t2m
+      units: K
+      long_name: 2 metre temperature
+  temporal_coverage:
+    start: 2015-01-01T00:00:00Z
+    end: 2016-01-01T00:00:00Z
+  spatial_extent:
+    west: 73.0
+    east: 135.0
+    south: 18.0
+    north: 54.0
+    grid_degrees: 0.25
+  time_definition: utc_hourly
+
+<span class="c"># Candidate sources express preference; routing still checks capability.</span>
+preferred_sources: [ncar, cds]
+max_sources: 2
+
+<span class="c"># Every listed check must pass before a task is COMPLETED.</span>
+checks:
+  - size_match
+  - checksum_match
+  - netcdf_openable
+
+preserve_original: true
+priority: normal</code></pre>
+<pre><code>.venv/bin/rdh request validate era5-t2m-china-2015.yaml</code></pre>
+          <p>Time is a half-open interval <code>[start, end)</code> and must be timezone-aware. Pressure levels, if used, must be strictly decreasing in hPa. The example above intentionally uses a single-level variable to stay simple.</p>
+
+          <h2 id="plan">5. Discover routes and create a plan</h2>
+          <p>Route commands query catalogs but do not download data. Start with discovery, then evaluate without probing, then select a route.</p>
+<pre><code>.venv/bin/rdh route plan era5-t2m-china-2015.yaml
+.venv/bin/rdh route evaluate era5-t2m-china-2015.yaml --no-probe
+.venv/bin/rdh route select era5-t2m-china-2015.yaml
+
+<span class="c"># Build the download plan (queries catalogs, still no data transfer)</span>
+.venv/bin/rdh plan create era5-t2m-china-2015.yaml
+.venv/bin/rdh plan show &lt;plan_id&gt;</code></pre>
+          <p>Read the plan before running it: variables, time slices, spatial extent, route and target directory. A plan is a review artifact, not an autopilot.</p>
+
+          <h2 id="run">6. Run the download</h2>
+          <p>For a background job with the local web UI, submit the plan. The command returns after the API accepts the job, and the transfer continues even if you close the terminal.</p>
+<pre><code>.venv/bin/rdh init
+.venv/bin/rdh app init
+.venv/bin/rdh task submit &lt;plan_id&gt; --open-ui
+
+<span class="c"># Headless or debugging: run in the foreground</span>
+.venv/bin/rdh task run &lt;plan_id&gt; --max-tasks 1 --max-workers 1
+.venv/bin/rdh task status</code></pre>
+          <p>Closing the browser or restarting the local app does not cancel an accepted background job. Interrupted tasks resume or retry according to the plan and the remote file identity.</p>
+
+          <h2 id="verify">7. Verify the files and generate a report</h2>
+          <ul>
+            <li><code>size_match</code> — the delivered size equals the expected size.</li>
+            <li><code>checksum_match</code> — the file digest matches the source metadata.</li>
+            <li><code>netcdf_openable</code> — the NetCDF stack can open the file.</li>
+            <li><code>variable_present</code> and <code>time_coverage</code> — the requested variables and period are present.</li>
+            <li><code>format_sniff</code> and <code>metadata_consistent</code> — the file is what it claims to be.</li>
+          </ul>
+<pre><code>.venv/bin/rdh file verify path/to/downloaded.nc
+.venv/bin/rdh report generate era5-t2m-china-2015</code></pre>
+          <p>Only passing files are published into <code>raw/</code>. Failed files go to <code>quarantine/</code> with a reason and remain available for inspection. The report records source, files, sizes, checksums and acquisition time.</p>
+
+          <h2 id="agents">8. Alternative: let an AI agent drive it</h2>
+          <p>Register <code>.venv/bin/rdh-mcp</code> as an MCP server in Codex, Claude Code or another MCP client. The agent can inspect sources and storage, draft the plan and call <code>submit_acquisition</code>. It cannot skip validation or dispatch without human confirmation.</p>
+<pre><code>"Get ERA5 hourly 2 m temperature for China in 2015,
+ save to ./data/raw. Check sources and configuration
+ first — do not download yet."</code></pre>
+          <p>No AI provider is required for any step above; the CLI path is fully local.</p>
+
+          <h2 id="troubleshooting">9. Common failure states</h2>
+          <ul>
+            <li><strong>Missing credentials</strong> — set <code>CDSAPI_KEY</code>, then re-run <code>rdh config validate</code>.</li>
+            <li><strong>RETRY_WAIT</strong> — timeout, transient network error or provider throttling. The task backs off and retries.</li>
+            <li><strong>FAILED</strong> — inspect the report: permissions, a missing object or a capability mismatch. Fix the request or config and create a new plan.</li>
+            <li><strong>QUARANTINED</strong> — the file downloaded but failed integrity checks. It is not treated as valid data.</li>
+            <li><strong>Process exited</strong> — run the same plan again; completed tasks are not downloaded twice.</li>
+          </ul>
+
+          <hr>
+          <p class="small muted">Scope note: this guide documents the workflow the project implements. Real CDS, NCAR and Earthdata downloads depend on provider availability and your own credentials; validate on a small request first.</p>
+        </div>
+
+        <aside>
+          <div class="toc">
+            <strong>On this page</strong>
+            <ol>
+              <li><a href="#requirements">Requirements</a></li>
+              <li><a href="#install">Install</a></li>
+              <li><a href="#configure">Configure a source</a></li>
+              <li><a href="#request">Describe the dataset</a></li>
+              <li><a href="#plan">Discover routes and plan</a></li>
+              <li><a href="#run">Run the download</a></li>
+              <li><a href="#verify">Verify and report</a></li>
+              <li><a href="#agents">Use an AI agent</a></li>
+              <li><a href="#troubleshooting">Troubleshooting</a></li>
+            </ol>
+          </div>
+          <div class="card" style="margin-top:18px">
+            <h3>Quick links</h3>
+            <ul class="small" style="padding-left:18px">
+              <li><a href="https://github.com/Neiyako/ResearchDataHub/blob/main/examples/era5-request.yaml">Pressure-level example request</a></li>
+              <li><a href="https://github.com/Neiyako/ResearchDataHub/blob/main/docs/configuration.md">Configuration reference</a></li>
+              <li><a href="https://github.com/Neiyako/ResearchDataHub/blob/main/docs/providers/">Provider notes</a></li>
+              <li><a href="../faq/">FAQ</a></li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-bottom" style="margin-top:0;border-top:0;padding-top:0">
+        <span>MIT License · © ResearchDataHub contributors</span>
+        <span><a href="../">← Documentation</a></span>
+      </div>
+    </div>
+  </footer>
+  <script>
+    (function () {
+      var btn = document.querySelector('.nav-toggle');
+      var links = document.getElementById('nav-links');
+      if (!btn || !links) return;
+      btn.addEventListener('click', function () {
+        var open = links.classList.toggle('open');
+        btn.setAttribute('aria-expanded', String(open));
+      });
+    })();
+  </script>
+</body>
+</html>

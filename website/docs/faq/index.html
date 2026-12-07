@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ResearchDataHub FAQ — sources, AI agents, integrity, licensing</title>
+  <meta name="description" content="Answers about ResearchDataHub (RDH): supported data sources, ERA5 and CDS access, MCP and AI agents, download resume, NetCDF integrity checks, credentials, Python versions and licensing.">
+  <meta name="keywords" content="ResearchDataHub FAQ, ERA5 download, MCP server, climate data, data integrity, NetCDF, Copernicus CDS, NCAR RDA, MIT license">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://neiyako.github.io/ResearchDataHub/docs/faq/">
+  <link rel="alternate" hreflang="en" href="https://neiyako.github.io/ResearchDataHub/docs/faq/">
+  <link rel="alternate" hreflang="x-default" href="https://neiyako.github.io/ResearchDataHub/docs/faq/">
+  <link rel="sitemap" type="application/xml" href="https://neiyako.github.io/ResearchDataHub/sitemap.xml">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ResearchDataHub">
+  <meta property="og:title" content="ResearchDataHub FAQ">
+  <meta property="og:description" content="Supported sources, AI agent integration, resumable downloads, integrity checks, credentials and licensing.">
+  <meta property="og:url" content="https://neiyako.github.io/ResearchDataHub/docs/faq/">
+  <meta property="og:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "What is ResearchDataHub (RDH)?",
+        "acceptedAnswer": { "@type": "Answer", "text": "ResearchDataHub is an open-source Python CLI, MCP server and local web application for acquiring climate and Earth-science data. It discovers datasets across multiple sources, plans recoverable download tasks, resumes interrupted transfers, verifies file integrity and produces auditable delivery manifests." }
+      },
+      {
+        "@type": "Question",
+        "name": "Is ResearchDataHub free?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Yes. ResearchDataHub is released under the MIT License. Data providers may still require their own free accounts, tokens or terms of use." }
+      },
+      {
+        "@type": "Question",
+        "name": "Do I need an AI provider to use RDH?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. The CLI, request validation, route planning and downloads are fully local. AI is optional and only drafts plans. A human still confirms execution, and plans can be imported manually without any AI provider." }
+      },
+      {
+        "@type": "Question",
+        "name": "Which data sources does RDH support?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Implemented adapters cover Copernicus CDS (for example ERA5), NSF NCAR GDEX/RDA, NASA Earthdata CMR catalog queries and Copernicus Data Space catalog access. Each source has its own access rules. Google Earth Engine, FTP, SFTP, Globus and Zarr are not presented as supported sources in this release." }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I download ERA5 data with Python?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Install ResearchDataHub with the cds extra, configure a Copernicus CDS token, write a YAML DatasetRequest, validate it, discover and select a route, create a plan, submit or run the tasks, then verify the files and generate a report. The site includes a step-by-step ERA5 walkthrough." }
+      },
+      {
+        "@type": "Question",
+        "name": "Does RDH resume interrupted downloads?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Yes. Files are written to a staging area, range-capable transfers record byte offsets, and the remote file identity is checked before resuming. Temporary failures are retried with backoff. Dispatched background jobs continue when the terminal or browser is closed." }
+      },
+      {
+        "@type": "Question",
+        "name": "How does RDH verify downloaded files?",
+        "acceptedAnswer": { "@type": "Answer", "text": "RDH supports size match, checksum match, format sniffing, NetCDF openability, variable presence, time coverage and metadata consistency. Only files that pass the checks you requested are published to the raw data directory. Failed files are quarantined with a reason." }
+      },
+      {
+        "@type": "Question",
+        "name": "Where are credentials stored?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Data-source credentials are read from environment variables or controlled configuration references. AI provider API keys are stored in the system keychain or a local file with 0600 permissions. Secrets are not written to reports, browser state or ordinary logs, and presigned URL tokens are masked." }
+      },
+      {
+        "@type": "Question",
+        "name": "Can an AI agent start a download without confirmation?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. The MCP server can inspect sources, storage and task state, draft a plan and submit an acquisition, but execution requires human confirmation. The agent cannot execute arbitrary code or bypass validation." }
+      },
+      {
+        "@type": "Question",
+        "name": "What Python version is required?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Python 3.12 or newer. The project is developed and tested on Python 3.12 and 3.13." }
+      },
+      {
+        "@type": "Question",
+        "name": "Does RDH run on Windows?",
+        "acceptedAnswer": { "@type": "Answer", "text": "The code and commands are implemented for Windows as well as Linux and macOS, and PowerShell installation instructions are provided. This release was not verified on a real Windows machine, and the project states that limitation explicitly." }
+      },
+      {
+        "@type": "Question",
+        "name": "Does RDH analyse or plot data?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. RDH handles discovery, acquisition, recovery, verification, provenance and delivery. Data cleaning, statistics, modelling, plotting and paper writing are out of scope; use xarray, MATLAB, R or Python after delivery." }
+      },
+      {
+        "@type": "Question",
+        "name": "Where does RDH store downloaded data?",
+        "acceptedAnswer": { "@type": "Answer", "text": "The storage root is configured by storage.root in configs/defaults.yaml. It contains raw for verified data, staging for in-progress transfers, quarantine for failed files, reports for delivery manifests, and manifest.db for task and file state." }
+      },
+      {
+        "@type": "Question",
+        "name": "How is RDH different from cdsapi or a download script?",
+        "acceptedAnswer": { "@type": "Answer", "text": "A download script performs one transfer. RDH orchestrates acquisition across sources, splits a request into recoverable tasks, records state in SQLite, verifies file integrity, quarantines failures and produces provenance records. cdsapi is used as the underlying client for the CDS route." }
+      }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "ResearchDataHub", "item": "https://neiyako.github.io/ResearchDataHub/" },
+      { "@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://neiyako.github.io/ResearchDataHub/docs/" },
+      { "@type": "ListItem", "position": 3, "name": "FAQ", "item": "https://neiyako.github.io/ResearchDataHub/docs/faq/" }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <nav class="nav wrap" aria-label="Primary">
+      <a class="brand" href="../../">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+        </span>
+        ResearchDataHub <small>RDH</small>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">menu</button>
+      <div class="nav-links" id="nav-links">
+        <a href="../../#problem">Why RDH</a>
+        <a href="../../#how">How it works</a>
+        <a href="../../#sources">Sources</a>
+        <a href="../../#agents">AI agents</a>
+        <a href="../">Docs</a>
+        <a class="lang" href="../../zh/" hreflang="zh-CN" lang="zh-CN">中文</a>
+        <a href="https://github.com/Neiyako/ResearchDataHub">GitHub ↗</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="doc-hero">
+      <div class="wrap">
+        <p class="breadcrumb"><a href="../../">ResearchDataHub</a> / <a href="../">Docs</a> / FAQ</p>
+        <h1>Frequently asked questions</h1>
+        <p class="lede">What RDH is, what it is not, and how it behaves with real data sources and credentials.</p>
+      </div>
+    </section>
+
+    <section style="padding-top:0">
+      <div class="wrap doc-body">
+        <div class="faq">
+          <details open>
+            <summary>What is ResearchDataHub (RDH)?</summary>
+            <p>ResearchDataHub is an open-source Python CLI, MCP server and local web application for acquiring climate and Earth-science data. It discovers datasets across multiple sources, plans recoverable download tasks, resumes interrupted transfers, verifies file integrity and produces auditable delivery manifests.</p>
+          </details>
+          <details>
+            <summary>Is ResearchDataHub free?</summary>
+            <p>Yes. ResearchDataHub is released under the MIT License. Data providers may still require their own free accounts, tokens or terms of use.</p>
+          </details>
+          <details>
+            <summary>Do I need an AI provider to use RDH?</summary>
+            <p>No. The CLI, request validation, route planning and downloads are fully local. AI is optional and only drafts plans. A human still confirms execution, and plans can be imported manually without any AI provider.</p>
+          </details>
+          <details>
+            <summary>Which data sources does RDH support?</summary>
+            <p>Implemented adapters cover Copernicus CDS (for example ERA5), NSF NCAR GDEX/RDA, NASA Earthdata CMR catalog queries and Copernicus Data Space catalog access. Each source has its own access rules. Google Earth Engine, FTP, SFTP, Globus and Zarr are not presented as supported sources in this release.</p>
+          </details>
+          <details>
+            <summary>How do I download ERA5 data with Python?</summary>
+            <p>Install ResearchDataHub with the <code>cds</code> extra, configure a Copernicus CDS token, write a YAML <code>DatasetRequest</code>, validate it, discover and select a route, create a plan, submit or run the tasks, then verify the files and generate a report. The site includes a <a href="../era5-download/">step-by-step ERA5 walkthrough</a>.</p>
+          </details>
+          <details>
+            <summary>Does RDH resume interrupted downloads?</summary>
+            <p>Yes. Files are written to a staging area, range-capable transfers record byte offsets, and the remote file identity is checked before resuming. Temporary failures are retried with backoff. Dispatched background jobs continue when the terminal or browser is closed.</p>
+          </details>
+          <details>
+            <summary>How does RDH verify downloaded files?</summary>
+            <p>RDH supports size match, checksum match, format sniffing, NetCDF openability, variable presence, time coverage and metadata consistency. Only files that pass the checks you requested are published to the raw data directory. Failed files are quarantined with a reason.</p>
+          </details>
+          <details>
+            <summary>Where are credentials stored?</summary>
+            <p>Data-source credentials are read from environment variables or controlled configuration references. AI provider API keys are stored in the system keychain or a local file with 0600 permissions. Secrets are not written to reports, browser state or ordinary logs, and presigned URL tokens are masked.</p>
+          </details>
+          <details>
+            <summary>Can an AI agent start a download without confirmation?</summary>
+            <p>No. The MCP server can inspect sources, storage and task state, draft a plan and submit an acquisition, but execution requires human confirmation. The agent cannot execute arbitrary code or bypass validation.</p>
+          </details>
+          <details>
+            <summary>What Python version is required?</summary>
+            <p>Python 3.12 or newer. The project is developed and tested on Python 3.12 and 3.13.</p>
+          </details>
+          <details>
+            <summary>Does RDH run on Windows?</summary>
+            <p>The code and commands are implemented for Windows as well as Linux and macOS, and PowerShell installation instructions are provided. This release was not verified on a real Windows machine, and the project states that limitation explicitly.</p>
+          </details>
+          <details>
+            <summary>Does RDH analyse or plot data?</summary>
+            <p>No. RDH handles discovery, acquisition, recovery, verification, provenance and delivery. Data cleaning, statistics, modelling, plotting and paper writing are out of scope; use xarray, MATLAB, R or Python after delivery.</p>
+          </details>
+          <details>
+            <summary>Where does RDH store downloaded data?</summary>
+            <p>The storage root is configured by <code>storage.root</code> in <code>configs/defaults.yaml</code>. It contains <code>raw/</code> for verified data, <code>staging/</code> for in-progress transfers, <code>quarantine/</code> for failed files, <code>reports/</code> for delivery manifests, and <code>manifest.db</code> for task and file state.</p>
+          </details>
+          <details>
+            <summary>How is RDH different from cdsapi or a download script?</summary>
+            <p>A download script performs one transfer. RDH orchestrates acquisition across sources, splits a request into recoverable tasks, records state in SQLite, verifies file integrity, quarantines failures and produces provenance records. <code>cdsapi</code> is used as the underlying client for the CDS route.</p>
+          </details>
+        </div>
+
+        <p style="margin-top:28px"><a href="../../#quickstart">Start with the quickstart →</a> · <a href="../era5-download/">ERA5 walkthrough →</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-bottom" style="margin-top:0;border-top:0;padding-top:0">
+        <span>MIT License · © ResearchDataHub contributors</span>
+        <span><a href="../">← Documentation</a></span>
+      </div>
+    </div>
+  </footer>
+  <script>
+    (function () {
+      var btn = document.querySelector('.nav-toggle');
+      var links = document.getElementById('nav-links');
+      if (!btn || !links) return;
+      btn.addEventListener('click', function () {
+        var open = links.classList.toggle('open');
+        btn.setAttribute('aria-expanded', String(open));
+      });
+    })();
+  </script>
+</body>
+</html>

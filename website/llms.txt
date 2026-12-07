@@ -1,0 +1,62 @@
+# ResearchDataHub (RDH)
+
+> ResearchDataHub is an open-source Python CLI, MCP server and local web application for reproducible climate and Earth-science data acquisition. It discovers datasets across Copernicus CDS (ERA5), NSF NCAR GDEX/RDA and NASA Earthdata, plans resumable downloads, verifies file integrity, and delivers auditable manifests. AI plans. RDH executes. Human controls.
+
+Key facts:
+- License: MIT
+- Language: Python 3.12+ (tested on 3.12 and 3.13)
+- Interfaces: CLI (`rdh`), MCP server (`rdh-mcp`), local HTTP API (`rdh-api`), local web app at `127.0.0.1:8765`
+- Source code: https://github.com/Neiyako/ResearchDataHub
+- Latest release artifacts: https://github.com/Neiyako/ResearchDataHub/releases
+- Scope: acquisition, recovery, verification, provenance, delivery — not analysis, plotting or modelling
+
+## Start here
+
+- [ERA5 download guide](https://neiyako.github.io/ResearchDataHub/docs/era5-download/): step-by-step Python workflow for ERA5 with request validation, route planning, resumable downloads, NetCDF verification and reporting.
+- [FAQ](https://neiyako.github.io/ResearchDataHub/docs/faq/): supported sources, AI agent integration, credentials, integrity checks, Python and platform support.
+- [Documentation hub](https://neiyako.github.io/ResearchDataHub/docs/): entry points for installation, agents, operations, architecture and security.
+- [README](https://github.com/Neiyako/ResearchDataHub/blob/main/README.md): complete product overview and CLI reference.
+- [Full machine-readable summary](https://neiyako.github.io/ResearchDataHub/llms-full.txt): condensed technical overview for AI systems.
+
+## What it does
+
+1. Accepts a natural-language request or a YAML `DatasetRequest`.
+2. Discovers candidate routes across declared data sources and compares dataset identity, variable/time coverage, format, connectivity and measured throughput.
+3. Splits one request into recoverable file tasks with SQLite-backed state, leases and heartbeat recovery.
+4. Downloads into a staging area with byte-range resume, remote-identity checks and bounded retries.
+5. Verifies size, checksum, format, NetCDF openability, variable presence, time coverage and metadata consistency.
+6. Publishes passing files atomically to `raw/`, quarantines failures with a reason, and emits a delivery manifest with provenance.
+
+## Supported sources
+
+- Copernicus CDS — ERA5 and other CDS datasets; usually requires a CDS personal access token.
+- NSF NCAR GDEX / RDA — catalog query, file discovery and download; restricted datasets need a free account.
+- NASA Earthdata — CMR catalog queries and capability declaration; protected downloads need an Earthdata account.
+- Copernicus Data Space — STAC/OData catalog queries and OAuth2 configuration; real downloads need a CDSE account.
+
+Unimplemented or unverified routes are reported as such. Google Earth Engine, FTP, SFTP, Globus and Zarr are not presented as supported sources in this release.
+
+## AI agent integration
+
+RDH exposes an MCP server over stdio. An assistant can inspect sources, storage and task state, draft a plan, and call `submit_acquisition`. It cannot execute arbitrary code, skip validation or dispatch a download without human confirmation. Configuring an AI provider is optional; the CLI path is fully local.
+
+## Quickstart
+
+```bash
+git clone https://github.com/Neiyako/ResearchDataHub.git
+cd ResearchDataHub
+python -m venv .venv
+python -m pip install -e ".[mcp,sci]"
+rdh version
+rdh init
+rdh app init
+rdh app open
+```
+
+## Links
+
+- [GitHub repository](https://github.com/Neiyako/ResearchDataHub)
+- [Changelog](https://github.com/Neiyako/ResearchDataHub/blob/main/CHANGELOG.md)
+- [Citation metadata](https://github.com/Neiyako/ResearchDataHub/blob/main/CITATION.cff)
+- [Issues](https://github.com/Neiyako/ResearchDataHub/issues)
+- [License (MIT)](https://github.com/Neiyako/ResearchDataHub/blob/main/LICENSE)
