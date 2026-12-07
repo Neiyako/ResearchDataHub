@@ -49,7 +49,9 @@ def _prepare(tmp_path: Path) -> tuple[Path, Path]:
     root = tmp_path / "rdh"
     config = tmp_path / "defaults.yaml"
     config.write_text(
-        DEFAULTS.read_text(encoding="utf-8").replace('root: "~/.rdh"', f'root: "{root}"'),
+        DEFAULTS.read_text(encoding="utf-8").replace(
+            'root: "~/.rdh"', f'root: "{root.as_posix()}"'
+        ),
         encoding="utf-8",
     )
     code, output = invoke("db", "init", "--config", str(config))

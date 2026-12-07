@@ -58,15 +58,21 @@ def test_cross_device_commit_copies_fsyncs_and_renames(monkeypatch, tmp_path: Pa
 
 def test_cross_device_copy_failure_leaves_recoverable_state(monkeypatch, tmp_path: Path) -> None:
     backend = make_backend(tmp_path)
+    state = {"fail_copy": False, "injected": False}
+    real_fsync = os.fsync
 
-    state = {"failed": False}
+    def flaky_fsync(descriptor: int) -> None:
+        if state["fail_copy"]:
+            raise OSError(errno.EIO, "injected cross-device copy failure")
+        real_fsync(descriptor)
 
-    def unreadable(source: Path, target: Path) -> None:
-        if not state["failed"]:
-            state["failed"] = True
-            source.chmod(0o000)
+    def enter_copy_path(source: Path, target: Path) -> None:
+        if not state["injected"]:
+            state["injected"] = True
+            state["fail_copy"] = True
 
-    install_exdev(monkeypatch, callback=unreadable)
+    monkeypatch.setattr(os, "fsync", flaky_fsync)
+    install_exdev(monkeypatch, callback=enter_copy_path)
     content = b"copy-failure-payload"
     source = write_staging(backend, "task-0001", "broken.nc", content)
     target = backend.raw_dir / "era5" / "broken.nc"
@@ -80,7 +86,7 @@ def test_cross_device_copy_failure_leaves_recoverable_state(monkeypatch, tmp_pat
     assert len(pending) == 1
     assert pending[0].status is CommitStatus.PENDING
 
-    source.chmod(0o600)
+    state["fail_copy"] = False
     recoveries = backend.recover_pending_commits()
     assert len(recoveries) == 1
     assert recoveries[0].action is RecoveryAction.RETRIED

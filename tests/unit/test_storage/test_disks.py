@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -45,7 +46,10 @@ def test_real_disk_enumeration_returns_capacity_and_status() -> None:
     found = list_disks()
     assert found, "至少应发现系统盘"
     system = next(disk for disk in found if disk.is_system)
-    assert Path(system.mount_point) == Path("/")
+    expected_mount = (
+        Path(os.environ.get("SYSTEMDRIVE", "C:") + "\\") if os.name == "nt" else Path("/")
+    )
+    assert Path(system.mount_point) == expected_mount
     assert system.total_bytes
     assert system.total_bytes > 0
     assert system.free_bytes is not None

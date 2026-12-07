@@ -74,6 +74,7 @@ def test_resolve_absolute_path_kept(tmp_path: Path) -> None:
 
 def test_resolve_expands_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     resolved = resolve_target_dir("~/proj/data", cwd=tmp_path)
     assert str(tmp_path) in str(resolved)
     assert "proj" in str(resolved)

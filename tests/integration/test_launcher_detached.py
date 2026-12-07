@@ -29,7 +29,9 @@ def test_open_downloads_ui_starts_detached_api_and_passes_health(tmp_path: Path)
     root = tmp_path / "root"
     config = tmp_path / "defaults.yaml"
     config.write_text(
-        DEFAULTS.read_text(encoding="utf-8").replace('root: "~/.rdh"', f'root: "{root}"'),
+        DEFAULTS.read_text(encoding="utf-8").replace(
+            'root: "~/.rdh"', f'root: "{root.as_posix()}"'
+        ),
         encoding="utf-8",
     )
     port = _free_port()

@@ -128,6 +128,7 @@ def test_committed_journal_with_missing_target_needs_attention(tmp_path: Path) -
     content = b"committed-content"
     source = write_staging(backend, "task-0001", "committed.nc", content)
     result = backend.commit_staging(source, dataset_id="era5", file_name="committed.nc")
+    result.path.chmod(0o600)
     result.path.unlink()
     recoveries = backend.recover_pending_commits()
     assert len(recoveries) == 1

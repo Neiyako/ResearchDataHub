@@ -18,7 +18,7 @@ def test_root_override_updates_storage_config(tmp_path: Path) -> None:
     config = tmp_path / "defaults.yaml"
     config.write_text(
         DEFAULTS.read_text(encoding="utf-8").replace(
-            'root: "~/.rdh"', f'root: "{tmp_path / "cfg"}"'
+            'root: "~/.rdh"', f'root: "{(tmp_path / "cfg").as_posix()}"'
         ),
         encoding="utf-8",
     )

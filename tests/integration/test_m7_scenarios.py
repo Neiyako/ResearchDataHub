@@ -835,7 +835,9 @@ def test_delivery_failure_prevents_completion(env: AgentEnv) -> None:
     asset = env.ncar_asset(data=data)
     _, file_ids = build_plan_and_run(env, [asset], source_id="ncar")
     records = load_records(env, file_ids)
-    Path(records[0].local_path).unlink()  # 权威副本消失
+    missing = Path(records[0].local_path)
+    missing.chmod(0o600)
+    missing.unlink()  # 权威副本消失
     target_dir = resolve_target_dir("./data/raw", cwd=env.project)
     result = apply_delivery(plan_delivery(records, target_dir))
     assert not result.complete

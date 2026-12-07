@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -86,4 +87,7 @@ def test_storage_disks_endpoint_returns_real_volumes(client: TestClient) -> None
     system = next(disk for disk in payload["disks"] if disk["is_system"])
     assert system["total_bytes"]
     assert system["free_bytes"] is not None
-    assert system["mount_point"] == "/"
+    expected_mount = (
+        Path(os.environ.get("SYSTEMDRIVE", "C:") + "\\") if os.name == "nt" else Path("/")
+    )
+    assert Path(system["mount_point"]) == expected_mount

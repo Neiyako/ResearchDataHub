@@ -187,6 +187,9 @@ class ApprovalKey:
 
     def _enforce_permissions(self) -> None:
         """把宽于 0600 的文件权限收窄；无法确认权限时按失败处理。"""
+        if os.name == "nt":
+            # Windows 的 st_mode 不映射 ACL，chmod 只能切换只读位，无法表达 0600。
+            return
         try:
             mode = stat.S_IMODE(self._path.stat().st_mode)
         except OSError as exc:

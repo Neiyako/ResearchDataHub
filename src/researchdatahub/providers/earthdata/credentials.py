@@ -97,7 +97,7 @@ def _netrc_has_edl_machine(path: Path) -> tuple[bool, bool]:
         return False, False
     if not path.is_file():
         return False, False
-    if stat.S_IMODE(info.st_mode) & (stat.S_IRWXG | stat.S_IRWXO):
+    if os.name != "nt" and stat.S_IMODE(info.st_mode) & (stat.S_IRWXG | stat.S_IRWXO):
         return False, False
     try:
         text = path.read_text(encoding="utf-8", errors="replace")

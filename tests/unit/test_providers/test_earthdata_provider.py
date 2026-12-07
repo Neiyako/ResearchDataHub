@@ -7,6 +7,7 @@ fixtures 全部是 2026-11-05 对 ``https://cmr.earthdata.nasa.gov`` 的真实�
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -343,6 +344,7 @@ def test_probe_credentials_detects_netrc_machine_entry(tmp_path):
     assert state.download_credential_available() is True
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows 不通过 POSIX mode 表达 netrc 权限")
 def test_probe_credentials_ignores_netrc_with_unsafe_permissions(tmp_path):
     """权限过宽（group/other 可读）的 netrc 视为不可信，不报告"有凭证"。"""
     netrc = tmp_path / ".netrc"

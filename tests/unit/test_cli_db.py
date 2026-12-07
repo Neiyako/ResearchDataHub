@@ -141,7 +141,9 @@ def test_db_commands_respect_config_option(tmp_path: Path) -> None:
     """``--config`` 必须真的被使用：把 root 指到临时目录，避免污染默认配置。"""
     config = tmp_path / "defaults.yaml"
     config.write_text(
-        DEFAULTS.read_text(encoding="utf-8").replace('root: "~/.rdh"', f'root: "{tmp_path}/cfg"'),
+        DEFAULTS.read_text(encoding="utf-8").replace(
+            'root: "~/.rdh"', f'root: "{(tmp_path / "cfg").as_posix()}"'
+        ),
         encoding="utf-8",
     )
     code, output = invoke("db", "init", "--config", str(config))

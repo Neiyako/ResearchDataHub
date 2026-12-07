@@ -25,7 +25,14 @@ def run(*args: str, env_extra: dict[str, str] | None = None) -> subprocess.Compl
         env.update(env_extra)
     assert RDH is not None, "未找到 rdh 可执行文件"
     return subprocess.run(
-        [RDH, *args], capture_output=True, text=True, env=env, timeout=60, check=False
+        [RDH, *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        timeout=60,
+        check=False,
     )
 
 

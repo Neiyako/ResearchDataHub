@@ -206,6 +206,7 @@ def test_reconcile_reports_missing_file_without_silently_recreating(
     assert scheduler.run().counts == {"completed": 1}
     raw_path = storage.raw_dir / DATASET_ID / "missing.nc"
     assert raw_path.exists()
+    raw_path.chmod(0o600)
     raw_path.unlink()
 
     report = _recovery(config, repo_factory, storage, integrity).reconcile()

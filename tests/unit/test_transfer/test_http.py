@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import threading
 import time
 from datetime import UTC, datetime
@@ -427,7 +428,11 @@ def test_connection_refused_is_retryable(server: TransferTestServer, tmp_path: P
     asset = make_http_asset(f"http://127.0.0.1:{port}/gone.bin", size_bytes=10)
     result = adapter.transfer_outcome(asset, tmp_path / "gone.bin", task=make_task_for(asset))
     assert result.status is TransferStatus.FAILED
-    assert result.error_code == str(TransferErrorCode.CONNECTION_FAILED)
+    expected = {str(TransferErrorCode.CONNECTION_FAILED)}
+    if os.name == "nt":
+        # Windows 防火墙可能把关闭端口的连接表现为超时而不是 RST。
+        expected.add(str(TransferErrorCode.TIMEOUT_CONNECT))
+    assert result.error_code in expected
     assert result.retryable is True
     assert result.retries_used == 1
     adapter.close()

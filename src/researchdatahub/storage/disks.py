@@ -472,6 +472,14 @@ def _windows_filesystem(path: str) -> str:  # pragma: no cover
 # --------------------------------------------------------------------------- #
 # 共用
 # --------------------------------------------------------------------------- #
+def _is_system_mount(mount: Path) -> bool:
+    """系统盘判定：POSIX 是 ``/``，Windows 是 ``%SystemDrive%`` 的根。"""
+    if os.name == "nt":
+        drive = os.environ.get("SYSTEMDRIVE", "C:")
+        return mount.drive.upper() == drive.upper() and str(mount).rstrip("\\/") == drive
+    return str(mount) == "/"
+
+
 def _disk_from_mount(
     mount: Path,
     *,
@@ -502,7 +510,7 @@ def _disk_from_mount(
         free = total
     used = None if total is None or free is None else max(0, total - free)
     writable = mount.is_dir() and os.access(mount, os.W_OK) and not readonly
-    is_system = str(mount.resolve(strict=False)) == "/"
+    is_system = _is_system_mount(mount)
     if kind_override is not None:
         kind = kind_override
     elif is_system:

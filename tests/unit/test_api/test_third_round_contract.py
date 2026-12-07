@@ -124,14 +124,14 @@ def test_toolbox_exposes_diagnostics_tools(client: TestClient) -> None:
     assert storage["data"]["probe"]["status"] in {"VALID", "NOT_EXISTS"}
 
 
-def test_approval_requires_known_action(client: TestClient) -> None:
+def test_approval_requires_known_action(client: TestClient, tmp_path: Path) -> None:
     context = client.app.state.context
     from researchdatahub.api.toolbox import LocalToolbox
 
     toolbox = LocalToolbox(context)
-    result = toolbox.run(
-        "propose_action", {"action": "set_storage_root", "path": "/tmp/rdh-test-root"}
-    )
+    target = tmp_path / "rdh-test-root"
+    target.mkdir()
+    result = toolbox.run("propose_action", {"action": "set_storage_root", "path": str(target)})
     # 相对/不存在都可接受，只要不是 500；这里用绝对路径应当生成审批卡片
     assert result["ok"] is True, result
     approval_id = result["data"]["approval_id"]
