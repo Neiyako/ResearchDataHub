@@ -5,23 +5,35 @@ build-backend = "hatchling.build"
 [project]
 name = "researchdatahub"
 version = "1.4.0"
-description = "Research Data Acquisition and Synchronization Hub — 面向气候与地球科学的多源科研数据采集基础设施"
+description = "Research Data Acquisition and Synchronization Hub — reproducible climate and Earth-science data acquisition (ERA5/CDS, NCAR, NASA Earthdata) with MCP, resumable downloads, integrity checks and provenance. 面向气候与地球科学的多源科研数据采集框架"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { file = "LICENSE" }
 authors = [{ name = "ResearchDataHub contributors" }]
 keywords = [
   "climate",
+  "climate-data",
   "earth-science",
+  "geoscience",
+  "remote-sensing",
   "data-acquisition",
+  "data-download",
+  "scientific-data",
+  "research-data",
   "era5",
   "cmip6",
   "reanalysis",
   "cdsapi",
+  "copernicus",
   "ncar",
+  "nasa-earthdata",
+  "netcdf",
   "data-integrity",
   "provenance",
   "reproducibility",
+  "mcp",
+  "mcp-server",
+  "ai-agents",
 ]
 classifiers = [
   "Development Status :: 4 - Beta",
@@ -75,11 +87,12 @@ rdh-mcp = "researchdatahub.interfaces.mcp.server:main"
 rdh-api = "researchdatahub.api.app:main"
 
 [project.urls]
-Homepage = "https://github.com/Neiyako/ResearchDataHub"
+Homepage = "https://neiyako.github.io/ResearchDataHub/"
+Documentation = "https://neiyako.github.io/ResearchDataHub/docs/"
+FAQ = "https://neiyako.github.io/ResearchDataHub/docs/faq/"
 Repository = "https://github.com/Neiyako/ResearchDataHub"
 Issues = "https://github.com/Neiyako/ResearchDataHub/issues"
 Changelog = "https://github.com/Neiyako/ResearchDataHub/blob/main/CHANGELOG.md"
-Documentation = "https://github.com/Neiyako/ResearchDataHub/tree/main/docs"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/researchdatahub"]

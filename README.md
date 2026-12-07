@@ -1,5 +1,16 @@
 # ResearchDataHub（RDH）
 
+[![CI](https://github.com/Neiyako/ResearchDataHub/actions/workflows/ci.yml/badge.svg)](https://github.com/Neiyako/ResearchDataHub/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0f6b5c.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-0f6b5c.svg)](pyproject.toml)
+
+**Website:** [neiyako.github.io/ResearchDataHub](https://neiyako.github.io/ResearchDataHub/) ·
+**Docs:** [documentation hub](https://neiyako.github.io/ResearchDataHub/docs/) ·
+**ERA5 guide:** [download ERA5 with Python](https://neiyako.github.io/ResearchDataHub/docs/era5-download/) ·
+**FAQ:** [frequently asked questions](https://neiyako.github.io/ResearchDataHub/docs/faq/)
+
+> **ResearchDataHub (RDH)** is an open-source Python CLI and MCP server for reproducible climate and Earth-science data acquisition. It discovers datasets across **Copernicus CDS (ERA5)**, **NSF NCAR GDEX/RDA** and **NASA Earthdata**, plans resumable downloads, verifies files (size, checksum, NetCDF), and delivers auditable manifests. **AI plans. RDH executes. Human controls.**
+
 ResearchDataHub，简称 RDH，是一个帮助科研人员获取公开科研数据的工具。
 
 它把“找到合适的数据、填写下载条件、下载文件、检查文件、整理结果”串成一条可重复的流程。你可以直接用自然语言告诉 AI 助手想要什么数据，也可以在终端里逐步执行。
