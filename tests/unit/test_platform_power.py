@@ -109,7 +109,7 @@ def test_context_manager_releases_on_exit() -> None:
 def test_macos_backend_uses_caffeinate_waiting_on_current_pid(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(power.sys, "platform", "darwin")
+    monkeypatch.setattr(power, "_PLATFORM", "darwin")
     monkeypatch.setattr(power.shutil, "which", lambda name: "/usr/bin/caffeinate")
     monkeypatch.setattr(power.os.path, "exists", lambda path: True)
 

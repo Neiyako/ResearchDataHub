@@ -175,10 +175,8 @@ testpaths = ["tests"]
 # 理由：默认套件必须可离线、可重复；把外网抖动算进 CI 红/绿会让"测试通过"失去意义。
 addopts = "-q --strict-markers --strict-config -m 'not network'"
 # 单个测试超过 5 分钟视为挂起：失败并打印堆栈，而不是无限等待。
-# 用 thread 而非 signal：signal 依赖 POSIX 的 SIGALRM，Windows 矩阵会在启动阶段
-# 直接 INTERNALERROR（见 CI 的 windows-latest）。
+# 超时方法交给 pytest-timeout 按平台选择：POSIX 用 signal，Windows 没有 SIGALRM 时用 thread。
 timeout = 300
-timeout_method = "thread"
 markers = [
   "network: 需要外网的测试（默认不跑：pytest -m network）",
   "integration: 集成测试（真实 CLI 子进程）",
