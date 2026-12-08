@@ -7,8 +7,8 @@ abstract: >-
   scheduling with resumable downloads and bounded concurrency, SQLite-backed task
   manifest with lease/heartbeat recovery, layered integrity verification, atomic
   staging-to-raw publication, and auditable delivery manifests.
-version: 1.4.0
-date-released: 2026-11-30
+version: 1.5.0
+date-released: 2026-12-08
 license: MIT
 repository-code: https://github.com/Neiyako/ResearchDataHub
 url: https://neiyako.github.io/ResearchDataHub/
