@@ -79,7 +79,11 @@ def _is_loopback_host(host: str) -> bool:
 
 
 def _is_loopback_origin(origin: str, host: str) -> bool:
-    """``Origin`` 必须与回环 ``Host`` 同主机（WebSocket 握手无 Sec-Fetch-Site）。"""
+    """``Origin`` 必须与回环 ``Host`` 精确同源（协议 + 主机 + 端口）。
+
+    只比较主机名会把本机任意端口的页面当成同源：WS 没有 CORS，页面就能读取全部
+    任务快照；REST 也可被简单请求触发。端口与 scheme 必须一起比较。
+    """
     try:
         parsed = urlsplit(origin)
     except ValueError:
@@ -87,7 +91,11 @@ def _is_loopback_origin(origin: str, host: str) -> bool:
     if parsed.scheme not in ("http", "https"):
         return False
     hostname = (parsed.hostname or "").lower()
-    return hostname in _LOOPBACK_HOSTS and hostname == _host_name(host)
+    if hostname not in _LOOPBACK_HOSTS:
+        return False
+    expected = f"{parsed.scheme}://{host.strip().lower()}"
+    actual = f"{parsed.scheme}://{parsed.netloc.lower()}"
+    return actual == expected
 
 
 def key_path(home: Path) -> Path:
@@ -166,7 +174,9 @@ def is_authorized(headers: object, token: str, *, allow_browser: bool = True) ->
     authorization = get("authorization") or ""
     if authorization.lower().startswith("bearer "):
         provided = authorization[7:].strip()
-    if provided and hmac.compare_digest(provided, token):
+    if provided and hmac.compare_digest(
+        provided.encode("utf-8", "surrogateescape"), token.encode("utf-8")
+    ):
         return True
     if not allow_browser:
         return False

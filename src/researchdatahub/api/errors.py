@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from researchdatahub.core.errors import ConfigError, RdhError
+from researchdatahub.core.redaction import redact_object, redact_text, secret_values
 from researchdatahub.studio.errors import (
     AIProviderError,
     AIServiceUnavailableError,
@@ -50,11 +51,13 @@ def _status_for(exc: Exception) -> int:
 def error_payload(exc: Exception) -> dict[str, object]:
     """构造错误信封。未知异常不泄露堆栈，只给类型名。"""
     if isinstance(exc, RdhError):
+        secrets = secret_values()
+        detail = redact_object(dict(exc.detail or {}), secrets)
         return {
             "error": {
                 "code": getattr(exc, "code", type(exc).__name__),
-                "message": str(exc),
-                "detail": getattr(exc, "detail", None),
+                "message": redact_text(exc.message, secrets),
+                "detail": detail or None,
             }
         }
     return {

@@ -108,7 +108,7 @@ def setup_status(ctx: AppContext = Context) -> dict[str, object]:
         "local_api": {
             "key_path": str(key_path(ctx.ai_home)),
             "exists": key_path(ctx.ai_home).is_file(),
-            "masked": (local_key[:8] + "…" + local_key[-4:]) if local_key else None,
+            "masked": "rdh_…" if local_key else None,
             "scope": "127.0.0.1 only",
         },
         "dbas": dbas,

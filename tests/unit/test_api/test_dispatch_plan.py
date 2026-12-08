@@ -35,7 +35,7 @@ def test_dispatch_plan_returns_only_after_health_and_job_acceptance(
     monkeypatch.setattr(
         launcher.httpx,
         "get",
-        lambda url, timeout: _Response(
+        lambda url, timeout, **kwargs: _Response(
             200,
             {
                 "status": "ok",
@@ -47,7 +47,7 @@ def test_dispatch_plan_returns_only_after_health_and_job_acceptance(
         ),
     )
 
-    def fake_post(url, json, headers, timeout):
+    def fake_post(url, json, headers, timeout, **kwargs):
         captured["url"] = url
         captured["json"] = json
         captured["headers"] = headers
@@ -95,7 +95,7 @@ def test_dispatch_plan_does_not_disguise_failed_job_start(tmp_path: Path, monkey
     monkeypatch.setattr(
         launcher.httpx,
         "get",
-        lambda url, timeout: _Response(
+        lambda url, timeout, **kwargs: _Response(
             200,
             {
                 "status": "ok",
@@ -138,7 +138,7 @@ def test_dispatch_plan_rejects_mismatched_manifest(tmp_path: Path, monkeypatch) 
     monkeypatch.setattr(
         launcher.httpx,
         "get",
-        lambda url, timeout: _Response(
+        lambda url, timeout, **kwargs: _Response(
             200,
             {
                 "status": "ok",

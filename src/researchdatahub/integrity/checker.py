@@ -48,6 +48,7 @@ from typing import Final, cast
 
 from researchdatahub.config.models import IntegrityConfig
 from researchdatahub.core.errors import IntegrityError
+from researchdatahub.core.integrity_expectations import declared_asset_variables
 from researchdatahub.core.models import (
     AcquisitionTask,
     Checksum,
@@ -1319,7 +1320,16 @@ class IntegrityChecker:
         if dataset_metadata is None:
             # 资产的 SourceMetadata 不携带 DatasetMetadata；只有显式挂载时才派生。
             return None
-        variables = [spec.name for spec in getattr(dataset_metadata, "variables", ()) if spec.name]
+        # 资产扩展显式声明的变量只属于本文件；请求级变量集合可能被拆到多个资产，
+        # 直接套用会让单变量 NCSS 文件误判失败（issue #11）。
+        declared = declared_asset_variables(
+            getattr(metadata, "extensions", {}) if metadata is not None else {}
+        )
+        variables = (
+            list(declared)
+            if declared
+            else [spec.name for spec in getattr(dataset_metadata, "variables", ()) if spec.name]
+        )
         payload: dict[str, object] = {}
         if variables:
             payload["variables"] = variables

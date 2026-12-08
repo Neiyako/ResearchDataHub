@@ -3,7 +3,8 @@
 
 副作用边界（本模块最重要的一段）
 --------------------------------
-* ``validate_request`` / ``estimate_acquisition``：**纯计算**，不写数据库；
+* ``validate_request`` / ``estimate_acquisition``：**不写数据库**；但 estimate 会触发
+  ``discover_assets``，在 CDS 上是一次远端作业提交，不能当作纯本地只读；
 * ``create_execution_plan``：把 request + plan + tasks 落库，并签发审批令牌；
 * ``submit_acquisition``：**唯一真正会消耗资源的入口**。它必须依次通过：
 
@@ -19,6 +20,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from datetime import timedelta
 from typing import Any
@@ -27,6 +29,7 @@ import yaml
 
 from researchdatahub.core.errors import SourceNotFoundError
 from researchdatahub.core.models import AcquisitionPlan, DatasetRequest, JsonValue
+from researchdatahub.core.redaction import redact_url
 from researchdatahub.core.state import TaskState
 from researchdatahub.interfaces.mcp.auth import DEFAULT_APPROVAL_TTL_SECONDS
 from researchdatahub.interfaces.mcp.context import McpContext, attach_transports
@@ -83,6 +86,8 @@ __all__ = [
     "submit_acquisition",
     "validate_request",
 ]
+
+logger = logging.getLogger(__name__)
 
 _EXECUTABLE_PLAN_STATES: frozenset[TaskState] = frozenset({TaskState.PLANNED, TaskState.QUEUED})
 """允许 ``submit_acquisition`` 推进的计划状态。
@@ -502,6 +507,11 @@ def submit_acquisition(context: McpContext, arguments: Mapping[str, Any]) -> dic
     args = coerce_arguments("submit_acquisition", arguments, _fields(SUBMIT_ACQUISITION_SCHEMA))
     plan_id = require_str(args, "plan_id")
     token = require_str(args, "approval_token")
+    if len(token) < 16:
+        raise invalid_arguments(
+            "approval_token is too short",
+            detail={"field": "approval_token", "min_length": 16},
+        )
     max_workers = optional_int(args, "max_workers", minimum=1, maximum=8)
     max_tasks = optional_int(args, "max_tasks", minimum=1, maximum=1000)
     open_ui = optional_bool(args, "open_ui", default=False)
@@ -618,9 +628,17 @@ def _enforce_submission_policy(
 def _existing_submission(
     context: McpContext, plan: AcquisitionPlan, states: Mapping[str, TaskState]
 ) -> dict[str, Any]:
-    """重复提交的幂等返回：给出既有任务组，不重复入队。"""
+    """重复提交的幂等返回：给出既有任务组，不重复入队、不再次派发。
+
+    该分支可以在没有有效令牌时到达（令牌已被上一次提交消费），因此**不能**产生任何
+    副作用——包括启动 rdh-api 或再次 POST /api/runs。
+    """
     handoff = _handoff_payload(plan)
-    handoff["execution"] = _dispatch_background(context, plan, open_ui=False)
+    handoff["execution"] = {
+        "started": False,
+        "stage": "duplicate",
+        "note": "plan was already submitted; no new execution was dispatched",
+    }
     return {
         "plan_id": plan.plan_id,
         "submitted": False,
@@ -733,6 +751,7 @@ def _run_sync(
     context: McpContext, plan: AcquisitionPlan, *, max_workers: int, max_tasks: int | None
 ) -> dict[str, Any]:
     """同步执行（``max_workers`` 显式给出时）：真实调度器、真实传输、真实校验。"""
+    owns_transports = not context.transports
     with_transports = attach_transports(context)
     if with_transports.storage is None or with_transports.integrity is None:
         raise invalid_state_error(
@@ -747,12 +766,22 @@ def _run_sync(
         config=with_transports.defaults,
     )
     workers = min(max_workers, DEFAULT_WORKER_LIMIT * 4)
-    summary = scheduler.run(
-        max_workers=workers,
-        request_id=plan.request_id,
-        plan_id=plan.plan_id,
-        max_tasks=max_tasks,
-    )
+    try:
+        summary = scheduler.run(
+            max_workers=workers,
+            request_id=plan.request_id,
+            plan_id=plan.plan_id,
+            max_tasks=max_tasks,
+        )
+    finally:
+        if owns_transports:
+            for transport in with_transports.transports:
+                close = getattr(transport, "close", None)
+                if callable(close):
+                    try:
+                        close()
+                    except Exception:
+                        logger.warning("failed to close transport after sync run", exc_info=True)
     payload = summary.as_dict()
     from researchdatahub.agent.workspace_memory import record_run_outcome
 
@@ -784,7 +813,7 @@ def _plan_payload(plan: AcquisitionPlan) -> dict[str, Any]:
                 "task_id": task.task_id,
                 "source_id": task.asset.source_id,
                 "access_route": task.asset.access_route.value,
-                "origin_uri": task.asset.origin_uri,
+                "origin_uri": redact_url(task.asset.origin_uri),
                 "file_name": task.asset.file_name,
                 "size_bytes": task.asset.size_bytes,
                 "state": task.state.value,

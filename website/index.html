@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ResearchDataHub (RDH) — Reproducible climate data acquisition</title>
+  <meta name="description" content="Open-source Python CLI and MCP server that discovers, downloads, resumes and verifies ERA5 and NCAR data across scientific archives — with integrity checks, provenance and a local web app.">
+  <meta name="keywords" content="ERA5 download, climate data, Earth science data, research data acquisition, MCP server, Python CLI, Copernicus CDS, NCAR RDA, NASA Earthdata, NetCDF verification, reproducible research, data provenance">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="ResearchDataHub contributors">
+  <link rel="canonical" href="https://neiyako.github.io/ResearchDataHub/">
+  <link rel="alternate" hreflang="en" href="https://neiyako.github.io/ResearchDataHub/">
+  <link rel="alternate" hreflang="zh-CN" href="https://neiyako.github.io/ResearchDataHub/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://neiyako.github.io/ResearchDataHub/">
+  <link rel="sitemap" type="application/xml" href="https://neiyako.github.io/ResearchDataHub/sitemap.xml">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ResearchDataHub">
+  <meta property="og:title" content="ResearchDataHub (RDH) — Reproducible climate data acquisition">
+  <meta property="og:description" content="Find, download, resume and verify ERA5, NCAR and NASA Earthdata with an open-source Python CLI and MCP server. AI plans. RDH executes. Human controls.">
+  <meta property="og:url" content="https://neiyako.github.io/ResearchDataHub/">
+  <meta property="og:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ResearchDataHub — reproducible research data acquisition">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_CN">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ResearchDataHub (RDH) — Reproducible climate data acquisition">
+  <meta name="twitter:description" content="Open-source Python CLI + MCP server for ERA5, NCAR and NASA Earthdata: resumable downloads, integrity checks, provenance.">
+  <meta name="twitter:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+
+  <link rel="stylesheet" href="assets/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "ResearchDataHub",
+    "alternateName": "RDH",
+    "applicationCategory": "UtilitiesApplication",
+    "applicationSubCategory": "Scientific data acquisition",
+    "operatingSystem": "Linux, macOS, Windows",
+    "programmingLanguage": "Python",
+    "description": "Open-source Python CLI and MCP server for reproducible climate and Earth-science data acquisition. Discovers datasets across Copernicus CDS (ERA5), NSF NCAR GDEX/RDA, NASA Earthdata and Copernicus Data Space, plans resumable downloads where a source adapter is implemented, verifies file integrity and delivers auditable manifests.",
+    "url": "https://neiyako.github.io/ResearchDataHub/",
+    "codeRepository": "https://github.com/Neiyako/ResearchDataHub",
+    "downloadUrl": "https://github.com/Neiyako/ResearchDataHub",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "keywords": "ERA5, Copernicus CDS, NCAR RDA, NASA Earthdata, MCP server, Python CLI, climate data, Earth science, NetCDF verification, data provenance, reproducible research",
+    "featureList": [
+      "Multi-source dataset discovery and route planning",
+      "Resumable downloads with bounded concurrency",
+      "SQLite task manifest with lease and heartbeat recovery",
+      "Size, checksum and NetCDF integrity verification",
+      "Atomic staging-to-raw publication with quarantine",
+      "Auditable delivery manifests and provenance records",
+      "MCP server for AI coding agents",
+      "Local web application for plan review and download monitoring"
+    ],
+    "author": {
+      "@type": "Organization",
+      "name": "ResearchDataHub contributors",
+      "url": "https://github.com/Neiyako/ResearchDataHub"
+    },
+    "sameAs": [
+      "https://github.com/Neiyako/ResearchDataHub"
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <nav class="nav wrap" aria-label="Primary">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+        </span>
+        ResearchDataHub <small>RDH</small>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">menu</button>
+      <div class="nav-links" id="nav-links">
+        <a href="#problem">Why RDH</a>
+        <a href="#how">How it works</a>
+        <a href="#sources">Sources</a>
+        <a href="#agents">AI agents</a>
+        <a href="docs/">Docs</a>
+        <a class="lang" href="zh/" hreflang="zh-CN" lang="zh-CN">中文</a>
+        <a href="https://github.com/Neiyako/ResearchDataHub">GitHub ↗</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow">Open source · Python 3.12+ · MIT</p>
+          <h1 id="hero-title">Reproducible data acquisition for <span class="accent">climate &amp; Earth science</span>.</h1>
+          <p class="lede">
+            ResearchDataHub (<strong>RDH</strong>) turns “find this dataset, download it, and prove it is intact”
+            into a repeatable pipeline. It plans across sources, resumes interrupted transfers, verifies every
+            file, and delivers an auditable manifest.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#quickstart">Quickstart</a>
+            <a class="btn" href="https://github.com/Neiyako/ResearchDataHub">View on GitHub</a>
+            <a class="btn" href="docs/era5-download/">ERA5 download guide</a>
+          </div>
+          <p class="hero-note">AI plans. RDH executes. Human controls. · <code>rdh app open</code> → localhost:8765</p>
+        </div>
+
+        <div class="manifest-card" aria-label="Example RDH acquisition lifecycle">
+          <div class="manifest-head">
+            <span>MANIFEST / TASK</span>
+            <span class="dot-row" aria-hidden="true"><i class="dot green"></i><i class="dot amber"></i><i class="dot"></i></span>
+          </div>
+          <ul class="pipeline">
+            <li><span class="idx">01</span><span class="name">request.validate <span>· era5-pressure-levels</span></span><span class="chip pass">PASSED</span></li>
+            <li><span class="idx">02</span><span class="name">route.plan <span>· ncar → cds</span></span><span class="chip pass">2 ROUTES</span></li>
+            <li><span class="idx">03</span><span class="name">plan.create <span>· 14 tasks</span></span><span class="chip pass">DRAFT</span></li>
+            <li><span class="idx">04</span><span class="name">human.confirm <span>· check + freeze</span></span><span class="chip lock">REQUIRED</span></li>
+            <li><span class="idx">05</span><span class="name">transfer.resume <span>· byte ranges</span></span><span class="chip wait">RETRY_WAIT</span></li>
+            <li><span class="idx">06</span><span class="name">integrity.verify <span>· size / checksum / nc</span></span><span class="chip pass">PASSED</span></li>
+            <li><span class="idx">07</span><span class="name">delivery.manifest <span>· provenance</span></span><span class="chip pass">COMPLETED</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="At a glance">
+      <div class="wrap">
+        <div class="stats">
+          <div class="stat"><b>4</b><span>source families with declared capability</span></div>
+          <div class="stat"><b>7</b><span>layered file integrity checks</span></div>
+          <div class="stat"><b>SQLite</b><span>task manifest, leases and recovery</span></div>
+          <div class="stat"><b>MIT</b><span>free and open source</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="problem" aria-labelledby="problem-title">
+      <div class="wrap">
+        <p class="eyebrow">The problem</p>
+        <h2 id="problem-title">Downloading research data is where reproducibility breaks.</h2>
+        <div class="split">
+          <div>
+            <p class="lede">
+              Scientific datasets are scattered across portals with different names, variables, units and access rules.
+              A download that “looks finished” is not evidence that the file is complete or that you can explain where it came from.
+            </p>
+            <ul class="problem-list">
+              <li>Similar dataset names make the wrong product easy to pick.</li>
+              <li>Dates, variable names and region conventions differ by platform.</li>
+              <li>A dropped connection restarts a multi-gigabyte request from zero.</li>
+              <li>A finished file is never checked for checksum, dimensions or time coverage.</li>
+              <li>Months later, nobody can prove which source and version produced the file.</li>
+              <li>One failed slice is hard to isolate from a successful batch.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="num">RDH CONTRACT</span>
+            <h3>“Exists” is not “correct”.</h3>
+            <p>
+              RDH never treats a present file as a successful acquisition. A task reaches
+              <code>COMPLETED</code> only after the checks you asked for pass. Failed files go to quarantine
+              with a reason; unimplemented capabilities are reported as unimplemented, not as “data not found”.
+            </p>
+            <p class="muted small">
+              UNKNOWN capability is not FAILED. A source that was never verified is never presented as usable.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <p class="eyebrow">How it works</p>
+        <h2 id="how-title">From a sentence to a verified delivery.</h2>
+        <ol class="steps">
+          <li>
+            <div>
+              <h3>Describe the data</h3>
+              <p>Say it in natural language to an AI assistant, or write a YAML DatasetRequest. Variables, units, time range, spatial extent and resolution are validated before anything downloads.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Discover and compare sources</h3>
+              <p>RDH checks official entrances first, then verified alternatives. It compares dataset identity, variable and time coverage, format, connectivity and measured throughput. CDS is a fallback, not an automatic default.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Check the machine and credentials</h3>
+              <p>Network, proxy, free disk, Python extras and credential references are checked. Missing accounts are reported explicitly — RDH never fakes a connection.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Split into recoverable tasks</h3>
+              <p>One request becomes many files. Each task records its own state, and independent tasks run with bounded concurrency so the machine and the source are not overwhelmed.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Download with resume</h3>
+              <p>Files land in a staging area first. Range-capable transfers record byte offsets, verify the remote file identity, retry temporary failures, and resume after interruption instead of starting over.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Verify before publishing</h3>
+              <p>Size, checksum, format sniffing, NetCDF readability, variable presence, time coverage and metadata consistency. Only files that pass enter the raw data directory.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Deliver atomically</h3>
+              <p>Publication is atomic. Existing files are never silently overwritten; conflicts are reported for a human decision. Rejected files are quarantined, not deleted.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Leave evidence</h3>
+              <p>A delivery manifest records dataset, files, sizes, checksums, source, acquisition time and failures. The SQLite manifest is the single source of truth for task state and events.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="sources" aria-labelledby="sources-title">
+      <div class="wrap">
+        <p class="eyebrow">Coverage</p>
+        <h2 id="sources-title">Sources are declared, not guessed.</h2>
+        <p class="lede">Only adapters that actually work are marked implemented. Everything else is reported honestly.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Source</th><th>What RDH does today</th><th>Requirements</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Copernicus CDS</td>
+                <td>Query, plan and download CDS datasets such as ERA5.</td>
+                <td>Usually a CDS personal access token.</td>
+              </tr>
+              <tr>
+                <td>NSF NCAR GDEX / RDA</td>
+                <td>Catalog queries, file discovery and download.</td>
+                <td>Public data works directly; restricted data needs a free account.</td>
+              </tr>
+              <tr>
+                <td>NASA Earthdata</td>
+                <td>CMR catalog queries and capability declaration.</td>
+                <td>Protected downloads need an Earthdata account.</td>
+              </tr>
+              <tr>
+                <td>Copernicus Data Space</td>
+                <td>STAC / OData catalog queries and OAuth2 configuration.</td>
+                <td>Real downloads need a CDSE account.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small" style="margin-top:14px">
+          Google Earth Engine, FTP, SFTP, Globus and Zarr are not presented as supported sources in this release.
+          Unimplemented or unverified routes are returned as such — never disguised as “the data does not exist”.
+        </p>
+      </div>
+    </section>
+
+    <section id="agents" aria-labelledby="agents-title">
+      <div class="wrap">
+        <p class="eyebrow">AI-native, human-controlled</p>
+        <h2 id="agents-title">Plug RDH into Codex, Claude Code or any MCP client.</h2>
+        <div class="split">
+          <div>
+            <p class="lede">
+              RDH ships an MCP server on stdio. The assistant can query sources, storage and task state,
+              draft a plan and submit it for execution — but it cannot run arbitrary code, skip validation,
+              or dispatch a download without human confirmation.
+            </p>
+            <p>
+              Working without AI is fully supported: import a plan manually, validate and download locally.
+              No AI provider is required.
+            </p>
+            <p class="muted small">
+              Configure OpenAI, Anthropic, DeepSeek, Zhipu GLM, Moonshot Kimi, Alibaba Bailian, SiliconFlow
+              or a custom endpoint. API keys go to the system keychain or a 0600 local file — never to the
+              browser or logs.
+            </p>
+          </div>
+          <div>
+<pre><code><span class="c"># Example JSON MCP client configuration</span>
+{
+  "mcpServers": {
+    "rdh": {
+      "command": "/path/to/ResearchDataHub/.venv/bin/rdh-mcp",
+      "args": []
+    }
+  }
+}</code></pre>
+<pre><code><span class="c"># Then, in the assistant:</span>
+"Get ERA5 hourly 2 m temperature for China,
+ 2015, into ./data/raw. Check sources and
+ config first — do not download yet."
+
+<span class="c"># MCP tool used for execution:</span>
+submit_acquisition(plan_id, open_ui=true)</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="integrity" aria-labelledby="integrity-title">
+      <div class="wrap">
+        <p class="eyebrow">Integrity &amp; provenance</p>
+        <h2 id="integrity-title">Evidence you can hand to a reviewer.</h2>
+        <div class="grid grid-3">
+          <div class="card">
+            <span class="num">01 / TRANSFER</span>
+            <h3>Resume, don’t restart</h3>
+            <p>Staging files, byte-range checkpoints, remote-identity checks and bounded retries. Closing the terminal or the browser does not kill a dispatched background job.</p>
+          </div>
+          <div class="card">
+            <span class="num">02 / VERIFY</span>
+            <h3>Seven layers of checks</h3>
+            <p>Size, checksum, format, NetCDF openability, variable presence, time coverage and metadata consistency. You choose which checks must pass.</p>
+          </div>
+          <div class="card">
+            <span class="num">03 / RECORD</span>
+            <h3>Auditable by design</h3>
+            <p>Structured delivery manifests, source and acquisition time, task events, quarantine reasons and workspace memory of what worked or failed.</p>
+          </div>
+        </div>
+        <div class="callout">
+          <p><strong>Credentials stay out of the record.</strong> Secrets are read from environment variables or controlled config references. Presigned URL tokens and signatures are masked in logs. Raw data is kept read-only by default.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart" aria-labelledby="quickstart-title">
+      <div class="wrap">
+        <p class="eyebrow">Quickstart</p>
+        <h2 id="quickstart-title">Install, initialize, open.</h2>
+        <div class="split">
+          <div>
+<pre><code><span class="c"># Python 3.12+</span>
+git clone https://github.com/Neiyako/ResearchDataHub.git
+cd ResearchDataHub
+python -m venv .venv
+python -m pip install -e ".[mcp,sci]"
+
+<span class="c"># Optional: Copernicus CDS access</span>
+python -m pip install -e ".[cds]"
+
+rdh version
+rdh init
+rdh app init
+rdh app open   <span class="c"># → http://127.0.0.1:8765/downloads</span></code></pre>
+          </div>
+          <div>
+            <h3>What you get</h3>
+            <ul>
+              <li><code>raw/</code> — verified original data</li>
+              <li><code>staging/</code> — in-progress transfers</li>
+              <li><code>quarantine/</code> — files that failed checks</li>
+              <li><code>reports/</code> — reports and delivery manifests</li>
+              <li><code>manifest.db</code> — task and file registry</li>
+            </ul>
+            <p class="small muted">Storage location is controlled by <code>storage.root</code> in <code>configs/defaults.yaml</code>. Put it on a disk with enough free space.</p>
+            <a class="btn" href="docs/era5-download/">Read the ERA5 walkthrough →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" aria-labelledby="faq-title">
+      <div class="wrap">
+        <p class="eyebrow">FAQ</p>
+        <h2 id="faq-title">Common questions</h2>
+        <div class="faq">
+          <details>
+            <summary>Is RDH a replacement for cdsapi or xarray?</summary>
+            <p>No. RDH orchestrates acquisition: it chooses among sources, plans recoverable tasks, verifies files and records provenance. Use xarray, MATLAB, R or Python afterwards for analysis. RDH explicitly does not clean, analyse, plot or model data.</p>
+          </details>
+          <details>
+            <summary>Do I need an AI provider to use it?</summary>
+            <p>No. The CLI, validation, planning and downloads are fully local. AI is optional and only drafts plans; a human still confirms execution. Without an AI provider you can import a plan manually.</p>
+          </details>
+          <details>
+            <summary>Which data can it download today?</summary>
+            <p>Declared, implemented adapters cover Copernicus CDS (for example ERA5), NSF NCAR GDEX/RDA, NASA Earthdata CMR discovery and Copernicus Data Space catalog access. Every source has its own account and access rules. Capabilities that are not verified are reported as unimplemented.</p>
+          </details>
+          <details>
+            <summary>Is it free?</summary>
+            <p>Yes. RDH is MIT-licensed open source. You still need your own accounts or tokens where a data provider requires them.</p>
+          </details>
+          <details>
+            <summary>Does it run on Windows?</summary>
+            <p>The code and commands are implemented for Windows as well as Linux and macOS. This release was not verified on a real Windows machine; the project states that limitation rather than claiming otherwise.</p>
+          </details>
+        </div>
+        <p style="margin-top:20px"><a href="docs/faq/">Read the full FAQ →</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="./">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+            </span>
+            ResearchDataHub
+          </a>
+          <p class="muted small" style="margin-top:14px;max-width:36ch">Reproducible research data acquisition for climate and Earth science. AI plans. RDH executes. Human controls.</p>
+        </div>
+        <div>
+          <h3>Project</h3>
+          <ul>
+            <li><a href="https://github.com/Neiyako/ResearchDataHub">GitHub repository</a></li>
+            <li><a href="https://github.com/Neiyako/ResearchDataHub/blob/main/README.md">README</a></li>
+            <li><a href="https://github.com/Neiyako/ResearchDataHub/blob/main/CHANGELOG.md">Changelog</a></li>
+            <li><a href="https://github.com/Neiyako/ResearchDataHub/issues">Issues</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Documentation</h3>
+          <ul>
+            <li><a href="docs/">Docs hub</a></li>
+            <li><a href="docs/era5-download/">ERA5 download guide</a></li>
+            <li><a href="docs/faq/">FAQ</a></li>
+            <li><a href="https://github.com/Neiyako/ResearchDataHub/tree/main/docs">Full docs on GitHub</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>MIT License · © ResearchDataHub contributors</span>
+        <span><a href="zh/" hreflang="zh-CN" lang="zh-CN">中文站点</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var btn = document.querySelector('.nav-toggle');
+      var links = document.getElementById('nav-links');
+      if (!btn || !links) return;
+      btn.addEventListener('click', function () {
+        var open = links.classList.toggle('open');
+        btn.setAttribute('aria-expanded', String(open));
+      });
+    })();
+  </script>
+</body>
+</html>

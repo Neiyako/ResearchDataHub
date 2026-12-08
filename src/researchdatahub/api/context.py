@@ -272,15 +272,28 @@ class AppContext:
 
         retry = RetryPolicy.from_config(self.app_config.defaults.retry)
         transfer_config = self.app_config.defaults.transfer
+        proxy = self.proxy_url()
         return (
-            HttpTransportAdapter(config=transfer_config, retry=retry, on_progress=on_progress),
+            HttpTransportAdapter(
+                config=transfer_config,
+                retry=retry,
+                on_progress=on_progress,
+                proxy=proxy,
+                trust_env=False,
+            ),
             S3TransportAdapter(
                 config=transfer_config,
                 s3_config=transfer_config.s3,
                 retry=retry,
                 on_progress=on_progress,
             ),
-            CdsApiTransport(config=transfer_config, retry=retry, on_progress=on_progress),
+            CdsApiTransport(
+                config=transfer_config,
+                retry=retry,
+                on_progress=on_progress,
+                proxy=proxy,
+                trust_env=False,
+            ),
         )
 
     def close_transports(self, transports: Sequence[Any]) -> None:
@@ -290,6 +303,16 @@ class AppContext:
                 adapter.close()
             except RdhError as exc:  # 关闭失败只记录，不遮住主流程
                 _LOG.warning("closing transport %s failed: %s", type(adapter).__name__, exc)
+
+    def proxy_url(self) -> str | None:
+        """用户选择下**实际生效**的代理；``None`` 表示直连。
+
+        传输层必须显式传入该值并关闭 ``trust_env``，否则 ``mode=none`` 仍会被
+        ``HTTPS_PROXY`` 等环境变量劫持，界面显示与真实出网路径不一致。
+        """
+        from researchdatahub.network.proxy import effective_proxy
+
+        return effective_proxy(self.ai_home)
 
     def source_proxy(self, source_id: str) -> str | None:
         """该数据源显式配置的代理 URL（未配置时返回 ``None``，走系统代理）。"""
@@ -322,12 +345,14 @@ class AppContext:
 
         retry = RetryPolicy.from_config(self.app_config.defaults.retry)
         transfer_config = self.app_config.defaults.transfer
-        proxy = self.source_proxy(source_id)
+        # 源级代理优先；否则采用用户选择的全局代理（system/manual/none 已归一）。
+        proxy = self.source_proxy(source_id) or self.proxy_url()
         return (
             HttpTransportAdapter(
                 config=transfer_config,
                 retry=retry,
                 proxy=proxy,
+                trust_env=False,
                 on_progress=on_progress,
             ),
             S3TransportAdapter(
@@ -336,7 +361,13 @@ class AppContext:
                 retry=retry,
                 on_progress=on_progress,
             ),
-            CdsApiTransport(config=transfer_config, retry=retry, on_progress=on_progress),
+            CdsApiTransport(
+                config=transfer_config,
+                retry=retry,
+                on_progress=on_progress,
+                proxy=proxy,
+                trust_env=False,
+            ),
         )
 
     # -- 展示 ------------------------------------------------------------ #

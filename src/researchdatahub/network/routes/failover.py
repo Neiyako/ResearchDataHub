@@ -70,8 +70,14 @@ DEFAULT_MAX_ROUTES_PER_ATTEMPT: Final[int] = 4
 DEFAULT_REMOTE_TASK_TIMEOUT_SECONDS: Final[float] = 1800.0
 """单条远程链路的总超时（秒）；超时即视为该链路失败并转移。"""
 
-DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = 0.05
-"""远程任务轮询间隔（秒）。"""
+DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = 1.0
+"""远程任务轮询的初始间隔（秒）。0.05s 会对 worker 形成每秒 20 次的请求风暴。"""
+
+MAX_POLL_INTERVAL_SECONDS: Final[float] = 5.0
+"""轮询退避上限（秒）。长任务不需要秒级状态刷新。"""
+
+HEARTBEAT_INTERVAL_SECONDS: Final[float] = 10.0
+"""远程心跳间隔（秒），与轮询解耦；之前每个轮询周期都发一次心跳。"""
 
 DEFAULT_WORKER_OFFLINE_AFTER_FAILURES: Final[int] = 3
 """同一节点连续失败达到该次数即登记为 ``offline``（失联检测）。"""
@@ -462,7 +468,16 @@ class FailoverCoordinator:
             )
             self._record_failure(context, failure)
             return None, failure
-        self._routes.acquire(route.route_id)
+        if not self._routes.try_acquire(route.route_id, route.max_concurrent):
+            # select 与分派之间可能被其他线程抢满；这是本地资源竞争，不是链路故障，
+            # 不计入失败样本，交给外层换下一条候选。
+            return None, _failure_record(
+                context,
+                "concurrency_exhausted",
+                f"route concurrency {route.max_concurrent} already in use",
+                self._monotonic,
+                retryable=True,
+            )
         try:
             execution = worker.prepare(task, relative_path=relative_path)
             # 首字节延迟：从 dispatch 到 worker 明确受理（POST /v1/tasks 返回）的实测间隔。
@@ -530,9 +545,18 @@ class FailoverCoordinator:
     def _await_terminal(
         self, worker: WorkerProtocol, execution: WorkerExecution
     ) -> RemoteTaskState:
-        """轮询直到终态、超时或取消；每轮都给远程节点发真实心跳/状态查询。"""
+        """轮询直到终态、超时或取消；每轮都给远程节点发真实心跳/状态查询。
+
+        轮询从 ``poll_interval`` 起步指数退避到 ``MAX_POLL_INTERVAL_SECONDS``；
+        状态发生推进时回到初始间隔。心跳与轮询解耦，最多每
+        ``HEARTBEAT_INTERVAL_SECONDS`` 发一次，避免长任务把 worker 淹没。
+        """
         deadline = self._monotonic() + self._remote_timeout
-        last: RemoteTaskState = RemoteTaskState.QUEUED
+        initial_delay = max(0.05, self._poll_interval)
+        max_delay = max(initial_delay, MAX_POLL_INTERVAL_SECONDS)
+        delay = initial_delay
+        next_heartbeat = 0.0
+        previous: RemoteTaskState | None = None
         while True:
             if self._cancel.is_set():
                 worker.cancel(execution)
@@ -540,18 +564,24 @@ class FailoverCoordinator:
             last = worker.poll(execution)
             if last.terminal:
                 return last
-            if isinstance(worker, RemoteWorkerClient):
+            if previous is not None and last is not previous:
+                delay = initial_delay
+            previous = last
+            now = self._monotonic()
+            if isinstance(worker, RemoteWorkerClient) and now >= next_heartbeat:
                 # 心跳失败不改写任务状态：状态查询才是事实来源，下一轮会再试。
                 with contextlib.suppress(RemoteUnavailableError, RemoteProtocolError):
                     worker.heartbeat()
-            if self._monotonic() >= deadline:
+                next_heartbeat = now + HEARTBEAT_INTERVAL_SECONDS
+            if now >= deadline:
                 worker.cancel(execution)
                 raise WorkerTaskError(
                     f"worker task exceeded {self._remote_timeout:.0f}s timeout",
                     retryable=True,
                     error_code="worker_task_timeout",
                 )
-            self._sleep(self._poll_interval)
+            self._sleep(delay)
+            delay = min(max_delay, delay * 1.5)
 
     def _verify(
         self, fetched: FetchReport, task: AcquisitionTask, option: RouteOption

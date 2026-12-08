@@ -38,6 +38,7 @@ from researchdatahub.api.routes_setup import router as setup_router
 from researchdatahub.api.routes_studio import router as studio_router
 from researchdatahub.api.runner import ExecutionManager
 from researchdatahub.api.ws import router as ws_router
+from researchdatahub.core.redaction import SECRET_ENV_VARS, install_secret_redaction
 
 __all__ = ["create_app", "main"]
 
@@ -111,6 +112,12 @@ def create_app(
     测试可显式关闭。
     """
     app_context = context or build_context(settings)
+    install_secret_redaction(
+        env_names=(
+            *SECRET_ENV_VARS,
+            *app_context.app_config.defaults.logging.redact_env,
+        )
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -216,6 +223,8 @@ def main(argv: list[str] | None = None) -> None:
     redact = RedactSecretsFilter()
     for handler in logging.getLogger().handlers:
         handler.addFilter(redact)
+    # 第二层：已知数据源凭证的值（含异常堆栈）在格式化阶段统一打码。
+    install_secret_redaction()
     settings = AppSettings(
         config_path=args.config, sources_path=args.sources, storage_root=args.root
     )

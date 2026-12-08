@@ -24,6 +24,7 @@ from collections.abc import Mapping
 from typing import Any, Final
 
 from researchdatahub.core.errors import RdhError
+from researchdatahub.core.redaction import redact_object, redact_text, secret_values
 
 __all__ = [
     "APPROVAL_INVALID_CODE",
@@ -178,17 +179,17 @@ def error_from_exception(exc: BaseException) -> dict[str, Any]:
     if isinstance(exc, MCPError):
         return make_error(
             exc.code,
-            exc.message,
+            redact_text(exc.message, secret_values()),
             hint=exc.hint,
             retryable=exc.retryable,
-            detail=exc.detail or None,
+            detail=_sanitize_detail(exc.detail) or None,
         )
     if isinstance(exc, RdhError):
         code = CORE_CODE_TO_MCP_CODE.get(exc.code, "internal_error")
         detail = _sanitize_detail(exc.detail)
         return make_error(
             code,
-            exc.message,
+            redact_text(exc.message, secret_values()),
             retryable=_coerce_retryable(code, exc),
             detail=detail or None,
         )
@@ -198,39 +199,15 @@ def error_from_exception(exc: BaseException) -> dict[str, Any]:
     )
 
 
-_SECRET_MARKERS: Final[tuple[str, ...]] = (
-    "token",
-    "secret",
-    "password",
-    "passwd",
-    "api_key",
-    "apikey",
-    "authorization",
-    "credential",
-    "signature",
-    "private_key",
-)
-"""detail 键名里出现这些片段时，值一律替换为 ``"[redacted]"``。"""
-
-
 def _sanitize_detail(detail: Mapping[str, Any]) -> dict[str, Any]:
-    """递归脱敏 detail：按**键名**屏蔽疑似密钥字段。
+    """递归脱敏 detail：按键名屏蔽 + 按已知凭证值替换。
 
-    只处理键名而不扫描字符串内容，是因为内容扫描既会误伤（文件路径里出现 "token"）
-    又不可靠；真正的保证是"代码里根本不把令牌放进 detail"（见 ``auth.py``）。
+    键名识别覆盖"值来自配置文件而不是环境变量"的情况；值替换覆盖"键名无害但值
+    恰好是已知 token"的情况。两层都不是唯一防线——真正的保证是代码里不把令牌放进
+    detail（见 ``auth.py``）。
     """
-    return {key: _sanitize_value(key, value) for key, value in detail.items()}
-
-
-def _sanitize_value(key: str, value: Any) -> Any:
-    lowered = key.lower()
-    if any(marker in lowered for marker in _SECRET_MARKERS):
-        return "[redacted]"
-    if isinstance(value, Mapping):
-        return _sanitize_detail(value)
-    if isinstance(value, list | tuple):
-        return [_sanitize_value(key, item) for item in value]
-    return value
+    redacted = redact_object(detail, secret_values())
+    return redacted if isinstance(redacted, dict) else dict(detail)
 
 
 class MCPError(Exception):

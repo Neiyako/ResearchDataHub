@@ -18,9 +18,11 @@
 from __future__ import annotations
 
 from researchdatahub.interfaces.mcp.schemas.catalog import (
+    TOOL_ANNOTATIONS,
     TOOL_CATALOG,
     TOOL_NAMES,
     SideEffect,
+    ToolAnnotations,
     ToolSpec,
     build_tool_list,
     spec_for,
@@ -112,6 +114,7 @@ __all__ = [
     "REMEMBER_WORKSPACE_MEMORY_SCHEMA",
     "SEARCH_DATASETS_SCHEMA",
     "SUBMIT_ACQUISITION_SCHEMA",
+    "TOOL_ANNOTATIONS",
     "TOOL_CATALOG",
     "TOOL_NAMES",
     "VALIDATE_ENVIRONMENT_SCHEMA",
@@ -119,6 +122,7 @@ __all__ = [
     "VERIFY_DATASET_SCHEMA",
     "Arguments",
     "SideEffect",
+    "ToolAnnotations",
     "ToolSpec",
     "build_tool_list",
     "coerce_arguments",

@@ -34,7 +34,7 @@ RDH 是模块化单体：一个 Python 包，内部按职责分层，CLI 与 MCP
 | `integrity/` | 大小/校验和/格式/NetCDF/变量/时间/元数据检查 |
 | `manifest/` | SQLite schema、迁移、仓储、状态查询 |
 | `reporting/` | 报告与交付清单 |
-| `interfaces/mcp/` | 18 个 MCP 工具、schema、审批 |
+| `interfaces/mcp/` | 42 个 MCP 工具、schema、审批 |
 | `cli/` | Typer 命令 |
 | `platform/` | 平台识别与用户级目录约定 |
 

@@ -273,6 +273,20 @@ def dispatch_plan(
     只有 API 健康检查通过且 ``/api/runs`` 接受作业后才返回 ``ok=True``；任何一步失败
     都返回可区分的 ``stage`` 与错误原因，绝不伪装成功。
     """
+    from researchdatahub.core.net import is_loopback_host
+
+    if api_key and not is_loopback_host(host):
+        # 本地 API 密钥只能发给本机回环地址；明文 HTTP 发到远端等于把密钥交给链路上的
+        # 任何中间人，也违背了“本地密钥”的信任模型。先拒绝，避免无谓地启动本地服务。
+        return {
+            "ok": False,
+            "stage": "auth",
+            "error": (
+                f"refusing to send the local API key to non-loopback host {host!r} over HTTP"
+            ),
+            "app_url": None,
+            "health": "unknown",
+        }
     ui = open_downloads_ui(
         host=host,
         port=port,
@@ -292,7 +306,7 @@ def dispatch_plan(
         }
     base = f"http://{host}:{port}"
     try:
-        health = httpx.get(f"{base}/api/health", timeout=5.0)
+        health = httpx.get(f"{base}/api/health", timeout=5.0, trust_env=False)
         health_payload = health.json()
     except Exception as exc:
         return {
@@ -333,7 +347,9 @@ def dispatch_plan(
     if max_workers is not None:
         body["max_workers"] = max_workers
     try:
-        response = httpx.post(f"{base}/api/runs", json=body, headers=headers, timeout=30.0)
+        response = httpx.post(
+            f"{base}/api/runs", json=body, headers=headers, timeout=30.0, trust_env=False
+        )
     except Exception as exc:
         return {
             "ok": False,

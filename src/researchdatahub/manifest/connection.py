@@ -31,6 +31,7 @@ PRAGMA 预算
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import time
 from collections.abc import Callable
@@ -223,7 +224,25 @@ class ManifestConnectionFactory:
         except BaseException:
             connection.close()
             raise
+        self._harden_permissions()
         return connection
+
+    def _harden_permissions(self) -> None:
+        """把库文件与 WAL/SHM 侧车收紧到 0600（同机其他用户不可读）。
+
+        ``assets.origin_uri`` 为支持崩溃后恢复会保留原始下载地址；其中可能含有时效性
+        签名参数。文件权限是这类“运行期必需但不应扩散”的数据的最后一道边界。
+        Windows 的 ``chmod`` 语义不同，交由 ACL 管理。
+        """
+        if os.name == "nt":
+            return
+        for suffix in ("", "-wal", "-shm"):
+            target = Path(f"{self._db_path}{suffix}")
+            try:
+                if target.exists():
+                    target.chmod(0o600)
+            except OSError:  # pragma: no cover - 权限收紧失败不阻断主流程
+                continue
 
     # -- 迁移 -------------------------------------------------------------- #
     def migrate(self) -> MigrationReport:

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from typing import Any
 
 from researchdatahub.core.errors import RdhError
@@ -88,10 +89,26 @@ def read_approval_record(context: McpContext, plan_id: str) -> ApprovalRecord | 
         return store.get(plan_id)
 
 
-def approval_summary(record: ApprovalRecord | None) -> dict[str, JsonValue]:
-    """把审批记录整理成对外的摘要（**不含令牌**，只含 sha256 摘要与状态）。"""
+def approval_summary(
+    record: ApprovalRecord | None, *, now: datetime | None = None
+) -> dict[str, JsonValue]:
+    """把审批记录整理成对外的摘要（**不含令牌**，只含 sha256 摘要与状态）。
+
+    ``available`` 必须同时满足 ``approved`` 且未过期；否则调用方会看到一个“可用”
+    令牌，却在 submit 时被拒绝。
+    """
     if record is None:
         return {"status": "none", "available": False}
     payload = record.as_dict()
-    payload["available"] = record.status is ApprovalStatus.APPROVED
+    expired = False
+    try:
+        expires_at = datetime.fromisoformat(record.expires_at)
+    except ValueError:
+        expired = True
+    else:
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        expired = expires_at <= (now or datetime.now(UTC))
+    payload["expired"] = expired
+    payload["available"] = record.status is ApprovalStatus.APPROVED and not expired
     return {str(key): json_ready(value) for key, value in payload.items()}

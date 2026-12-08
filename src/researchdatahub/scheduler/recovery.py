@@ -25,6 +25,7 @@ from pathlib import Path
 
 from researchdatahub.config.models import DefaultsConfig
 from researchdatahub.core.errors import ManifestError, RdhError, StorageError
+from researchdatahub.core.integrity_expectations import checks_for, expected_metadata_for
 from researchdatahub.core.models import (
     AcquisitionTask,
     Checksum,
@@ -33,6 +34,7 @@ from researchdatahub.core.models import (
     RecoveryResult,
 )
 from researchdatahub.core.ports import IntegrityChecker, ManifestRepository
+from researchdatahub.core.redaction import redact_url
 from researchdatahub.core.state import TaskState, transition
 from researchdatahub.scheduler.models import (
     ReconcileAction,
@@ -252,7 +254,7 @@ class RecoveryService:
             dataset_id=asset.dataset_id,
             source_id=asset.source_id,
             access_route=asset.access_route,
-            origin_uri=asset.origin_uri,
+            origin_uri=redact_url(asset.origin_uri),
             local_path=str(path),
             size_bytes=stat.st_size,
             checksum=checksum,
@@ -265,7 +267,10 @@ class RecoveryService:
         )
         try:
             report = self._integrity.check(
-                record, task=task, kinds=self._checks_for(repo, task.request_id)
+                record,
+                task=task,
+                kinds=checks_for(self._config.integrity.default_checks, repo, task),
+                expected_metadata=expected_metadata_for(repo, task),
             )
         except RdhError as exc:
             return (
@@ -437,15 +442,6 @@ class RecoveryService:
             if expected.resolve() == resolved:
                 matches.append(task)
         return matches
-
-    def _checks_for(self, repo: ManifestRepository, request_id: str) -> list[str]:
-        try:
-            request = repo.get_request(request_id)
-        except ManifestError:
-            return [kind.value for kind in self._config.integrity.default_checks]
-        if not request.checks:
-            return [kind.value for kind in self._config.integrity.default_checks]
-        return [kind.value for kind in request.checks]
 
 
 def _dedupe_paths(paths: tuple[Path, ...]) -> tuple[Path, ...]:

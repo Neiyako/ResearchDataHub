@@ -97,7 +97,7 @@ Skill 只描述流程，实际动作由 `rdh-mcp` 的 42 个工具执行。先�
 # 安装（开发环境）
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev,cds,sci]"
 .venv/bin/rdh-mcp --version
-.venv/bin/rdh-mcp --print-tools | python3 -c "import json,sys; print(len(json.load(sys.stdin)), 'tools')"   # 期望 18
+.venv/bin/rdh-mcp --print-tools | python3 -c "import json,sys; print(len(json.load(sys.stdin)), 'tools')"   # 期望 42
 ```
 
 ### 3.1 Claude Code

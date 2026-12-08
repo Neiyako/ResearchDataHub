@@ -58,6 +58,7 @@ from researchdatahub.core.models import (
     TemporalExtent,
 )
 from researchdatahub.core.ports import DataSourceAdapter
+from researchdatahub.core.redaction import redact_url
 from researchdatahub.core.state import TaskState, transition
 from researchdatahub.planner.signature import plan_signature
 
@@ -334,7 +335,8 @@ class DefaultTaskPlanner:
                     "file_name": asset.file_name,
                     "source_id": asset.source_id,
                     "kept_source_id": keeper.source_id,
-                    "origin_uri": asset.origin_uri,
+                    # 计划扩展会落库并回传给 MCP/前端；签名 URL 的查询串不能原样进入。
+                    "origin_uri": redact_url(asset.origin_uri),
                     "reason": "same scientific content as an earlier asset",
                 }
             )
@@ -757,7 +759,8 @@ def _split_asset(
     }
     extensions["planner.time_window"] = time_window
     extensions["planner.template_asset_id"] = asset.asset_id
-    extensions["planner.template_origin_uri"] = asset.origin_uri
+    # 仅供审计回溯模板来源；没有消费者用它重新下载，因此保存脱敏后的地址。
+    extensions["planner.template_origin_uri"] = redact_url(asset.origin_uri)
     extensions["planner.size_bytes_unknown"] = True
     if asset.access_route is AccessRoute.CDS_API:
         lifecycle: dict[str, JsonValue] = {

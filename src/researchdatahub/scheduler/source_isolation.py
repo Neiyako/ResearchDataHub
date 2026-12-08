@@ -34,7 +34,9 @@ from researchdatahub.core.ports import IntegrityChecker, ManifestRepository
 from researchdatahub.core.state import TaskState
 from researchdatahub.progress.events import EventType
 from researchdatahub.scheduler.backoff import BackoffPolicy
+from researchdatahub.scheduler.cancellation import cancellations
 from researchdatahub.scheduler.heartbeat import HeartbeatMonitor, LeaseGuard
+from researchdatahub.scheduler.identity import build_worker_id
 from researchdatahub.scheduler.models import (
     ExecutionRecord,
     RunSummary,
@@ -617,7 +619,9 @@ class SourceIsolatedRunner:
         max_tasks: int | None,
     ) -> None:
         """一个数据源的一个 worker：只领该源的任务。"""
-        owner = f"{self._worker_prefix}-{source_id}-{index}"[:64]
+        # owner 必须与 build_worker_id 的格式一致，恢复流程才能解析 host/pid，
+        # 对同机已崩溃的 worker 立即回收租约，而不是干等 stale 超时。
+        owner = build_worker_id(f"{self._worker_prefix}-{source_id}", index)
         repo: ManifestRepository | None = None
         executor: TaskExecutor | None = None
         deferrals = 0
@@ -693,6 +697,7 @@ class SourceIsolatedRunner:
                     },
                 )
                 lease_lost = guard.register(task.task_id, owner)
+                cancellations.register(task.task_id, lease_lost)
                 try:
                     record = executor.execute(
                         repo=repo, task=task, owner=owner, lease_lost=lease_lost
@@ -706,6 +711,7 @@ class SourceIsolatedRunner:
                         detail=f"worker error: {exc}",
                     )
                 finally:
+                    cancellations.unregister(task.task_id, lease_lost)
                     guard.unregister(task.task_id)
                 counters.record(record)
                 self._registry.note_outcome(

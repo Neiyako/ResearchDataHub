@@ -13,6 +13,7 @@ import pytest
 
 from researchdatahub.interfaces.mcp import schemas
 from researchdatahub.interfaces.mcp.schemas.catalog import (
+    TOOL_ANNOTATIONS,
     TOOL_CATALOG,
     TOOL_NAMES,
     SideEffect,
@@ -98,8 +99,81 @@ def test_schema_is_a_closed_object(spec: ToolSpec) -> None:
 
 @pytest.mark.parametrize("spec", TOOL_CATALOG, ids=lambda spec: spec.name)
 def test_side_effect_flags_are_honest(spec: ToolSpec) -> None:
-    assert spec.read_only is (spec.side_effect in (SideEffect.READ_ONLY, SideEffect.COMPUTES))
-    assert spec.destructive is (spec.side_effect is SideEffect.REQUIRES_APPROVAL)
+    """注解与副作用等级不能互相矛盾（真值本身由下一张表逐项锁定）。"""
+    annotations = spec.annotations
+    assert isinstance(annotations.read_only, bool)
+    assert isinstance(annotations.destructive, bool)
+    assert isinstance(annotations.idempotent, bool)
+    assert isinstance(annotations.open_world, bool)
+    if spec.side_effect in (SideEffect.READ_ONLY, SideEffect.COMPUTES):
+        assert annotations.read_only is True
+    if spec.side_effect is SideEffect.REQUIRES_APPROVAL:
+        assert annotations.read_only is False
+
+
+#: 逐工具锁定四项注解，防止"改一行 side_effect 导致注解静默漂移"。
+EXPECTED_ANNOTATIONS: dict[str, tuple[bool, bool, bool, bool]] = {
+    # name: (readOnly, destructive, idempotent, openWorld)
+    "search_datasets": (True, False, True, False),
+    "inspect_dataset": (True, False, True, False),
+    "compare_datasets": (True, False, True, False),
+    "get_provider_capabilities": (True, False, True, False),
+    "get_environment_requirements": (True, False, True, False),
+    "check_environment": (True, False, True, True),
+    "validate_environment": (True, False, True, True),
+    "validate_request": (True, False, True, False),
+    "estimate_acquisition": (True, False, False, True),
+    "create_execution_plan": (False, False, False, True),
+    "get_execution_plan": (True, False, True, False),
+    "submit_acquisition": (False, True, True, True),
+    "get_task_status": (True, False, True, False),
+    "cancel_task": (False, True, True, False),
+    "list_workers": (True, False, True, False),
+    "get_route_status": (True, False, True, True),
+    "verify_dataset": (True, False, True, False),
+    "get_manifest": (False, False, True, False),
+    "recall_workspace_memory": (True, False, True, False),
+    "remember_workspace_memory": (False, False, True, False),
+    "rdh_agent_bootstrap": (True, False, True, False),
+    "rdh_agent_manifest": (True, False, True, False),
+    "rdh_agent_instructions": (True, False, True, False),
+    "rdh_agent_skills_list": (True, False, True, False),
+    "rdh_agent_skills_get": (True, False, True, False),
+    "rdh_agent_environment": (True, False, True, False),
+    "rdh_agent_compatibility": (True, False, True, False),
+    "rdh_agent_health": (True, False, True, False),
+    "rdh_profile_search": (True, False, True, False),
+    "rdh_profile_inspect": (True, False, True, False),
+    "rdh_profile_create": (False, False, False, False),
+    "rdh_profile_update": (False, False, False, False),
+    "rdh_profile_validate": (True, False, True, False),
+    "rdh_profile_version": (True, False, True, False),
+    "rdh_research_resolve": (True, False, True, False),
+    "rdh_research_validate": (True, False, True, False),
+    "rdh_research_inspect": (True, False, True, False),
+    "rdh_research_update": (True, False, True, False),
+    "rdh_policy_list": (True, False, True, False),
+    "rdh_policy_inspect": (True, False, True, False),
+    "rdh_policy_evaluate": (True, False, True, False),
+    "rdh_plan_validate": (True, False, False, True),
+}
+
+
+def test_annotation_table_covers_every_tool() -> None:
+    assert set(TOOL_ANNOTATIONS) == set(TOOL_NAMES)
+    assert set(EXPECTED_ANNOTATIONS) == set(TOOL_NAMES)
+
+
+@pytest.mark.parametrize("name", TOOL_NAMES)
+def test_annotations_match_true_behavior(name: str) -> None:
+    annotations = TOOL_ANNOTATIONS[name]
+    actual = (
+        annotations.read_only,
+        annotations.destructive,
+        annotations.idempotent,
+        annotations.open_world,
+    )
+    assert actual == EXPECTED_ANNOTATIONS[name], f"{name} annotations drifted: {actual}"
 
 
 def test_side_effect_partition_covers_every_tool() -> None:
@@ -126,8 +200,9 @@ def test_tools_list_payload_matches_schema() -> None:
         assert item["description"]
         assert item["inputSchema"]["additionalProperties"] is False
         annotations = item["annotations"]
-        assert annotations["readOnlyHint"] in (True, False)
-        assert annotations["destructiveHint"] in (True, False)
+        for hint in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
+            assert hint in annotations, f"{item['name']} missing {hint}"
+            assert isinstance(annotations[hint], bool), f"{item['name']}.{hint} not bool"
     assert by_name["submit_acquisition"]["annotations"]["readOnlyHint"] is False
     assert by_name["search_datasets"]["annotations"]["readOnlyHint"] is True
 

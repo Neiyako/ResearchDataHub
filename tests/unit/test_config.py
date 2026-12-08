@@ -125,8 +125,11 @@ def test_env_reference_expands_value(tmp_path: Path, monkeypatch: pytest.MonkeyP
     path = write(tmp_path, "sources.yaml", MINIMAL_SOURCES)
     sources = load_sources(path)
     credential = sources.sources["demo"].credentials["key"]
-    assert credential == "s3cr3t-value"
-    assert "env:" not in credential
+    assert credential.get_secret_value() == "s3cr3t-value"
+    # SecretStr 的结构化保证：repr 与 model_dump 都不出现明文。
+    assert "s3cr3t-value" not in repr(sources)
+    assert "s3cr3t-value" not in str(sources.model_dump())
+    assert "s3cr3t-value" not in sources.model_dump_json()
 
 
 def test_validate_reports_missing_env_without_raising(
@@ -200,7 +203,10 @@ def test_public_credential_literals_are_allowed(
         ),
     )
     sources = load_sources(path)
-    assert sources.sources["demo"].credentials["url"] == "https://example.invalid/api"
+    assert (
+        sources.sources["demo"].credentials["url"].get_secret_value()
+        == "https://example.invalid/api"
+    )
 
 
 def test_invalid_yaml_syntax_reports_location(tmp_path: Path) -> None:

@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
@@ -120,11 +121,13 @@ class RouteManager:
         self._degraded_factor = degraded_score_factor
         self._routes: dict[str, Route] = {}
         self._in_flight: dict[str, int] = {}
+        self._lock = threading.RLock()
 
     # -- 注册表 ------------------------------------------------------------ #
     def add(self, route: Route) -> Route:
         """登记/覆盖一条链路（``route_id`` 为幂等键）。"""
-        self._routes[route.route_id] = route
+        with self._lock:
+            self._routes[route.route_id] = route
         return route
 
     def add_many(self, routes: list[Route]) -> tuple[Route, ...]:
@@ -133,7 +136,8 @@ class RouteManager:
 
     def remove(self, route_id: str) -> bool:
         """移除一条链路（返回是否真的删除）。"""
-        return self._routes.pop(route_id, None) is not None
+        with self._lock:
+            return self._routes.pop(route_id, None) is not None
 
     def get(self, route_id: str) -> Route:
         """读取链路。
@@ -143,11 +147,13 @@ class RouteManager:
         KeyError
             链路未登记。
         """
-        return self._routes[route_id]
+        with self._lock:
+            return self._routes[route_id]
 
     def list_routes(self, *, worker_id: str | None = None) -> tuple[Route, ...]:
         """列出链路（按 ``route_id`` 升序，可按节点过滤）。"""
-        routes = sorted(self._routes.values(), key=lambda item: item.route_id)
+        with self._lock:
+            routes = sorted(self._routes.values(), key=lambda item: item.route_id)
         if worker_id is not None:
             routes = [route for route in routes if route.worker_id == worker_id]
         return tuple(routes)
@@ -329,22 +335,38 @@ class RouteManager:
         return None
 
     # -- 并发记账 ---------------------------------------------------------- #
+    def try_acquire(self, route_id: str, limit: int) -> bool:
+        """原子地占用一个名额；达到 ``limit`` 时返回 ``False``（不占位）。
+
+        ``select`` 与真正的分派之间可能隔着网络等待；只做“先检查再 acquire”
+        会让并发上限在多线程下被突破。这里把检查与自增放在同一把锁内。
+        """
+        with self._lock:
+            current = self._in_flight.get(route_id, 0)
+            if current >= limit:
+                return False
+            self._in_flight[route_id] = current + 1
+            return True
+
     def acquire(self, route_id: str) -> None:
         """占用一个链路并发名额（调用方必须在 ``finally`` 里 :meth:`release`）。"""
-        self._in_flight[route_id] = self._in_flight.get(route_id, 0) + 1
+        with self._lock:
+            self._in_flight[route_id] = self._in_flight.get(route_id, 0) + 1
 
     def release(self, route_id: str) -> None:
         """释放一个链路并发名额（幂等下界为 0）。"""
-        current = self._in_flight.get(route_id, 0)
-        if current <= 1:
-            self._in_flight.pop(route_id, None)
-        else:
-            self._in_flight[route_id] = current - 1
+        with self._lock:
+            current = self._in_flight.get(route_id, 0)
+            if current <= 1:
+                self._in_flight.pop(route_id, None)
+            else:
+                self._in_flight[route_id] = current - 1
 
     @property
     def in_flight(self) -> dict[str, int]:
         """当前各链路的在途计数（只读快照）。"""
-        return dict(self._in_flight)
+        with self._lock:
+            return dict(self._in_flight)
 
     # -- 实测记录 ---------------------------------------------------------- #
     def record_attempt(

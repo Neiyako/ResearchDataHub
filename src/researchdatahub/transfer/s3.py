@@ -63,6 +63,7 @@ from researchdatahub.transfer.base import (
     RemoteStream,
     ResumeProbe,
     TransportAdapterBase,
+    strong_etag,
 )
 from researchdatahub.transfer.errors import TransferErrorCode
 from researchdatahub.transfer.events import TransferEventSink
@@ -253,6 +254,29 @@ def _parse_s3_content_range(value: str | None) -> tuple[int, int | None] | None:
     return start, total
 
 
+class _PreconditionFailed(Exception):
+    """条件读取（``IfMatch``/``IfUnmodifiedSince``）未满足：对象在探测后变了。"""
+
+
+def _client_error_code(exc: ClientError) -> str:
+    error = exc.response.get("Error")
+    error_map: Mapping[str, object] = error if isinstance(error, Mapping) else {}
+    code = error_map.get("Code")
+    return code if isinstance(code, str) else ""
+
+
+def _resume_etag_changed(raw: Mapping[str, object], probe: ResumeProbe | None) -> bool:
+    """``get_object`` 返回的 ETag 是否已不同于续传探测值。"""
+    if probe is None:
+        return False
+    expected = strong_etag(probe.etag)
+    remote_raw = raw.get("ETag")
+    remote = strong_etag(remote_raw if isinstance(remote_raw, str) else None)
+    if expected is None or remote is None:
+        return False
+    return remote != expected
+
+
 def _iter_body(
     body: _StreamingBody,
     *,
@@ -382,6 +406,49 @@ class S3TransportAdapter(TransportAdapterBase):
             head=head,
         )
 
+    def _get_object(
+        self,
+        bucket: str,
+        key: str,
+        *,
+        offset: int,
+        probe: ResumeProbe | None,
+    ) -> Mapping[str, object]:
+        """发出 ``get_object``；条件不满足时抛 :class:`_PreconditionFailed`。
+
+        ``offset > 0`` 时携带 ``IfMatch``（强 ETag）或 ``IfUnmodifiedSince``，让 S3 在
+        对象已变化时直接返回 412，而不是给出与 ``.part`` 不同版本的后半段。
+        """
+        kwargs: dict[str, object] = {"Bucket": bucket, "Key": key}
+        if offset > 0:
+            kwargs["Range"] = f"bytes={offset}-"
+            etag = strong_etag(probe.etag) if probe is not None else None
+            if etag is not None:
+                kwargs["IfMatch"] = etag
+            elif probe is not None and probe.last_modified is not None:
+                kwargs["IfUnmodifiedSince"] = probe.last_modified
+        try:
+            return cast(Mapping[str, object], self._client.get_object(**kwargs))
+        except ClientError as exc:
+            if offset > 0 and _client_error_code(exc) == "PreconditionFailed":
+                raise _PreconditionFailed from exc
+            raise self._client_error(exc, bucket=bucket, key=key) from exc
+        except BotoCoreError as exc:
+            raise self._botocore_error(exc, bucket=bucket, key=key) from exc
+
+    @staticmethod
+    def _streaming_body(raw: Mapping[str, object], origin_uri: str) -> _StreamingBody:
+        body_raw = raw.get("Body")
+        if not hasattr(body_raw, "iter_chunks") or not hasattr(body_raw, "close"):
+            raise PermanentTransportError(
+                f"get_object response body for {origin_uri} is not a streaming body",
+                detail={
+                    "error_code": str(TransferErrorCode.S3_MALFORMED_RESPONSE),
+                    "origin_uri": origin_uri,
+                },
+            )
+        return cast(_StreamingBody, body_raw)
+
     @contextmanager
     def _open_stream(
         self,
@@ -390,59 +457,54 @@ class S3TransportAdapter(TransportAdapterBase):
         offset: int,
         expected_total: int | None,
         cancel_event: object,
+        probe: ResumeProbe | None = None,
     ) -> Iterator[RemoteStream]:
-        """``get_object`` 流式读取；Range 偏移必须被 ``ContentRange`` 证实。"""
+        """``get_object`` 流式读取；Range 偏移与对象身份都必须被证实。
+
+        续传请求携带 ``IfMatch``/``IfUnmodifiedSince``；响应 ETag 或 ``ContentRange``
+        与探测不符时关闭当前流、整文件重下，并把原因写入 ``resume_rejection_reason``。
+        """
         del cancel_event  # boto3 请求不可中断；基类在 chunk 边界检查取消
         bucket, key = parse_s3_uri(asset.origin_uri)
-        kwargs: dict[str, object] = {"Bucket": bucket, "Key": key}
-        if offset > 0:
-            kwargs["Range"] = f"bytes={offset}-"
+        rejection: str | None = None
+        full_get_done = False
         try:
-            response = self._client.get_object(**kwargs)
-        except ClientError as exc:
-            raise self._client_error(exc, bucket=bucket, key=key) from exc
-        except BotoCoreError as exc:
-            raise self._botocore_error(exc, bucket=bucket, key=key) from exc
-        raw: Mapping[str, object] = response
-        body_raw = raw.get("Body")
-        if not hasattr(body_raw, "iter_chunks") or not hasattr(body_raw, "close"):
-            raise PermanentTransportError(
-                f"get_object response body for {asset.origin_uri} is not a streaming body",
-                detail={
-                    "error_code": str(TransferErrorCode.S3_MALFORMED_RESPONSE),
-                    "origin_uri": asset.origin_uri,
-                },
-            )
-        body = cast(_StreamingBody, body_raw)
+            raw = self._get_object(bucket, key, offset=offset, probe=probe)
+        except _PreconditionFailed:
+            rejection = "validator_changed"
+            raw = self._get_object(bucket, key, offset=0, probe=None)
+            full_get_done = True
+        body = self._streaming_body(raw, asset.origin_uri)
         expected_total_size = expected_total
         start_offset = 0
         resumed = False
         status = self._http_status(raw)
         try:
-            if offset > 0:
+            if offset > 0 and rejection is None:
                 content_range_raw = raw.get("ContentRange")
                 parsed = _parse_s3_content_range(
                     content_range_raw if isinstance(content_range_raw, str) else None
                 )
                 if parsed is None or parsed[0] != offset:
-                    raise RetryableTransportError(
-                        f"S3 ContentRange for {asset.origin_uri} does not match requested "
-                        f"offset {offset}",
-                        detail={
-                            "error_code": str(TransferErrorCode.PROTOCOL_ERROR),
-                            "condition": "connection_reset",
-                            "origin_uri": asset.origin_uri,
-                        },
-                    )
-                start_offset = offset
-                resumed = True
-                if parsed[1] is not None:
-                    expected_total_size = parsed[1]
-            else:
+                    rejection = "content_range_mismatch"
+                elif _resume_etag_changed(raw, probe):
+                    rejection = "validator_changed"
+                else:
+                    start_offset = offset
+                    resumed = True
+                    if parsed[1] is not None:
+                        expected_total_size = parsed[1]
+            if rejection is not None and not full_get_done:
+                body.close()
+                raw = self._get_object(bucket, key, offset=0, probe=None)
+                body = self._streaming_body(raw, asset.origin_uri)
+                status = self._http_status(raw)
+                expected_total_size = expected_total
+            if not resumed:
                 content_length = raw.get("ContentLength")
                 if isinstance(content_length, int) and not isinstance(content_length, bool):
                     expected_total_size = content_length
-            expected_md5 = self._expected_md5(raw.get("ETag"), offset=offset)
+            expected_md5 = self._expected_md5(raw.get("ETag"), offset=start_offset)
             yield RemoteStream(
                 chunks=_iter_body(
                     body,
@@ -454,6 +516,7 @@ class S3TransportAdapter(TransportAdapterBase):
                 expected_total_size=expected_total_size,
                 resumed=resumed,
                 http_status=status,
+                resume_rejection_reason=rejection,
             )
         finally:
             body.close()

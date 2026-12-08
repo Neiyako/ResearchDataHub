@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -364,6 +365,11 @@ class AIProviderConfig(_PlanModel):
         lowered = value.lower()
         if not lowered.startswith(("http://", "https://")):
             raise ValueError("base_url must start with http:// or https://")
+        parsed = urlsplit(value)
+        if not parsed.hostname:
+            raise ValueError("base_url must include a host")
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError("base_url must not embed credentials (user:password@host)")
         return value.rstrip("/")
 
     @field_validator("created_at", "updated_at")

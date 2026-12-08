@@ -38,6 +38,8 @@ class RequestRecord:
     method: str
     path: str
     range_header: str | None
+    if_range_header: str | None = None
+    authorization_header: str | None = None
 
 
 @dataclass
@@ -70,6 +72,15 @@ class Resource:
         收到 Range 仍回 200 全量（测「忽略 Range」）。
     bad_content_range_start:
         返回 206 时故意把 Content-Range 起点写成这个值（测严格校验）。
+    etag_on_range:
+        返回 206 时用这个 ETag 覆盖 ``etag``（模拟对象在 HEAD 与 GET 之间被替换，
+        或服务端无视 If-Range 仍给出新版本的后半段）。
+    last_modified_on_range:
+        返回 206 时用这个 Last-Modified 覆盖原值（测无 ETag 时的校验器比较）。
+    redirect_to:
+        所有请求都返回重定向到该 URL（测逐跳重定向校验与跨源凭证剥离）。
+    redirect_status:
+        重定向状态码（默认 302）。
     """
 
     body: bytes
@@ -86,6 +97,10 @@ class Resource:
     ignore_range: bool = False
     bad_content_range_start: int | None = None
     retry_after: str | None = None
+    etag_on_range: str | None = None
+    last_modified_on_range: str | None = None
+    redirect_to: str | None = None
+    redirect_status: int = 302
     _lock: threading.Lock = field(default_factory=threading.Lock)
     get_requests: list[str | None] = field(default_factory=list)
     head_requests: int = 0
@@ -133,13 +148,12 @@ class Resource:
         reported_start = (
             self.bad_content_range_start if self.bad_content_range_start is not None else start
         )
-        return (
-            206,
-            self.body[start : end + 1],
-            {
-                "Content-Range": f"bytes {reported_start}-{end}/{total}",
-            },
-        )
+        extra = {"Content-Range": f"bytes {reported_start}-{end}/{total}"}
+        if self.etag_on_range is not None:
+            extra["ETag"] = self.etag_on_range
+        if self.last_modified_on_range is not None:
+            extra["Last-Modified"] = self.last_modified_on_range
+        return 206, self.body[start : end + 1], extra
 
     def base_headers(self) -> dict[str, str]:
         headers = {"Content-Type": self.content_type}
@@ -282,10 +296,16 @@ class TransferTestServer:
         parsed = urlsplit(handler.path)
         path = parsed.path
         range_header = handler.headers.get("Range")
+        if_range_header = handler.headers.get("If-Range")
+        authorization_header = handler.headers.get("Authorization")
         with self._lock:
             self._requests.append(
                 RequestRecord(
-                    method="HEAD" if head else "GET", path=path, range_header=range_header
+                    method="HEAD" if head else "GET",
+                    path=path,
+                    range_header=range_header,
+                    if_range_header=if_range_header,
+                    authorization_header=authorization_header,
                 )
             )
             self._active += 1
@@ -294,6 +314,19 @@ class TransferTestServer:
             resource = self._resources.get(path)
             if resource is None:
                 self._respond(handler, 404, b"not found", {}, content_length=9)
+                return
+            if resource.redirect_to is not None:
+                if head:
+                    resource.record_head()
+                else:
+                    resource.record_get(range_header)
+                self._respond(
+                    handler,
+                    resource.redirect_status,
+                    b"",
+                    {"Location": resource.redirect_to},
+                    content_length=0,
+                )
                 return
             if head:
                 resource.record_head()

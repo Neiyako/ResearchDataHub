@@ -22,6 +22,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SecretStr,
     StringConstraints,
     field_validator,
     model_validator,
@@ -265,7 +266,13 @@ class LoggingConfig(_ConfigModel):
     format: LogFormat = LogFormat.CONSOLE
     file: str | None = Field(default=None, max_length=4096, description="日志文件（相对 root）")
     redact_env: list[str] = Field(
-        default_factory=lambda: ["CDSAPI_KEY"],
+        default_factory=lambda: [
+            "CDSAPI_KEY",
+            "CDSE_TOKEN",
+            "CDSE_CLIENT_SECRET",
+            "EARTHDATA_TOKEN",
+            "RDA_API_KEY",
+        ],
         max_length=64,
         description="日志中必须被打码的环境变量名（密钥绝不明文落盘）",
     )
@@ -313,13 +320,23 @@ class TransferConfig(_ConfigModel):
         default=1_048_576, ge=65_536, le=33_554_432, description="流式写入分块大小"
     )
     max_response_bytes: int = Field(
-        default=400 * 1024 * 1024,
+        default=8 * 1024 * 1024 * 1024,
         ge=1,
-        le=400 * 1024 * 1024,
-        description="单次实际响应体上限，默认 400 MiB，不能通过配置超过硬上限",
+        le=1024 * 1024 * 1024 * 1024,
+        description=(
+            "未知声明大小时的单次响应体上限（默认 8 GiB，硬上限 1 TiB）。"
+            "远端已声明大小的下载以声明大小为准，不会因为此默认值而截断大文件"
+        ),
     )
     max_redirects: int = Field(default=5, ge=0, le=20)
     verify_tls: bool = True
+    block_private_networks: bool = Field(
+        default=False,
+        description=(
+            "是否禁止 HTTP 传输访问回环/私网地址。云元数据、链路本地地址始终禁止；"
+            "本地应用默认允许私网（连接本机/内网服务），对外暴露 API/MCP 的部署应设 true"
+        ),
+    )
     resume_enabled: bool = Field(default=True, description="是否允许在可自证一致性时断点续传")
     max_connections: int = Field(
         default=8,
@@ -641,9 +658,12 @@ class SourceConfig(_ConfigModel):
     datasets: list[str] = Field(
         default_factory=list, max_length=128, description="该源提供的逻辑数据集 ID"
     )
-    credentials: dict[str, str] = Field(
+    credentials: dict[str, SecretStr] = Field(
         default_factory=dict,
-        description="凭证引用，值必须是 env:VAR 形式且已在 loader 中展开为真实值",
+        description=(
+            "凭证引用，值必须是 env:VAR 形式且已在 loader 中展开；"
+            "加载后以 SecretStr 保存，repr/model_dump 默认不显示明文"
+        ),
     )
     endpoint: str | None = Field(default=None, max_length=4096)
     rate_limit_per_minute: int | None = Field(default=None, ge=1, le=100_000)

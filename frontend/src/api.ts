@@ -42,14 +42,22 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
-    headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
+    headers: { 'content-type': 'application/json', ...init.headers },
     ...init
   })
   if (response.status === 204) {
     return undefined as T
   }
   const text = await response.text()
-  const payload = text ? JSON.parse(text) : {}
+  let payload: unknown = {}
+  if (text) {
+    try {
+      payload = JSON.parse(text)
+    } catch {
+      // 非 JSON（网关错误页/代理 502）不应把 SyntaxError 抛给调用方。
+      payload = {}
+    }
+  }
   if (!response.ok) {
     const envelope = (payload as { error?: { code?: string; message?: string; detail?: unknown } }).error
     const detail = (payload as { detail?: unknown }).detail

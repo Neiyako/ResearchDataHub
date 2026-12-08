@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from tests.conftest import FIXED_NOW, make_task
+from tests.conftest import FIXED_NOW, make_asset, make_task
 from tests.unit.test_scheduler.support import make_scheduler, new_request
 
 from researchdatahub.core.errors import StateTransitionError
@@ -124,6 +124,22 @@ def test_status_reports_lease_and_events(repo) -> None:
     assert payload["state"] == "RUNNING"
     assert payload["worker_id"] == "seed-worker"
     assert "task_claimed" in " ".join(view.events) or view.events == ()
+
+
+def test_status_output_redacts_signed_origin_uri(repo) -> None:
+    secret = "SIGNATURETOKEN-abc123"  # pragma: allowlist secret
+    signed = f"https://data.example.invalid/result.nc?token={secret}&Expires=999"
+    base = make_asset()
+    metadata = base.metadata.model_copy(update={"origin_uri": signed})
+    asset = make_asset(origin_uri=signed, metadata=metadata)
+    task = make_task(
+        task_id="task-signed", plan_id="plan-control", request_id="req-control", asset=asset
+    )
+    planned = transition(task, TaskState.PLANNED, reason="seed", now=FIXED_NOW)
+    repo.save_task(planned)
+    payload = TaskControlService(repo, clock=lambda: FIXED_NOW).status("task-signed").as_dict()
+    assert secret not in str(payload["origin_uri"])
+    assert "redacted" in str(payload["origin_uri"])
 
 
 def test_submit_is_idempotent_and_queues_planned_tasks(

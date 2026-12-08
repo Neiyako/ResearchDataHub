@@ -59,7 +59,7 @@ __all__ = [
 ]
 
 _ENV_PREFIX = "env:"
-_CREDENTIAL_REF_PREFIXES = ("env:", "file:", "keyring:")
+_UNSUPPORTED_CREDENTIAL_REF_PREFIXES = ("file:", "keyring:")
 # credentials 里允许出现公开字面量的键（端点/账号标识不是密钥）。
 _PUBLIC_CREDENTIAL_KEYS = frozenset(
     {
@@ -100,13 +100,21 @@ def _validate_credential_literals(document: object, *, path: Path) -> None:
             if not isinstance(value, str):
                 continue
             text = value.strip()
-            if text.startswith(_CREDENTIAL_REF_PREFIXES):
+            if text.startswith(_ENV_PREFIX):
                 continue
+            if text.startswith(_UNSUPPORTED_CREDENTIAL_REF_PREFIXES):
+                _fail(
+                    f"credential {key!r} of source {raw_source_id!r} uses an unsupported "
+                    f"reference {text.split(':', 1)[0]!r}; only env:VAR is implemented",
+                    path=path,
+                    reason="unsupported_credential_ref",
+                    source_id=str(raw_source_id),
+                    field=f"sources.{raw_source_id}.credentials.{key}",
+                )
             if str(key).strip().lower() in _PUBLIC_CREDENTIAL_KEYS:
                 continue
             _fail(
-                f"credential {key!r} of source {raw_source_id!r} is a literal value; "
-                "use env:VAR / file:PATH / keyring:SERVICE/USERNAME",
+                f"credential {key!r} of source {raw_source_id!r} is a literal value; use env:VAR",
                 path=path,
                 reason="literal_credential",
                 source_id=str(raw_source_id),

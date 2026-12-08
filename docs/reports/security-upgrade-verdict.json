@@ -1,0 +1,232 @@
+{
+  "verdict": "CONDITIONAL_PASS",
+  "standards": {
+    "locked_before_execution": true,
+    "entry_hash": "user-brief-2026-12-08",
+    "final_hash": "user-brief-2026-12-08",
+    "fatal_checked": true,
+    "criteria": [
+      {
+        "id": "C1",
+        "requirement": "MCP 工具可发现、唯一、schema 完整、注册一致，且 tools/list 与 tools/call 经真实协议验证",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "C2",
+        "requirement": "每个工具四项注解为真实布尔并与 handler 行为一致",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "C3",
+        "requirement": "CDSAPI_KEY / EARTHDATA_TOKEN / CDSE_TOKEN 不出现在日志、异常、MCP 响应、REST、SQLite、前端",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "C4",
+        "requirement": "下载边界具备 SSRF/重定向/续传/取消/路径/完整性防护且有负向测试",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "C5",
+        "requirement": "后端执行、Agent 规划、前端展示的边界保持不变，长任务可查询状态",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "C6",
+        "requirement": "Python 测试、ruff、format、mypy strict、MCP 合约校验全部通过",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "C7",
+        "requirement": "前端 lint/typecheck/test/build 通过，依赖审计高危为 0，dist 与源码同步",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "C8",
+        "requirement": "安全与凭据文档覆盖变量清单、存储/传递、日志/DB、删除/轮换",
+        "must": false,
+        "method": "STATIC"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "R1",
+      "title": "assets.origin_uri 在本地 SQLite 保留原始签名 URL",
+      "severity": "MINOR",
+      "location": "src/researchdatahub/manifest/connection.py:230",
+      "evidence": "崩溃恢复需要原始 URL；库文件与 WAL/SHM 为 0600，且所有对外视图均 redact_url",
+      "confidence": "VERIFIED",
+      "status": "OPEN"
+    },
+    {
+      "id": "R2",
+      "title": "npm 残余 low/moderate 依赖告警",
+      "severity": "MINOR",
+      "location": "frontend/package-lock.json",
+      "evidence": "npm audit --audit-level=high 退出 0；3 low / 3 moderate（mermaid 间接依赖、vue-tsc/minimatch dev-time）",
+      "confidence": "VERIFIED",
+      "status": "OPEN"
+    },
+    {
+      "id": "R3",
+      "title": "SSRF 校验与连接之间存在理论 TOCTOU 窗口",
+      "severity": "MINOR",
+      "location": "src/researchdatahub/core/net.py:8",
+      "evidence": "模块文档已声明限制；httpx 不支持把连接固定到已校验 IP",
+      "confidence": "VERIFIED",
+      "status": "OPEN"
+    }
+  ],
+  "checks": [
+    {
+      "kind": "EXECUTED",
+      "command": "python -m pytest -o addopts=\"\" -m \"not network\" -q --tb=short",
+      "expected": "0 failed, exit 0",
+      "actual": "2328 passed, 30 deselected, 0 failed, exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/pytest-offline.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": "python -m pytest -m \"not network\" --cov=researchdatahub --cov-report=term:skip-covered",
+      "expected": "覆盖率 >= 75%，exit 0",
+      "actual": "77.28%，Required test coverage of 75.0% reached，2328 passed，exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/pytest-coverage.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": "ruff check src tests",
+      "expected": "All checks passed",
+      "actual": "All checks passed, exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/ruff-check.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": "ruff format --check src tests",
+      "expected": "所有文件已格式化",
+      "actual": "431 files already formatted, exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/ruff-format.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": ".venv/bin/mypy src",
+      "expected": "无类型错误",
+      "actual": "Success: no issues found in 248 source files, exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/mypy.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": "python scripts/validate_mcp_tools.py && python scripts/export_mcp_tools.py --check",
+      "expected": "42 tools 合约通过且静态清单同步",
+      "actual": "MCP tool contract: PASS (42 tools, 4 boolean annotations each); mcp-tools.json is up to date, exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/mcp-contract.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": "mcp stdio client: initialize -> list_tools -> call_tool x3",
+      "expected": "tools/list=42 且全部有注解；正常调用 ok=true；缺任务 not_found；非法参数 invalid_arguments",
+      "actual": "TOOLS_LIST_COUNT 42; ALL_HAVE_ANNOTATIONS True; ok=True; not_found; invalid_arguments; exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/mcp-protocol.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": "python -m pytest tests/unit/test_security tests/unit/test_mcp/test_output_path_safety.py tests/unit/test_api/test_quick_download_url_safety.py tests/unit/test_network/test_egress_policy.py tests/unit/test_transfer/test_http_redirect.py tests/unit/test_transfer/test_resume.py tests/unit/test_transfer/test_cancel.py tests/unit/test_scheduler/test_cancellation.py tests/integration/test_network_remote.py",
+      "expected": "安全负向与端到端测试全部通过",
+      "actual": "66 passed, exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/security-negative-tests.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": "npm run lint && npm run typecheck && npm run test && npm run build",
+      "expected": "前端四项检查全部通过",
+      "actual": "lint/typecheck 通过；3 tests passed；vite build 成功；exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/frontend-gates.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": ".venv/bin/pip-audit --skip-editable",
+      "expected": "无已知漏洞",
+      "actual": "No known vulnerabilities found, exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/pip-audit.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": "npm audit --registry=https://registry.npmjs.org --audit-level=high",
+      "expected": "无 high/critical",
+      "actual": "0 high / 0 critical, exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/npm-audit.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": ".venv/bin/detect-secrets-hook --baseline .secrets.baseline $(git ls-files)",
+      "expected": "基线之外无命中",
+      "actual": "无输出，exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/detect-secrets.log"
+    },
+    {
+      "kind": "EXECUTED",
+      "command": "python3 -c \"import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))\"",
+      "expected": "workflow YAML 可解析",
+      "actual": "jobs: quality, coverage, mcp-contract, frontend, security; exit 0",
+      "exit_code": 0,
+      "stdout_file": "evidence/ci-yaml.log"
+    },
+    {
+      "kind": "NOT_RUN",
+      "command": "GitHub Actions workflow run",
+      "not_executed_reason": "未推送远端，无法取得 Actions 实跑结果；本地已逐条执行 workflow 中的命令"
+    },
+    {
+      "kind": "NOT_RUN",
+      "command": "真实 CDS / NCAR / Earthdata 在线下载",
+      "not_executed_reason": "任务约束禁止使用真实生产 Token；仅做离线与本地回环端到端验证"
+    }
+  ],
+  "checked": [
+    "42 个 MCP 工具的名称、注册位置、schema 与 handler 一致性",
+    "真实 stdio tools/list 与 tools/call（正常、缺失任务、非法参数）",
+    "四项注解的真值与协议暴露",
+    "三类数据源凭据在日志、异常信封、REST 响应、SQLite 字节、MCP 输出中的缺失",
+    "SSRF、重定向降级与跨源 Authorization 剥离",
+    "HTTP/S3 续传校验器一致性与失败回退",
+    "取消、重试等待打断、路由并发原子性",
+    "路径沙箱、输出目录限制、完整性预期",
+    "Python 全量离线测试、覆盖率门槛、静态检查与类型检查",
+    "前端 lint/typecheck/test/build、依赖审计、dist 同步",
+    "CI workflow 结构与命令可执行性"
+  ],
+  "unchecked": [
+    {
+      "item": "GitHub Actions 实际运行结果",
+      "reason": "未推送远端；本地命令结果不等同于 Actions 运行结果"
+    },
+    {
+      "item": "真实数据源在线下载与凭据轮换演练",
+      "reason": "禁止使用真实生产 Token，且无用户授权的外部账号"
+    },
+    {
+      "item": "Windows / macOS / Linux 三平台 CI 矩阵",
+      "reason": "仅本机 macOS 执行；跨平台结论需要 CI 实跑"
+    }
+  ],
+  "residual_risk": "1) assets.origin_uri 在本地 SQLite 保留原始签名 URL（崩溃恢复必需，0600，仅本机）；2) npm 仍有 3 low / 3 moderate 间接依赖告警；3) SSRF 校验与连接之间存在理论 TOCTOU；4) GitHub Actions 与真实数据源在线下载未运行。"
+}

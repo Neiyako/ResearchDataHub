@@ -343,14 +343,19 @@ class LocalStorageBackend:
 
     def _ensure_layout(self) -> None:
         self._ensure_dir(self._root, field="root")
-        self._ensure_dir(self._raw_dir, field="raw_dir")
-        self._ensure_dir(self._staging_dir, field="staging_dir")
-        self._ensure_dir(self._quarantine_dir, field="quarantine_dir")
-        self._ensure_dir(self._temp_dir, field="temp_dir")
-        self._ensure_dir(self._archive_dir, field="archive_dir")
+        self._ensure_dir(self._raw_dir, field="raw_dir", root=self._root)
+        self._ensure_dir(self._staging_dir, field="staging_dir", root=self._root)
+        self._ensure_dir(self._quarantine_dir, field="quarantine_dir", root=self._root)
+        self._ensure_dir(self._temp_dir, field="temp_dir", root=self._root)
+        self._ensure_dir(self._archive_dir, field="archive_dir", root=self._root)
 
     @staticmethod
-    def _ensure_dir(path: Path, *, field: str) -> Path:
+    def _ensure_dir(path: Path, *, field: str, root: Path | None = None) -> Path:
+        if path.is_symlink():
+            raise StorageError(
+                f"{field} must not be a symbolic link",
+                detail={"field": field, "path": str(path)},
+            )
         try:
             path.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -358,10 +363,23 @@ class LocalStorageBackend:
                 f"cannot create {field}",
                 detail={"field": field, "path": str(path), "reason": str(exc)},
             ) from exc
-        if not path.is_dir():
+        if path.is_symlink() or not path.is_dir():
             raise StorageError(
-                f"{field} is not a directory", detail={"field": field, "path": str(path)}
+                f"{field} is not a real directory", detail={"field": field, "path": str(path)}
             )
+        if root is not None:
+            resolved = path.resolve(strict=True)
+            resolved_root = root.resolve(strict=True)
+            if resolved != resolved_root and not resolved.is_relative_to(resolved_root):
+                raise StorageError(
+                    f"{field} escapes its parent root",
+                    detail={
+                        "field": field,
+                        "path": str(path),
+                        "resolved": str(resolved),
+                        "root": str(resolved_root),
+                    },
+                )
         return path
 
     @property
@@ -451,7 +469,9 @@ class LocalStorageBackend:
         规则清洗后使用，并**允许已存在**（断点续传场景由调用方决定是否复用）。
         """
         component = validate_component(task_id, field="task_id")
-        directory = self._ensure_dir(self._temp_dir / component, field="temp_dir")
+        directory = self._ensure_dir(
+            self._temp_dir / component, field="temp_dir", root=self._temp_dir
+        )
         name = (
             sanitize_file_name(file_name) if file_name is not None else f"{uuid.uuid4().hex}.part"
         )
@@ -466,7 +486,9 @@ class LocalStorageBackend:
         """
         component = validate_component(task_id, field="task_id")
         name = sanitize_file_name(file_name)
-        directory = self._ensure_dir(self._staging_dir / component, field="staging_dir")
+        directory = self._ensure_dir(
+            self._staging_dir / component, field="staging_dir", root=self._staging_dir
+        )
         return directory / name
 
     def expected_original_path(self, *, dataset_id: str, file_name: str) -> Path:
@@ -550,7 +572,7 @@ class LocalStorageBackend:
         if expected_checksum is not None:
             self._verify_expected_checksum(source, digest, expected_checksum)
         target = self._validated_raw_target(self._raw_dir / dataset / name)
-        self._ensure_dir(target.parent, field="raw_dir")
+        self._ensure_dir(target.parent, field="raw_dir", root=self._raw_dir)
         if target.exists() or target.is_symlink():
             return self._handle_existing_target(source, target, size_bytes, digest)
 
@@ -893,7 +915,7 @@ class LocalStorageBackend:
         stamp = _utc_now().strftime("%Y%m%dT%H%M%S%fZ")
         base = _portable_name(source.name, fallback="quarantined-file")
         target = self._unique_path(self._quarantine_dir / f"{stamp}-{base}")
-        self._ensure_dir(self._quarantine_dir, field="quarantine_dir")
+        self._ensure_dir(self._quarantine_dir, field="quarantine_dir", root=self._root)
         self._move_verified(source, target, size_bytes=size_bytes, sha256_expected=digest)
         payload: dict[str, JsonValue] = {
             "original_path": str(source),
@@ -919,7 +941,7 @@ class LocalStorageBackend:
         """把文件移入归档区（打包/长期保存产物）。同名且内容相同 → 跳过（保留源）。"""
         source = self._existing_file(path, field="path")
         name = sanitize_file_name(archive_name if archive_name is not None else source.name)
-        self._ensure_dir(self._archive_dir, field="archive_dir")
+        self._ensure_dir(self._archive_dir, field="archive_dir", root=self._root)
         target = self._archive_dir / name
         size_bytes = self._stat_size(source)
         digest = sha256_file(source)
@@ -1246,7 +1268,7 @@ class LocalStorageBackend:
                     detail=f"staging source rejected: {exc.message}",
                 )
             try:
-                self._ensure_dir(target.parent, field="raw_dir")
+                self._ensure_dir(target.parent, field="raw_dir", root=self._raw_dir)
                 self._move_into_raw(validated, target, journal)
                 self._harden(target)
             except StorageError as exc:

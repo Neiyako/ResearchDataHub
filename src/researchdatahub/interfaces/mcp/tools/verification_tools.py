@@ -32,6 +32,7 @@ from researchdatahub.core.models import (
     IntegrityStatus,
     JsonValue,
 )
+from researchdatahub.core.redaction import redact_url
 from researchdatahub.integrity.checker import IntegrityChecker, PathCheckResult
 from researchdatahub.interfaces.mcp.context import McpContext
 from researchdatahub.interfaces.mcp.errors import conflict_error, invalid_arguments, not_found_error
@@ -74,7 +75,8 @@ def verify_dataset(context: McpContext, arguments: Mapping[str, Any]) -> dict[st
     checker = context.integrity or IntegrityChecker(context.defaults.integrity)
     files: list[dict[str, Any]] = []
     for raw_path in paths:
-        files.append(_verify_one(checker, raw_path, expected.get(_key(raw_path))))
+        target = _resolve_verify_target(context, raw_path)
+        files.append(_verify_one(checker, target, expected.get(_key(str(target)))))
 
     verified = sum(1 for item in files if item["verified"])
     return {
@@ -89,11 +91,8 @@ def verify_dataset(context: McpContext, arguments: Mapping[str, Any]) -> dict[st
     }
 
 
-def _verify_one(
-    checker: IntegrityChecker, raw_path: str, record: FileRecord | None
-) -> dict[str, Any]:
+def _verify_one(checker: IntegrityChecker, path: Path, record: FileRecord | None) -> dict[str, Any]:
     """校验单个路径；路径不存在等"无法进行"的情况如实记为 ``verified=false``。"""
-    path = Path(raw_path).expanduser()
     expected_size = None if record is None else record.size_bytes
     expected_checksum = None if record is None else record.checksum
     try:
@@ -194,6 +193,21 @@ def _key(raw_path: str) -> Path:
     return Path(raw_path).expanduser()
 
 
+def _resolve_verify_target(context: McpContext, raw_path: str) -> Path:
+    """把待校验路径限制在状态根内（符号链接解析后仍必须在根内）。"""
+    candidate = Path(raw_path).expanduser()
+    if not candidate.is_absolute():
+        candidate = context.storage_root / candidate
+    resolved = candidate.resolve(strict=False)
+    root = context.storage_root.resolve(strict=False)
+    if resolved != root and not resolved.is_relative_to(root):
+        raise invalid_arguments(
+            "paths must stay inside the storage root",
+            detail={"field": "paths", "path": raw_path, "storage_root": str(root)},
+        )
+    return resolved
+
+
 # --------------------------------------------------------------------------- #
 # get_manifest
 # --------------------------------------------------------------------------- #
@@ -257,9 +271,7 @@ def get_manifest(context: McpContext, arguments: Mapping[str, Any]) -> dict[str,
     }
 
     if output_path is not None:
-        target = Path(output_path).expanduser()
-        if not target.is_absolute():
-            target = context.storage_root / target
+        target = _resolve_output_target(context, output_path)
         payload["manifest_path"] = _write_manifest_json(
             manifest,
             target,
@@ -267,6 +279,32 @@ def get_manifest(context: McpContext, arguments: Mapping[str, Any]) -> dict[str,
             verification=verification,
         )
     return payload
+
+
+def _resolve_output_target(context: McpContext, output_path: str) -> Path:
+    """把 ``output_path`` 限制在状态根内（相对路径以状态根为基准）。
+
+    MCP 工具不得绕过任务管理向任意目录写文件。交付清单是证据导出，只允许落在
+    用户明确授权的状态根下；绝对路径越界、``..`` 逃逸与符号链接逃逸都拒绝。
+
+    Raises
+    ------
+    MCPError
+        ``invalid_arguments``：目标解析后不在状态根内。
+    """
+    root = context.storage_root.expanduser().resolve(strict=False)
+    candidate = Path(output_path).expanduser()
+    resolved = (candidate if candidate.is_absolute() else root / candidate).resolve(strict=False)
+    if resolved != root and not resolved.is_relative_to(root):
+        raise invalid_arguments(
+            "output_path must stay inside the storage root",
+            detail={
+                "field": "output_path",
+                "storage_root": str(root),
+                "hint": "use a path relative to the storage root, or an absolute path under it",
+            },
+        )
+    return resolved
 
 
 def _files_payload(
@@ -294,7 +332,7 @@ def _files_payload(
                 "provider": record.source_id,
                 "worker": workers.get(record.task_id),
                 "route": record.access_route.value,
-                "origin_uri": record.origin_uri,
+                "origin_uri": redact_url(record.origin_uri),
                 "path": record.local_path,
                 "size_bytes": record.size_bytes,
                 "sha256": record.checksum.value,

@@ -31,6 +31,7 @@ from researchdatahub.core.models import (
     TransferResult,
 )
 from researchdatahub.core.ports import StorageBackend, TransportAdapter
+from researchdatahub.core.redaction import redact_url
 from researchdatahub.core.state import TaskState
 from researchdatahub.storage.local import CommitRecovery, OrphanScan, PublishResult
 
@@ -250,7 +251,8 @@ class TaskStatusView:
             "last_error": task.last_error,
             "source_id": task.asset.source_id,
             "file_name": task.asset.file_name,
-            "origin_uri": task.asset.origin_uri,
+            # 签名 URL 的查询串属于临时凭据：CLI / MCP 状态输出只展示脱敏形式。
+            "origin_uri": redact_url(task.asset.origin_uri),
             "access_route": task.asset.access_route.value,
             "file_count": self.file_count,
             "latest_report_status": self.latest_report_status,

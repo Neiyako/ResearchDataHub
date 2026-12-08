@@ -14,12 +14,15 @@
 
 from __future__ import annotations
 
+import ipaddress
 import threading
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 from researchdatahub.config.models import DefaultsConfig
+from researchdatahub.core.errors import StorageError
 from researchdatahub.core.models import (
     AccessRoute,
     DatasetMetadata,
@@ -39,6 +42,7 @@ from researchdatahub.planner.planner import DefaultTaskPlanner
 from researchdatahub.scheduler.source_isolation import SourceIsolatedRunner
 from researchdatahub.sources.base import SourceAdapter
 from researchdatahub.storage.local import LocalStorageBackend
+from researchdatahub.storage.naming import sanitize_file_name
 from researchdatahub.transfer.http import HttpTransportAdapter
 from researchdatahub.transfer.retry import RetryPolicy
 
@@ -46,6 +50,16 @@ __all__ = ["QuickDownload", "StaticUrlAdapter", "start_quick_download"]
 
 SOURCE_ID = "rdh-quick"
 DATASET_ID = "quick-download"
+
+_METADATA_HOSTS = frozenset(
+    {
+        "metadata.google.internal",
+        "metadata.goog",
+        "100.100.100.200",  # Alibaba Cloud metadata
+        "fd00:ec2::254",  # AWS IMDSv6
+    }
+)
+"""云元数据端点：不是科研数据源，用户 URL 不得指向它们。"""
 
 
 class StaticUrlAdapter(SourceAdapter):
@@ -143,6 +157,33 @@ def _build_request(
     return request, asset
 
 
+def _validate_user_url(url: str) -> None:
+    """校验用户显式给出的下载 URL（防 URL 内嵌凭据与云元数据 SSRF）。
+
+    允许回环/私网地址：这是本地应用，用户可能正在下载本机或内网服务上的文件。
+    只拦截**链路本地/云元数据**地址——它们不是科研数据源，被诱导访问时危害最大。
+
+    Raises
+    ------
+    ValueError
+        scheme 非 http(s)、缺主机、带 userinfo，或指向云元数据端点。
+    """
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise ValueError("url must be an absolute http(s) URL")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("url must not embed credentials (user:password@host)")
+    host = parts.hostname.rstrip(".").lower()
+    if host in _METADATA_HOSTS:
+        raise ValueError("url must not target a cloud metadata endpoint")
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return
+    if address.is_link_local:
+        raise ValueError("url must not target a link-local address")
+
+
 def start_quick_download(
     context: Any,
     *,
@@ -153,11 +194,18 @@ def start_quick_download(
     source_id: str = SOURCE_ID,
 ) -> dict[str, object]:
     """构造请求与计划、落库并在后台线程执行；返回句柄摘要。"""
-    if not url.startswith(("http://", "https://")):
-        raise ValueError("url must be http(s)")
+    _validate_user_url(url)
     if size_bytes <= 0:
         raise ValueError("size_bytes must be positive")
-    safe_name = name.strip().replace("/", "_") or url.rsplit("/", 1)[-1] or "download.bin"
+    raw_name = name.strip()
+    if not raw_name:
+        raw_name = unquote(urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1])
+    if not raw_name:
+        raw_name = "download.bin"
+    try:
+        safe_name = sanitize_file_name(raw_name)
+    except StorageError as exc:
+        raise ValueError(f"invalid file name: {exc.message}") from exc
 
     request, asset = _build_request(url, size_bytes, safe_name, title, source_id)
     adapter = StaticUrlAdapter(asset, asset.metadata)
@@ -187,10 +235,13 @@ def start_quick_download(
             repository.close()
 
     def _run() -> None:
+        proxy_getter = getattr(context, "proxy_url", None)
+        proxy = proxy_getter() if callable(proxy_getter) else None
         transport = HttpTransportAdapter(
             config=defaults.transfer,
             retry=RetryPolicy.from_config(defaults.retry),
             on_progress=recorder.on_transfer,
+            proxy=proxy,
             trust_env=False,
         )
         try:

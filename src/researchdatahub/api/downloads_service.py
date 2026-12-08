@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ from researchdatahub.api.context import AppContext
 from researchdatahub.api.task_view import collect_views, view_detail
 from researchdatahub.core.errors import RdhError
 from researchdatahub.integrity.revalidation import requeue_failed_tasks, revalidate_request
+from researchdatahub.storage.local import COMMIT_JOURNAL_SUFFIX
 
 __all__ = [
     "DownloadViewNotFoundError",
@@ -234,11 +236,18 @@ def cleanup_files(
             failed.append(f"{item['path']}: 不在允许清理的存储根内，已跳过")
             continue
         path = Path(str(item["path"]))
+        journal = path.with_name(path.name + COMMIT_JOURNAL_SUFFIX)
         if not path.is_file():
+            # 数据文件可能已被手工删除；同目录的 COMMITTED 提交日志若不一起清掉，
+            # 会让同名目标永远无法再次提交（recover_pending_commits 只会报待人工处理）。
+            with contextlib.suppress(OSError):
+                journal.unlink(missing_ok=True)
             removed.append(str(item["file_id"]))
             continue
         try:
             path.unlink()
+            with contextlib.suppress(OSError):
+                journal.unlink(missing_ok=True)
         except OSError as exc:
             failed.append(f"{path}: {exc}")
             continue

@@ -178,5 +178,6 @@ def _build_payload(context: AppContext, plan_id: str | None, bus: object) -> dic
             "live": live,
             "power": describe_keep_awake(),
         }
-    except Exception as exc:
-        return {"type": "error", "message": f"{type(exc).__name__}: {exc}"}
+    except Exception:
+        _LOG.exception("failed to build WebSocket snapshot")
+        return {"type": "error", "code": "snapshot_failed", "message": "快照暂时不可用"}

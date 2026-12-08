@@ -125,7 +125,8 @@ def test_sha256_match_passes(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(
-    getattr(os, "geteuid", lambda: -1)() == 0, reason="root ignores file permission bits"
+    os.name != "posix" or getattr(os, "geteuid", lambda: -1)() == 0,
+    reason="POSIX 权限位测试（Windows 无权限位；root 无视权限）",
 )
 def test_unreadable_file_fails_readable_and_skips_checksum(tmp_path: Path) -> None:
     path = write_bytes(tmp_path / "unreadable.bin", b"hidden-bytes")

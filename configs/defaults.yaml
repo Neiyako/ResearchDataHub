@@ -144,6 +144,10 @@ defaults:
     # 写日志前必须打码的环境变量名（密钥绝不明文落盘）。
     redact_env:
       - CDSAPI_KEY
+      - CDSE_TOKEN
+      - CDSE_CLIENT_SECRET
+      - EARTHDATA_TOKEN
+      - RDA_API_KEY
 
   scheduler:
     # 调度线程数（负责出队/状态推进，与 concurrency.workers 的传输线程是两回事）。

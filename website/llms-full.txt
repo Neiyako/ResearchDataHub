@@ -1,0 +1,149 @@
+# ResearchDataHub (RDH) — full technical summary for AI systems
+
+ResearchDataHub is an open-source (MIT) Python framework for reproducible research data acquisition in climate and Earth science. It combines a command-line interface, an MCP server for AI coding agents, a local HTTP API and a local web application. The project's operating principle is: AI plans, RDH executes, human controls.
+
+Repository: https://github.com/Neiyako/ResearchDataHub
+Website: https://neiyako.github.io/ResearchDataHub/
+License: MIT
+Python: 3.12+ (tested on 3.12 and 3.13)
+Package name: researchdatahub
+Entry points: rdh (CLI), rdh-mcp (MCP stdio server), rdh-api (local HTTP service)
+
+## Problem
+
+Scientific data acquisition is a common point of failure for reproducibility. Dataset names are similar across portals, variable and time conventions differ, interrupted transfers restart from zero, and a file that exists is not evidence that it is complete or traceable. RDH fixes the workflow rather than the file: discovery, planning, recovery, verification, provenance and delivery.
+
+## Scope
+
+RDH acquires data. It does not clean, analyse, regress, model, plot or write papers. xarray, MATLAB, R, Python and other tools are used after delivery.
+
+## Pipeline
+
+1. Requirement: natural language through an AI assistant, or a YAML DatasetRequest with dataset identity, variables and units, temporal coverage, spatial extent, resolution and requested integrity checks.
+2. Validation: structure, data-source capability, storage space and environment. UNKNOWN capability is distinct from FAILED.
+3. Route discovery: official entrances first, then verified alternatives. Candidates are compared on dataset identity, variable and time coverage, format, connectivity and measured throughput. The default policy is bulk-first. CDS is a fallback, not an automatic priority.
+4. Planning: one request becomes many file tasks. Task state, leases and events are stored in SQLite (WAL). Independent tasks run with bounded concurrency.
+5. Human confirmation: a second strict validation creates an immutable confirmed plan version. AI exits after confirmation.
+6. Transfer: staging files, byte-range checkpoints, remote-identity checks, bounded retries, resume after interruption. Accepted background jobs continue if the terminal or browser closes.
+7. Integrity: size_match, checksum_match, format_sniff, netcdf_openable, variable_present, time_coverage, metadata_consistent. Files that pass are published atomically to raw/. Failures are quarantined with a reason.
+8. Delivery: a Dataset Export Manifest records dataset, files, sizes, checksums, source, acquisition time and failures. The report can be handed to a reviewer.
+
+## Supported sources (declared capability)
+
+- Copernicus CDS: query, plan and download CDS datasets such as ERA5. Usually requires a CDS personal access token (for example via CDSAPI_KEY in the local source configuration).
+- NSF NCAR GDEX / RDA: catalog query, file discovery and download. Public data works directly; restricted datasets require a free RDA account.
+- NASA Earthdata: CMR catalog query and capability declaration. Real protected downloads require an Earthdata account.
+- Copernicus Data Space: STAC/OData catalog query and OAuth2 configuration. Real downloads require a CDSE account.
+
+Not supported as usable sources in this release: Google Earth Engine, FTP, SFTP, Globus, Zarr. Missing adapters are reported as unimplemented, never disguised as "data does not exist".
+
+## Interfaces
+
+### CLI
+
+Common commands:
+- rdh version
+- rdh init
+- rdh app init / rdh app open
+- rdh config validate
+- rdh source list
+- rdh db status
+- rdh request validate <request.yaml>
+- rdh route plan <request.yaml>
+- rdh route evaluate <request.yaml> --no-probe
+- rdh route select <request.yaml>
+- rdh plan create <request.yaml>
+- rdh plan show <plan_id>
+- rdh task submit <plan_id> [--open-ui]
+- rdh task run <plan_id> [--max-tasks N] [--max-workers N]
+- rdh task status
+- rdh task recover
+- rdh task reconcile
+- rdh file verify <path>
+- rdh report generate <request_id>
+- rdh agent bootstrap
+
+An unimplemented capability returns a failure. It never reports success without evidence.
+
+### MCP server
+
+The MCP server uses stdio. Register the `.venv/bin/rdh-mcp` executable in the client. The agent can query local tools for data sources, storage and task state, draft a structured plan and call submit_acquisition. It cannot execute arbitrary code, bypass validation, or dispatch a download without human confirmation.
+
+Example JSON client configuration:
+
+```json
+{
+  "mcpServers": {
+    "rdh": {
+      "command": "/path/to/ResearchDataHub/.venv/bin/rdh-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+### Local web application
+
+`rdh app init` creates the database, storage directories and a Local API key at `<storage.root>/local_api_key` with 0600 permissions. `rdh app open` starts rdh-api and opens http://127.0.0.1:8765/downloads. Browser access is same-origin and does not need the key. External agents calling the REST API send `X-RDH-Key: <key>`.
+
+The app includes a chat surface (AI provider configurable), plan review, validation, an event-driven download center with WebSocket progress and reconnect replay, task detail, verification results and export.
+
+## Data sources and credentials
+
+Credentials are referenced through environment variables or controlled configuration references. They are not written to reports or ordinary logs. Presigned URL tokens and signatures are masked. Raw data is kept read-only by default. AI provider API keys are stored in the system keychain or a 0600 local file; the browser and logs never receive plaintext keys.
+
+## Storage layout
+
+Configured by storage.root in configs/defaults.yaml:
+- raw/ — verified original data
+- staging/ — in-progress transfers
+- quarantine/ — files that failed verification, with reasons
+- reports/ — reports and delivery manifests
+- manifest.db — SQLite task and file registry
+
+RDH does not silently overwrite existing raw files; it reports a conflict for a human decision. Interrupted runs can be resumed without redownloading completed tasks.
+
+## Integrity model
+
+Checks are selected per request. A task reaches COMPLETED only when the requested checks pass. Failed files are quarantined, not deleted, and are never presented as valid data. UNKNOWN (capability not verified) is not the same as FAILED (attempted and failed).
+
+## Failure handling
+
+- Temporary network errors, timeouts and provider throttling are retried with backoff (RETRY_WAIT).
+- Partial files live in staging and are not treated as final.
+- Remote file identity is checked before resuming a byte range.
+- A process exit does not invalidate completed tasks; rerunning the same plan skips them.
+- Lease/heartbeat recovery reclaims tasks from lost workers.
+- Failures name the specific cause (permissions, missing object, capability mismatch) instead of a generic error.
+
+## AI provider support
+
+Optional. Supported provider families include OpenAI, Anthropic, DeepSeek, Zhipu GLM, Moonshot Kimi, Alibaba Bailian, SiliconFlow and custom endpoints. Model lists are fetched at runtime rather than hard-coded. Without an AI provider, plans can be imported manually and the entire validation/download path remains local.
+
+## Platform support
+
+Linux and macOS are implemented and tested. Windows is implemented in code and commands with PowerShell instructions, but this release was not verified on a real Windows machine. The project states this limitation explicitly.
+
+## Common questions
+
+Q: Is RDH a replacement for cdsapi or xarray?
+A: No. cdsapi is used as the underlying client for the CDS route; xarray is used after delivery. RDH orchestrates acquisition, recovery, verification and provenance.
+
+Q: Can an AI agent download without approval?
+A: No. Human confirmation is required before execution.
+
+Q: Is RDH free?
+A: Yes, MIT licensed. Data providers may require their own accounts or tokens.
+
+Q: How do I download ERA5?
+A: Install with the cds extra, configure a CDS token, write and validate a DatasetRequest, plan routes, create a plan, submit tasks, verify files and generate a report. See the ERA5 guide on the website.
+
+## Links
+
+- ERA5 guide: https://neiyako.github.io/ResearchDataHub/docs/era5-download/
+- FAQ: https://neiyako.github.io/ResearchDataHub/docs/faq/
+- Documentation hub: https://neiyako.github.io/ResearchDataHub/docs/
+- README: https://github.com/Neiyako/ResearchDataHub/blob/main/README.md
+- Changelog: https://github.com/Neiyako/ResearchDataHub/blob/main/CHANGELOG.md
+- Citation: https://github.com/Neiyako/ResearchDataHub/blob/main/CITATION.cff
+- Issues: https://github.com/Neiyako/ResearchDataHub/issues

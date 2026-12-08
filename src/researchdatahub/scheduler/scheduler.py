@@ -38,6 +38,7 @@ from researchdatahub.core.models import (
 from researchdatahub.core.ports import IntegrityChecker, ManifestRepository
 from researchdatahub.core.state import TERMINAL_STATES, TaskState, transition
 from researchdatahub.scheduler.backoff import BackoffPolicy
+from researchdatahub.scheduler.cancellation import cancellations
 from researchdatahub.scheduler.heartbeat import HeartbeatMonitor, LeaseGuard
 from researchdatahub.scheduler.identity import build_worker_id
 from researchdatahub.scheduler.models import (
@@ -460,6 +461,7 @@ class DefaultTaskScheduler:
                 task = claimed[0]
                 counters.claim()
                 lease_lost = guard.register(task.task_id, owner)
+                cancellations.register(task.task_id, lease_lost)
                 try:
                     record = self._executor.execute(
                         repo=repo, task=task, owner=owner, lease_lost=lease_lost
@@ -476,6 +478,7 @@ class DefaultTaskScheduler:
                 except BaseException:
                     raise
                 finally:
+                    cancellations.unregister(task.task_id, lease_lost)
                     guard.unregister(task.task_id)
                 counters.record(record)
         finally:

@@ -33,6 +33,7 @@ from researchdatahub.api.schemas import (
 from researchdatahub.api.views import download_snapshot, task_rows
 from researchdatahub.core.errors import RdhError
 from researchdatahub.core.models import Priority
+from researchdatahub.core.redaction import redact_url
 from researchdatahub.scheduler.service import TaskControlService
 from researchdatahub.studio.conversation import ConversationTurn, describe_turn
 from researchdatahub.studio.errors import AIProviderError, StudioError
@@ -730,7 +731,7 @@ def task_events(task_id: str, ctx: Context, limit: int = 50) -> dict[str, object
                 "file_name": task.asset.file_name,
                 "size_bytes": task.asset.size_bytes,
                 "source_id": task.asset.source_id,
-                "origin_uri": task.asset.origin_uri,
+                "origin_uri": redact_url(task.asset.origin_uri),
             },
             "events": [
                 {

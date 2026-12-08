@@ -16,14 +16,17 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from types import MappingProxyType
 from typing import Any, Final
 
 from researchdatahub.interfaces.mcp.schemas import specs
 
 __all__ = [
+    "TOOL_ANNOTATIONS",
     "TOOL_CATALOG",
     "TOOL_NAMES",
     "SideEffect",
+    "ToolAnnotations",
     "ToolSpec",
     "build_tool_list",
     "tool_names_by_side_effect",
@@ -40,6 +43,92 @@ class SideEffect(StrEnum):
 
 
 @dataclass(frozen=True)
+class ToolAnnotations:
+    """MCP ``ToolAnnotations`` 的四个布尔提示（逐工具显式声明）。
+
+    取值依据是 handler 的**真实行为**，不是副作用等级的同义反复：
+
+    * ``read_only``：调用是否只读（不写本地状态、不入队）；
+    * ``destructive``：是否可能破坏既有数据/进行中的工作（取消任务属于此类）；
+    * ``idempotent``：用相同参数重复调用是否不再产生额外副作用；
+    * ``open_world``：是否会访问外部系统（网络/远端作业/外部进程），
+      即使默认参数不触发、只要能力存在就为 ``True``。
+    """
+
+    read_only: bool
+    destructive: bool
+    idempotent: bool
+    open_world: bool
+
+
+#: 逐工具注解真值表。键集合必须与 ``TOOL_NAMES`` 完全一致（单测守护）。
+#:
+#: 几个容易写错的真实行为：
+#:
+#: * ``estimate_acquisition`` / ``create_execution_plan`` / ``rdh_plan_validate``
+#:   会调用 ``adapter.discover_assets()``，对 CDS 意味着一次远端检索提交，因此
+#:   ``open_world=True``；
+#: * ``search_datasets`` 只读本地配置，``open_world=False``；
+#: * ``cancel_task`` 会终止进行中的下载（破坏既有工作），``destructive=True``；
+#: * ``submit_acquisition`` 重复提交返回既有任务组、不重复入队，``idempotent=True``；
+#: * 各 ``*_create`` / ``*_update`` 每次产生新版本，``idempotent=False``；
+#: * ``get_manifest`` 可写新文件但拒绝覆盖，属于附加写入，``destructive=False``。
+TOOL_ANNOTATIONS: Final[Mapping[str, ToolAnnotations]] = MappingProxyType(
+    {
+        # 本地只读 / 计算
+        "search_datasets": ToolAnnotations(True, False, True, False),
+        "inspect_dataset": ToolAnnotations(True, False, True, False),
+        "compare_datasets": ToolAnnotations(True, False, True, False),
+        "get_provider_capabilities": ToolAnnotations(True, False, True, False),
+        "get_environment_requirements": ToolAnnotations(True, False, True, False),
+        "validate_request": ToolAnnotations(True, False, True, False),
+        "get_execution_plan": ToolAnnotations(True, False, True, False),
+        "get_task_status": ToolAnnotations(True, False, True, False),
+        "list_workers": ToolAnnotations(True, False, True, False),
+        "verify_dataset": ToolAnnotations(True, False, True, False),
+        "recall_workspace_memory": ToolAnnotations(True, False, True, False),
+        "rdh_agent_bootstrap": ToolAnnotations(True, False, True, False),
+        "rdh_agent_manifest": ToolAnnotations(True, False, True, False),
+        "rdh_agent_instructions": ToolAnnotations(True, False, True, False),
+        "rdh_agent_skills_list": ToolAnnotations(True, False, True, False),
+        "rdh_agent_skills_get": ToolAnnotations(True, False, True, False),
+        "rdh_agent_environment": ToolAnnotations(True, False, True, False),
+        "rdh_agent_compatibility": ToolAnnotations(True, False, True, False),
+        "rdh_agent_health": ToolAnnotations(True, False, True, False),
+        "rdh_profile_search": ToolAnnotations(True, False, True, False),
+        "rdh_profile_inspect": ToolAnnotations(True, False, True, False),
+        "rdh_profile_validate": ToolAnnotations(True, False, True, False),
+        "rdh_profile_version": ToolAnnotations(True, False, True, False),
+        "rdh_research_resolve": ToolAnnotations(True, False, True, False),
+        "rdh_research_validate": ToolAnnotations(True, False, True, False),
+        "rdh_research_inspect": ToolAnnotations(True, False, True, False),
+        "rdh_research_update": ToolAnnotations(True, False, True, False),
+        "rdh_policy_list": ToolAnnotations(True, False, True, False),
+        "rdh_policy_inspect": ToolAnnotations(True, False, True, False),
+        "rdh_policy_evaluate": ToolAnnotations(True, False, True, False),
+        # 会访问外部系统的只读探测
+        "check_environment": ToolAnnotations(True, False, True, True),
+        "validate_environment": ToolAnnotations(True, False, True, True),
+        "get_route_status": ToolAnnotations(True, False, True, True),
+        # planner 的 discover_assets 在 CDS 上会提交远端检索作业：不写本地状态
+        # （readOnly=true），但会消耗远端配额且重复调用会再次提交（idempotent=false）。
+        "estimate_acquisition": ToolAnnotations(True, False, False, True),
+        "rdh_plan_validate": ToolAnnotations(True, False, False, True),
+        # 写本地状态
+        "create_execution_plan": ToolAnnotations(False, False, False, True),
+        # 入队会 supersede 同签名旧计划的未执行任务 → destructive。
+        # 重复调用在修复后不再派发后台执行，因此保持幂等。
+        "submit_acquisition": ToolAnnotations(False, True, True, True),
+        "cancel_task": ToolAnnotations(False, True, True, False),
+        "get_manifest": ToolAnnotations(False, False, True, False),
+        "remember_workspace_memory": ToolAnnotations(False, False, True, False),
+        "rdh_profile_create": ToolAnnotations(False, False, False, False),
+        "rdh_profile_update": ToolAnnotations(False, False, False, False),
+    }
+)
+
+
+@dataclass(frozen=True)
 class ToolSpec:
     """一个 MCP 工具的静态声明。"""
 
@@ -49,14 +138,19 @@ class ToolSpec:
     side_effect: SideEffect
 
     @property
+    def annotations(self) -> ToolAnnotations:
+        """该工具的注解真值（见 :data:`TOOL_ANNOTATIONS`）。"""
+        return TOOL_ANNOTATIONS[self.name]
+
+    @property
     def read_only(self) -> bool:
-        """是否只读（``read_only`` / ``computes`` 都是只读：``computes`` 不落库）。"""
-        return self.side_effect in (SideEffect.READ_ONLY, SideEffect.COMPUTES)
+        """是否只读（来自注解真值表）。"""
+        return self.annotations.read_only
 
     @property
     def destructive(self) -> bool:
-        """是否可能破坏既有数据（只有入队执行与取消属于这一类）。"""
-        return self.side_effect is SideEffect.REQUIRES_APPROVAL
+        """是否可能破坏既有数据（来自注解真值表）。"""
+        return self.annotations.destructive
 
     @property
     def argument_names(self) -> tuple[str, ...]:
@@ -141,7 +235,8 @@ TOOL_CATALOG: Final[tuple[ToolSpec, ...]] = (
         name="estimate_acquisition",
         description=(
             "估算采集规模：任务数、按源分布、按拆分粒度的明细、文件字节总量。"
-            "只调用 planner 计算，不落库、不访问远端。"
+            "只调用 planner 计算、不落库；但会触发数据源的 discover_assets，"
+            "CDS 上这意味着提交并等待一个远端作业（不是纯本地只读操作）。"
         ),
         schema=specs.ESTIMATE_ACQUISITION_SCHEMA,
         side_effect=SideEffect.COMPUTES,
@@ -166,7 +261,7 @@ TOOL_CATALOG: Final[tuple[ToolSpec, ...]] = (
         description=(
             "**执行**已审批的计划：校验 approval_token（HMAC 签名 + 计划指纹 + 未过期 + 未使用），"
             "通过后把任务推进到 QUEUED；带 max_workers 时同步执行。"
-            "令牌无效时不做任何副作用。同一 plan 重复提交返回既有任务组，不重复入队。"
+            "令牌无效时不做任何副作用。同一 plan 重复提交返回既有任务组，不重复入队、不再次派发。"
         ),
         schema=specs.SUBMIT_ACQUISITION_SCHEMA,
         side_effect=SideEffect.REQUIRES_APPROVAL,
@@ -407,6 +502,7 @@ TOOL_CATALOG: Final[tuple[ToolSpec, ...]] = (
         name="rdh_plan_validate",
         description=(
             "预检：加载需求 → 生成计划（不落库）→ 执行 Policy 校验，返回计划摘要与 violations。"
+            "生成计划会触发 discover_assets（CDS 为远端作业）；"
             "违规时 create_execution_plan 会拒绝落库。"
         ),
         schema=specs.RDH_PLAN_VALIDATE_SCHEMA,
@@ -438,6 +534,7 @@ def build_tool_list() -> list[dict[str, Any]]:
     """
     result: list[dict[str, Any]] = []
     for spec in TOOL_CATALOG:
+        annotations = spec.annotations
         result.append(
             {
                 "name": spec.name,
@@ -445,11 +542,10 @@ def build_tool_list() -> list[dict[str, Any]]:
                 "inputSchema": dict(spec.schema),
                 "annotations": {
                     "title": spec.name,
-                    "readOnlyHint": spec.read_only,
-                    "destructiveHint": spec.destructive,
-                    "idempotentHint": spec.side_effect is not SideEffect.REQUIRES_APPROVAL,
-                    "openWorldHint": spec.name
-                    in {"check_environment", "get_route_status", "search_datasets"},
+                    "readOnlyHint": annotations.read_only,
+                    "destructiveHint": annotations.destructive,
+                    "idempotentHint": annotations.idempotent,
+                    "openWorldHint": annotations.open_world,
                 },
             }
         )

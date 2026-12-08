@@ -26,6 +26,7 @@ from researchdatahub.core.errors import StateTransitionError
 from researchdatahub.core.models import AcquisitionTask
 from researchdatahub.core.ports import ManifestRepository
 from researchdatahub.core.state import TERMINAL_STATES, TaskState, transition
+from researchdatahub.scheduler.cancellation import cancellations
 from researchdatahub.scheduler.models import TaskStatusView
 
 __all__ = ["TaskControlService"]
@@ -70,8 +71,8 @@ class TaskControlService:
     def pause(self, task_id: str, reason: str = "用户暂停") -> AcquisitionTask:
         """暂停任务（``QUEUED``/``RUNNING``/``RETRY_WAIT`` → ``PAUSED``）。
 
-        对 ``RUNNING`` 任务：状态立即变为 ``PAUSED``，正在执行的 worker 会在下一次心跳/写库
-        检查时发现租约丢失并停止（不会再写状态）。已经下载的临时文件按可续传语义保留。
+        对 ``RUNNING`` 任务：状态立即变为 ``PAUSED``，正在执行的 worker 会通过取消
+        事件**立即**停止（不再写状态）。已经下载的临时文件按可续传语义保留。
 
         Raises
         ------
@@ -94,13 +95,15 @@ class TaskControlService:
                 to_state=TaskState.PAUSED.value,
                 task_id=task_id,
             )
-        return self._apply(
+        paused = self._apply(
             task,
             TaskState.PAUSED,
             reason=reason,
             event="task_paused",
             payload={"previous_state": task.state.value, "reason": reason},
         )
+        cancellations.cancel(task_id)
+        return paused
 
     def resume(self, task_id: str, reason: str = "用户恢复") -> AcquisitionTask:
         """恢复被暂停的任务（``PAUSED`` → ``QUEUED``）。
@@ -148,13 +151,16 @@ class TaskControlService:
                 to_state=TaskState.CANCELLED.value,
                 task_id=task_id,
             )
-        return self._apply(
+        cancelled = self._apply(
             task,
             TaskState.CANCELLED,
             reason=reason,
             event="task_cancelled",
             payload={"previous_state": task.state.value, "reason": reason},
         )
+        # 正在执行的 worker 在下一个 chunk 边界停止；未执行时该调用是空操作。
+        cancellations.cancel(task_id)
+        return cancelled
 
     # -- 重试 ------------------------------------------------------------ #
     def retry(self, task_id: str, reason: str = "用户重试") -> AcquisitionTask:

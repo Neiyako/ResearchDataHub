@@ -186,7 +186,13 @@ class ApprovalKey:
         return secret
 
     def _enforce_permissions(self) -> None:
-        """把宽于 0600 的文件权限收窄；无法确认权限时按失败处理。"""
+        """把宽于 0600 的文件权限收窄；无法确认权限时按失败处理。
+
+        Windows 没有 POSIX 权限位（``stat`` 恒定报告 0666/0444，``chmod`` 只能切换
+        只读属性），因此权限收紧只在 POSIX 上执行；Windows 交由用户目录 ACL 保护。
+        """
+        if os.name != "posix":
+            return
         try:
             mode = stat.S_IMODE(self._path.stat().st_mode)
         except OSError as exc:

@@ -5,23 +5,35 @@ build-backend = "hatchling.build"
 [project]
 name = "researchdatahub"
 version = "1.4.0"
-description = "Research Data Acquisition and Synchronization Hub — 面向气候与地球科学的多源科研数据采集基础设施"
+description = "Research Data Acquisition and Synchronization Hub — reproducible climate and Earth-science data acquisition (ERA5/CDS, NCAR, NASA Earthdata) with MCP, resumable downloads, integrity checks and provenance. 面向气候与地球科学的多源科研数据采集框架"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { file = "LICENSE" }
 authors = [{ name = "ResearchDataHub contributors" }]
 keywords = [
   "climate",
+  "climate-data",
   "earth-science",
+  "geoscience",
+  "remote-sensing",
   "data-acquisition",
+  "data-download",
+  "scientific-data",
+  "research-data",
   "era5",
   "cmip6",
   "reanalysis",
   "cdsapi",
+  "copernicus",
   "ncar",
+  "nasa-earthdata",
+  "netcdf",
   "data-integrity",
   "provenance",
   "reproducibility",
+  "mcp",
+  "mcp-server",
+  "ai-agents",
 ]
 classifiers = [
   "Development Status :: 4 - Beta",
@@ -53,8 +65,9 @@ gee = ["earthengine-api>=0.1.380"]
 # 科学数据检查（能力：NetCDF 可打开性、变量存在性、时间覆盖）需要 xarray 栈。
 sci = ["xarray>=2024.3", "netCDF4>=1.6"]
 # MCP Server（面向外部 AI Coding Agent 的唯一正式执行接口）使用官方 MCP Python SDK 的
-# stdio 传输。SDK 缺席时 server 模块仍可导入，调用会返回结构化 not_available。
-mcp = ["mcp>=1.2"]
+# stdio 传输。代码使用 2.x 的顶层 mcp_types 与 Server(...) 回调接口，因此下限必须与
+# 实际验证过的版本一致；1.x 既没有这些 API，也无法通过导入检查。
+mcp = ["mcp>=2.3,<3"]
 # RDH 2.0 本地应用：FastAPI 服务 + WebSocket 推送（uvicorn 的 standard 额外包提供 ws 实现）。
 # python-multipart 供官方聊天界面的附件上传（multipart/form-data）使用。
 api = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9"]
@@ -68,6 +81,11 @@ dev = [
   "ruff>=0.6,<1.0",
   "mypy>=1.10,<2.0",
 ]
+# CI 安全门禁：依赖漏洞扫描 + 密钥扫描（本地可用同一组工具复现）。
+security = [
+  "pip-audit>=2.7,<3",
+  "detect-secrets>=1.5,<2",
+]
 
 [project.scripts]
 rdh = "researchdatahub.cli.main:app"
@@ -75,11 +93,12 @@ rdh-mcp = "researchdatahub.interfaces.mcp.server:main"
 rdh-api = "researchdatahub.api.app:main"
 
 [project.urls]
-Homepage = "https://github.com/Neiyako/ResearchDataHub"
+Homepage = "https://neiyako.github.io/ResearchDataHub/"
+Documentation = "https://neiyako.github.io/ResearchDataHub/docs/"
+FAQ = "https://neiyako.github.io/ResearchDataHub/docs/faq/"
 Repository = "https://github.com/Neiyako/ResearchDataHub"
 Issues = "https://github.com/Neiyako/ResearchDataHub/issues"
 Changelog = "https://github.com/Neiyako/ResearchDataHub/blob/main/CHANGELOG.md"
-Documentation = "https://github.com/Neiyako/ResearchDataHub/tree/main/docs"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/researchdatahub"]
@@ -156,8 +175,10 @@ testpaths = ["tests"]
 # 理由：默认套件必须可离线、可重复；把外网抖动算进 CI 红/绿会让"测试通过"失去意义。
 addopts = "-q --strict-markers --strict-config -m 'not network'"
 # 单个测试超过 5 分钟视为挂起：失败并打印堆栈，而不是无限等待。
+# 用 thread 而非 signal：signal 依赖 POSIX 的 SIGALRM，Windows 矩阵会在启动阶段
+# 直接 INTERNALERROR（见 CI 的 windows-latest）。
 timeout = 300
-timeout_method = "signal"
+timeout_method = "thread"
 markers = [
   "network: 需要外网的测试（默认不跑：pytest -m network）",
   "integration: 集成测试（真实 CLI 子进程）",
@@ -171,6 +192,8 @@ branch = true
 
 [tool.coverage.report]
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\."]
+# 当前离线套件实测 77%（branch coverage）；阈值留 2 个点余量，防止无声回退。
+fail_under = 75
 
 [tool.mypy]
 python_version = "3.12"

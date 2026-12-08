@@ -1,0 +1,11 @@
+2026-12-08 21:34:04,873 WARNING researchdatahub.interfaces.mcp.context: 部分数据源配置不可用（其它源照常工作）：cds
+2026-12-08 21:34:04,883 INFO researchdatahub.interfaces.mcp.server: rdh-mcp ready: tools=42 root=/tmp/rdh-mcp-proof-qdaM db=/private/tmp/rdh-mcp-proof-qdaM/manifest.db approval_key=/tmp/rdh-mcp-proof-qdaM/approval.key
+TOOLS_LIST_COUNT 42
+ALL_HAVE_ANNOTATIONS True
+search_datasets readOnly= True destructive= False idempotent= True openWorld= False
+estimate_acquisition readOnly= True destructive= False idempotent= False openWorld= True
+submit_acquisition readOnly= False destructive= True idempotent= True openWorld= True
+CALL search_datasets ok= True
+CALL get_task_status(missing) ok= False error= not_found
+CALL search_datasets(invalid args) ok= False error= invalid_arguments
+EXIT=0

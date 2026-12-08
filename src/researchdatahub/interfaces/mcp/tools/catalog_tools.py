@@ -122,8 +122,10 @@ def search_datasets(context: McpContext, arguments: Mapping[str, Any]) -> dict[s
         if needle and needle not in haystack:
             continue
         row_copy = dict(row)
-        row_copy["variables"] = _declared_variables(row_copy["dataset_id"])
-        if variables and not set(variables).issubset(set(row_copy["variables"])):
+        declared = _declared_variables(row_copy["dataset_id"])
+        row_copy["variables"] = declared
+        row_copy["variables_verified"] = bool(declared)
+        if variables and declared and not set(variables).issubset(set(declared)):
             continue
         matched.append(row_copy)
 
@@ -139,8 +141,8 @@ def search_datasets(context: McpContext, arguments: Mapping[str, Any]) -> dict[s
         payload["note"] = note
     if variables:
         payload["variables_note"] = (
-            "variable filtering uses variables declared in request metadata; the configuration "
-            "does not enumerate per-dataset variables"
+            "只有配置中显式声明了变量清单的数据集才会按 variables 过滤；"
+            "未声明时保留该数据集并标记 variables_verified=false（不猜测变量支持情况）"
         )
     return payload
 
@@ -206,7 +208,7 @@ def _capabilities_payload(adapter: SourceAdapter | None) -> dict[str, Any] | Non
 def compare_datasets(context: McpContext, arguments: Mapping[str, Any]) -> dict[str, Any]:
     """按维度比较多个逻辑数据集（配置层可比项）。"""
     args = coerce_arguments("compare_datasets", arguments, _names(COMPARE_DATASETS_SCHEMA))
-    dataset_ids = require_str_list(args, "dataset_ids")
+    dataset_ids = require_str_list(args, "dataset_ids", max_items=8)
     if len(dataset_ids) < 2:
         raise invalid_arguments(
             "dataset_ids must contain at least 2 dataset ids",

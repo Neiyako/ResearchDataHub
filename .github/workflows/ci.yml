@@ -49,7 +49,9 @@ jobs:
 
       - name: Offline test suite (network excluded)
         run: |
-          python -m pytest -o addopts="" -m "not network" -q --tb=short
+          # addopts 已包含 -m "not network" 与 strict 选项；不要用 -o addopts="" 覆盖，
+          # 否则严格标记/配置校验会被静默关闭。
+          python -m pytest -m "not network" -q --tb=short
         # 不做"失败自动重跑"：重跑会掩盖真实的不稳定测试。
         # 已知的偶发抖动（本地 HTTP 服务器的连接时序）应在测试自身等待就绪，而不是在 CI 里重试。
 
@@ -75,8 +77,10 @@ jobs:
 
       - name: Coverage
         run: |
-          python -m pytest -o addopts="" -m "not network" --tb=short \
+          python -m pytest -m "not network" --tb=short \
             --cov=researchdatahub --cov-report=term-missing --cov-report=xml
+          # 阈值由 pyproject.toml 的 [tool.coverage.report] fail_under 强制；
+          # 覆盖率不足时本步骤直接失败，不再产出“绿色但无门槛”的结果。
 
       - name: Upload coverage artifact
         uses: actions/upload-artifact@v4
@@ -84,3 +88,104 @@ jobs:
           name: coverage-xml
           path: coverage.xml
           if-no-files-found: ignore
+
+  mcp-contract:
+    name: MCP contract (schemas / annotations / static manifest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,mcp]"
+
+      - name: Validate tool contract
+        run: python scripts/validate_mcp_tools.py
+
+      - name: Static manifest is in sync
+        run: python scripts/export_mcp_tools.py --check
+
+      - name: MCP unit tests
+        run: python -m pytest tests/unit/test_mcp -q --tb=short
+
+  frontend:
+    name: Frontend (lint / typecheck / tests / build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tests
+        run: npm run test
+
+      # 只把 high/critical 当作阻断项；low/moderate 的残余风险记录在
+      # docs/security.md，不通过降级阈值或跳过扫描来“变绿”。
+      - name: Dependency audit (high/critical)
+        run: npm audit --audit-level=high
+
+      - name: Build
+        run: npm run build
+
+      - name: Built assets are committed
+        working-directory: .
+        run: |
+          if [ -n "$(git status --porcelain -- frontend/dist)" ]; then
+            git status --short -- frontend/dist
+            echo "frontend/dist is stale; run 'npm --prefix frontend run build' and commit the result" >&2
+            exit 1
+          fi
+
+  security:
+    name: Security (dependency audit / secret scan / negative tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,cds,sci,mcp,api,security]"
+
+      - name: Dependency vulnerability scan
+        run: pip-audit --skip-editable
+
+      - name: Secret scan (baseline allows known test sentinels)
+        run: detect-secrets-hook --baseline .secrets.baseline $(git ls-files)
+
+      - name: Security negative tests
+        run: |
+          python -m pytest -q --tb=short \
+            tests/unit/test_security \
+            tests/unit/test_mcp/test_output_path_safety.py \
+            tests/unit/test_api/test_quick_download_url_safety.py
+

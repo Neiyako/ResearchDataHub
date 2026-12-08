@@ -1,0 +1,1520 @@
+{
+  "schema_version": "1.0",
+  "server": "researchdatahub",
+  "tool_count": 42,
+  "tools": [
+    {
+      "name": "search_datasets",
+      "description": "按关键词/变量/Provider 搜索当前配置中**已声明**的逻辑数据集。只读，返回 provider、dataset_id、可访问路线与已实现状态；不访问远端。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "模糊关键词（匹配 Provider 名与逻辑数据集 ID）。省略表示不筛。"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "description": "要求包含的变量名列表（如 ['t', 'clwc']）。"
+          },
+          "provider": {
+            "type": "string",
+            "description": "Provider / 数据源 ID（如 'ncar'、'cds'）；省略时返回全部。"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "最多返回条数，默认 50。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "search_datasets",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "inspect_dataset",
+      "description": "查看单个逻辑数据集的详情：哪些 Provider 提供、可用访问路线、该 Provider 的适配器能力边界（verified/unverified）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "逻辑数据集 ID（Config 声明的 datasets）。"
+          },
+          "provider": {
+            "type": "string",
+            "description": "限定在该 Provider 内查询（可选）。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "dataset_id"
+        ]
+      },
+      "annotations": {
+        "title": "inspect_dataset",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "compare_datasets",
+      "description": "按指定维度比较 2–8 个逻辑数据集（变量/时间覆盖/空间范围/垂直层/Provider）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dataset_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "description": "标识符（字母数字开头，允许 . _ : -）。"
+            },
+            "minItems": 2,
+            "maxItems": 8,
+            "description": "要比较的 2–8 个逻辑数据集 ID。"
+          },
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "variables",
+                "temporal_coverage",
+                "spatial_extent",
+                "vertical_levels",
+                "providers",
+                "grid"
+              ]
+            },
+            "description": "比较维度；省略表示全部维度。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "dataset_ids"
+        ]
+      },
+      "annotations": {
+        "title": "compare_datasets",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_provider_capabilities",
+      "description": "列出数据源适配器的能力边界：可用路线、已验证/未验证能力、缺失依赖与缺失凭证**名称**（绝不返回凭证值）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Provider / 数据源 ID（如 'ncar'、'cds'）；省略时返回全部。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "get_provider_capabilities",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_environment_requirements",
+      "description": "查询某 Provider 的环境要求（Python 依赖/凭据引用/网络端点）。依赖 researchdatahub.environment 包；该包不可用时返回结构化 not_available。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "查询该 Provider 的环境要求（依赖/凭据/端点）。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "provider"
+        ]
+      },
+      "annotations": {
+        "title": "get_environment_requirements",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "check_environment",
+      "description": "**真实探测**当前机器是否满足某 Provider 的执行前提（依赖可导入/凭据存在/端点可达/磁盘充足）。会发起网络请求，但不下载数据。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "检查该 Provider 的运行时环境。"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "dependencies",
+                "credentials",
+                "network",
+                "disk"
+              ]
+            },
+            "description": "只跑指定检查项；省略表示全部。"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120,
+            "description": "网络/磁盘检查的单次超时（整数秒），默认 5 秒。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "provider"
+        ]
+      },
+      "annotations": {
+        "title": "check_environment",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "validate_environment",
+      "description": "判断某 Provider 现在能否真正执行采集：把 check_environment 的结果折叠成可用/不可用 + 阻断原因列表。不执行任何采集。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "校验该 Provider 是否满足执行前提。"
+          },
+          "require_network": {
+            "type": "boolean",
+            "description": "是否必须联网通过才算可用，默认 false。"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "dependencies",
+                "credentials",
+                "network",
+                "disk"
+              ]
+            },
+            "description": "只校验指定检查项；省略表示全部。"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120,
+            "description": "网络/磁盘检查的单次超时（整数秒），默认 5 秒。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "provider"
+        ]
+      },
+      "annotations": {
+        "title": "validate_environment",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "validate_request",
+      "description": "校验数据需求（支持分段格式与扁平 DatasetRequest 格式），返回规范化后的需求、警告与可满足性预判。不落库、不访问远端。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "需求对象，支持两种形态：分段格式（request/dataset/variables/temporal/spatial/vertical/...）或扁平 DatasetRequest 格式。"
+          },
+          "request_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "改为从 YAML 文件读取需求（与 request 二选一）。"
+          },
+          "units_catalog": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "变量 -> 单位 的权威映射（数据源快照）；未提供时不得猜测单位。"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "request"
+            ]
+          },
+          {
+            "required": [
+              "request_path"
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "title": "validate_request",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "estimate_acquisition",
+      "description": "估算采集规模：任务数、按源分布、按拆分粒度的明细、文件字节总量。只调用 planner 计算、不落库；但会触发数据源的 discover_assets，CDS 上这意味着提交并等待一个远端作业（不是纯本地只读操作）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "需求对象（同 validate_request 的两种格式）。"
+          },
+          "request_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "改为从 YAML 文件读取需求。"
+          },
+          "split_granularity": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "file",
+              "year",
+              "month",
+              "request"
+            ],
+            "description": "拆分粒度提示，默认 auto（由数据源能力决定）。"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "request"
+            ]
+          },
+          {
+            "required": [
+              "request_path"
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "title": "estimate_acquisition",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "create_execution_plan",
+      "description": "生成并**落库**执行计划（requests + plans + tasks 同库），返回 plan_id、任务清单与一次性 approval_token。没有令牌无法执行，这是设计上的两阶段确认。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "需求对象；本工具会把请求与计划一起写入 Manifest。"
+          },
+          "request_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "改为从 YAML 文件读取需求。"
+          },
+          "split_granularity": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "file",
+              "year",
+              "month",
+              "request"
+            ],
+            "description": "拆分粒度提示，默认 auto。"
+          },
+          "approval_ttl_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "审批令牌有效期（秒），默认 3600。"
+          },
+          "probe_size": {
+            "type": "boolean",
+            "description": "是否请求尺寸探测；默认 false，策略通常禁止（HEAD 与 GET 成本相当）。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "create_execution_plan",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_execution_plan",
+      "description": "按 plan_id 读取已落库的计划、任务状态与审批状态（SQLite 读取，跨会话可查）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "计划 ID（create_execution_plan 的返回值）。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plan_id"
+        ]
+      },
+      "annotations": {
+        "title": "get_execution_plan",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "submit_acquisition",
+      "description": "**执行**已审批的计划：校验 approval_token（HMAC 签名 + 计划指纹 + 未过期 + 未使用），通过后把任务推进到 QUEUED；带 max_workers 时同步执行。令牌无效时不做任何副作用。同一 plan 重复提交返回既有任务组，不重复入队、不再次派发。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "create_execution_plan 返回的计划 ID。"
+          },
+          "approval_token": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 4096,
+            "description": "create_execution_plan 返回的一次性审批令牌；缺失/不匹配/过期/已使用都会拒绝，且不产生任何副作用。"
+          },
+          "max_workers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8,
+            "description": "本次执行的并发 worker 数；省略时只入队不执行。"
+          },
+          "max_tasks": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "max_workers 生效时本次最多执行的任务数。"
+          },
+          "open_ui": {
+            "type": "boolean",
+            "default": false,
+            "description": "提交成功后确保本地 API 运行，并在浏览器打开 Vue 下载中心（/downloads）。桌面环境建议传 true；无桌面/CI 环境保持 false。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plan_id",
+          "approval_token"
+        ]
+      },
+      "annotations": {
+        "title": "submit_acquisition",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_task_status",
+      "description": "批量查询任务状态：状态、尝试次数、租约/心跳、最近事件、文件数与最新校验结论。全部从 SQLite 读取，不依赖服务进程内存。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "task_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "description": "标识符（字母数字开头，允许 . _ : -）。"
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "要查询的任务 ID 列表（状态从 SQLite 读取，跨会话可查）。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "task_ids"
+        ]
+      },
+      "annotations": {
+        "title": "get_task_status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "cancel_task",
+      "description": "取消任务（任意非终态 → CANCELLED，经状态机与乐观并发）。终态任务不会被改写，逐条返回 skipped 与原因。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "task_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "description": "标识符（字母数字开头，允许 . _ : -）。"
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "要取消的任务 ID 列表；已是终态的任务返回 skipped 并说明原因。"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "取消原因（写入审计事件）。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "task_ids"
+        ]
+      },
+      "annotations": {
+        "title": "cancel_task",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_workers",
+      "description": "列出分布式 worker 及其健康状态与能力。依赖 researchdatahub.network 包；该包不可用时返回结构化 not_available（不伪造 worker 列表）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "degraded",
+              "unhealthy",
+              "offline"
+            ],
+            "description": "按健康状态过滤（可选）。"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "默认 50。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "list_workers",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_route_status",
+      "description": "列出数据源可用的访问路线（https/s3/cds_api/...）及其可用性与不可用原因；probe=true 时对端点发起真实 HEAD 探测。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "只返回能为该数据集提供文件的路线（可选）。"
+          },
+          "probe": {
+            "type": "boolean",
+            "description": "是否对端点发起真实探测（HEAD 请求）。默认 false，仅做配置层推导。"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60,
+            "description": "probe=true 时的单端点超时（整数秒），默认 3 秒。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "get_route_status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "verify_dataset",
+      "description": "逐文件校验完整性：调用 IntegrityChecker 做字节/格式检查，并用交付清单核对大小与 SHA-256。**未验证（skipped/unknown）绝不标记为通过**。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "description": "文件系统路径（支持 ~ 展开，相对路径以状态根为基准）。"
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "要校验的文件路径列表；相对路径以状态根为基准，解析后必须位于状态根内。"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "用该请求的交付清单核对文件大小/SHA-256（可选）。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "paths"
+        ]
+      },
+      "annotations": {
+        "title": "verify_dataset",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_manifest",
+      "description": "返回交付清单（文件路径/大小/sha256/provider/worker/route/校验结论/manifest 路径）。可选写 JSON 到 output_path；目标已存在时返回 conflict，不覆盖。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "请求 ID（与 plan_id 二选一）。"
+          },
+          "plan_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "计划 ID（与 request_id 二选一）。"
+          },
+          "output_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "把交付清单写成 JSON 到这里；相对路径以状态根为基准，绝对路径必须位于状态根内。目标已存在时返回 conflict，不覆盖。"
+          },
+          "verify_checksums": {
+            "type": "boolean",
+            "description": "写文件/返回前逐文件重算 SHA-256 与清单核对，默认 false（只核对大小）。"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "request_id"
+            ]
+          },
+          {
+            "required": [
+              "plan_id"
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "title": "get_manifest",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "recall_workspace_memory",
+      "description": "检索本工作区历史经验：失败原因、规避方式与已完成任务的最优路径。开始任何多步任务前先调用；记忆是历史主张，套用前用当前工具结果复核。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "检索关键词（数据源、变量、错误码）；省略则返回最近记忆。"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "failure",
+              "success",
+              "best_path",
+              "warning"
+            ],
+            "description": "只看某一类记忆。"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "最多返回条数，默认 8。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "recall_workspace_memory",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "remember_workspace_memory",
+      "description": "记录本次任务的经验（成功/失败）供以后复用。任务结束后必须调用：失败写错误现象、原因与规避方式；成功写最短路径与验证证据。禁止写入凭据。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "failure",
+              "success",
+              "best_path",
+              "warning"
+            ],
+            "description": "记忆类型：失败 / 成功 / 最优路径 / 警告。"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "一句话结论（必填）。"
+          },
+          "details": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "可复用的细节、证据或规避步骤；不要写凭据。"
+          },
+          "task": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "任务或计划标识。"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "description": "检索标签，如数据源、变量、错误码。"
+          },
+          "plan_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "标识符（字母数字开头，允许 . _ : -）。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "summary"
+        ]
+      },
+      "annotations": {
+        "title": "remember_workspace_memory",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_agent_bootstrap",
+      "description": "**新连接 Agent 的第一个调用**：一次性返回版本、工具分组、Skills、Profile/Policy 摘要、环境就绪度与下一步动作。紧凑、只读，不返回数据库内容或凭据。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_agent_bootstrap",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_agent_manifest",
+      "description": "返回完整机器可读清单：工具分组与逻辑名、Skills、Profiles、Policies、环境、兼容矩阵与安全边界。比 Bootstrap 大，仅在需要时调用。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_agent_manifest",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_agent_instructions",
+      "description": "返回权威操作说明（compact/detailed）；内含实测硬规则与派发即停纪律。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "detailed"
+            ],
+            "description": "compact 约 40 行；detailed 用于执行下载或排障。默认 compact。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_agent_instructions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_agent_skills_list",
+      "description": "列出规范 Skill 的摘要（名称/版本/触发条件/依赖），不含正文。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_agent_skills_list",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_agent_skills_get",
+      "description": "按名称读取一个 Skill 的完整正文；名称不存在返回 not_found。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Skill 名称（rdh-core / rdh-research-intake / ...）。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "annotations": {
+        "title": "rdh_agent_skills_get",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_agent_environment",
+      "description": "返回实际运行环境：包版本/路径/安装形态、DB schema、数据源配置（只报凭证名称）、存储空间、DBAS 状态。不发起网络请求。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_agent_environment",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_agent_compatibility",
+      "description": "返回客户端/协议兼容矩阵；未做真实连接测试的项明确标记 NOT_VERIFIED。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_agent_compatibility",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_agent_health",
+      "description": "诊断 Agent 集成就绪度（包/DB/存储/Skills/Profile/Policy/源/DBAS），逐项 PASS/WARN/FAIL/NOT_RUN。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_agent_health",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_profile_search",
+      "description": "搜索可复用的 Scientific Profile（变量/区域/数据集），返回证据与匹配理由。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "自由文本关键词（变量名、区域名、产品族等）。"
+          },
+          "dataset_id": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "按逻辑数据集过滤。"
+          },
+          "variable": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "按变量名过滤。"
+          },
+          "region": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "按命名区域过滤。"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "返回上限，默认 20。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_profile_search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_profile_inspect",
+      "description": "读取 Profile 全文、版本历史与 stale 状态；不返回任何凭据。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "Profile ID。"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "省略时取最高版本。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "profile_id"
+        ]
+      },
+      "annotations": {
+        "title": "rdh_profile_inspect",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_profile_create",
+      "description": "创建 Profile 新版本（默认 draft，且 ACTIVE/VERIFIED 规则由模型强制）。创建不会自动把值标成已验证。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "结构化对象；字段由对应 service 的 pydantic 模型严格校验。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "profile"
+        ]
+      },
+      "annotations": {
+        "title": "rdh_profile_create",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_profile_update",
+      "description": "以新版本落库顶层字段补丁；expected_version 不一致时拒绝并发覆盖。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "要更新的 Profile ID。"
+          },
+          "changes": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "结构化对象；字段由对应 service 的 pydantic 模型严格校验。"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "乐观并发：当前最新版本；不一致时拒绝写入。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "profile_id",
+          "changes"
+        ]
+      },
+      "annotations": {
+        "title": "rdh_profile_update",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_profile_validate",
+      "description": "校验 Profile 与当前数据源/Policy 的一致性；返回 PASS/WARN/FAIL/UNKNOWN。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "要校验的 Profile ID。"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "省略时取最高版本。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "profile_id"
+        ]
+      },
+      "annotations": {
+        "title": "rdh_profile_validate",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_profile_version",
+      "description": "返回 Profile 的版本时间线。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "Profile ID。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "profile_id"
+        ]
+      },
+      "annotations": {
+        "title": "rdh_profile_version",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_research_resolve",
+      "description": "把自然语言/显式参数解析成结构化研究需求：复用 Profile 的变量、区域经纬度、分辨率与垂直层；缺失项进入 missing，不猜。**不落库、不下载**。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "显式指定 Profile；省略时按文本匹配。"
+          },
+          "profile_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "省略时取最高版本。"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "用户原始需求文本；只抽取年份/月份，不推断未给出的值。"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 64,
+            "description": "变量名列表。"
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "当前任务的显式指令（优先级最高），如 {\"temporal\": {\"years\": [2010]}}。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_research_resolve",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_research_validate",
+      "description": "校验解析结果：必填项、冲突与未验证项；不落库。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "显式指定 Profile；省略时按文本匹配。"
+          },
+          "profile_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "省略时取最高版本。"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "用户原始需求文本；只抽取年份/月份，不推断未给出的值。"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 64,
+            "description": "变量名列表。"
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "当前任务的显式指令（优先级最高），如 {\"temporal\": {\"years\": [2010]}}。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_research_validate",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_research_inspect",
+      "description": "查看解析结果与候选 Profile（同 resolve，附更完整的匹配信息）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "显式指定 Profile；省略时按文本匹配。"
+          },
+          "profile_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "省略时取最高版本。"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "用户原始需求文本；只抽取年份/月份，不推断未给出的值。"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 64,
+            "description": "变量名列表。"
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "当前任务的显式指令（优先级最高），如 {\"temporal\": {\"years\": [2010]}}。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_research_inspect",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_research_update",
+      "description": "用当前任务的显式 overrides 重新解析（无状态；不修改 Profile）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "显式指定 Profile。"
+          },
+          "profile_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Profile 版本；省略时取最高版本。"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "用户原始需求文本；用于抽取年份/月份与匹配 Profile。"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 64,
+            "description": "变量名列表。"
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "结构化对象；字段由对应 service 的 pydantic 模型严格校验。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "overrides"
+        ]
+      },
+      "annotations": {
+        "title": "rdh_research_update",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_policy_list",
+      "description": "列出有效 Policy（可按 source/dataset/scope 过滤）及其证据与版本指纹。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "按数据源过滤。"
+          },
+          "dataset": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "按数据集过滤。"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "global",
+              "source",
+              "dataset",
+              "dataset_version",
+              "project",
+              "storage_target",
+              "task_type"
+            ],
+            "description": "按作用域过滤。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_policy_list",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_policy_inspect",
+      "description": "读取单条 Policy 的硬约束、软建议与证据。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "policy_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "Policy ID。"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "省略时取最高版本。"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "policy_id"
+        ]
+      },
+      "annotations": {
+        "title": "rdh_policy_inspect",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_policy_evaluate",
+      "description": "对给定计划事实求值：窗口/并发/字段数/任务数/probe 的硬违规与软建议。只计算，不落库、不下载。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 8,
+            "description": "涉及的数据源 ID。"
+          },
+          "dataset_id": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "逻辑数据集 ID。"
+          },
+          "dataset_version": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "数据集版本/发布批次；未知时省略。"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 64,
+            "description": "变量名列表。"
+          },
+          "level_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "description": "垂直层数；用于估算单请求字段数。"
+          },
+          "total_window_hours": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "计划覆盖的总时间窗（小时）。"
+          },
+          "request_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "拆分后的请求数。"
+          },
+          "concurrency": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "请求的全局并发 worker 数。"
+          },
+          "per_source_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32,
+            "description": "单数据源并发上限。"
+          },
+          "split_granularity": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "拆分粒度（如 hour / 6h / day / year-variable）。"
+          },
+          "probe_size": {
+            "type": "boolean",
+            "description": "是否请求尺寸探测；默认 false。"
+          },
+          "active_counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "各数据源当前在途任务数。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_policy_evaluate",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rdh_plan_validate",
+      "description": "预检：加载需求 → 生成计划（不落库）→ 执行 Policy 校验，返回计划摘要与 violations。生成计划会触发 discover_assets（CDS 为远端作业）；违规时 create_execution_plan 会拒绝落库。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "需求对象（与 validate_request 相同）。"
+          },
+          "request_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "文件系统路径（支持 ~ 展开，相对路径以状态根为基准）。"
+          },
+          "split_granularity": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "file",
+              "year",
+              "month",
+              "request"
+            ],
+            "description": "拆分粒度；默认 auto。"
+          },
+          "probe_size": {
+            "type": "boolean",
+            "description": "是否请求尺寸探测（默认 false）；策略通常禁止。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "rdh_plan_validate",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

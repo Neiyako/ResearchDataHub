@@ -38,6 +38,7 @@ from typing import Any, ClassVar
 
 __all__ = [
     "ConfigError",
+    "CredentialError",
     "IntegrityError",
     "ManifestError",
     "MetadataError",
@@ -155,6 +156,17 @@ class SourceUnavailableError(SourceError):
     """数据源暂时不可用（服务维护、配额耗尽、认证失败）。"""
 
     default_code = "RDH_SOURCE_UNAVAILABLE"
+
+
+class CredentialError(SourceUnavailableError):
+    """凭据缺失/无效/被拒绝：**不可重试**（重试同一凭据不会变好）。
+
+    对外仍映射为 ``source_unavailable``，但 MCP 信封的 ``retryable`` 为 ``False``，
+    Agent 应去修正配置而不是原样重试。
+    """
+
+    default_code = "RDH_SOURCE_UNAVAILABLE"
+    retryable = False
 
 
 class MetadataError(SourceError):

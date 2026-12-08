@@ -48,9 +48,33 @@
    这是本地应用的固有限制，RDH 的防护目标是"浏览器侧不泄露 + 磁盘上不明文"。
 2. **自定义 Base URL**：用户填中转站时，请求会经过第三方。RDH 不做安全背书，
    只在高级设置里提示这一点。
-3. **数据源凭据仍走环境变量**：没有做界面录入与独立加密存储（见 `DATA_SOURCE_SETUP.md` 第 6 节）。
+3. **数据源凭据仍走环境变量**：没有做界面录入与独立加密存储；完整生命周期与
+   通道级脱敏矩阵见 [凭据](../configuration/credentials.md) 与本文第 7 节。
 4. **日志级别**：`--log-level debug` 下第三方库（如 httpx）可能打印请求元数据；
    默认 `info` 不打印请求头。
+
+## 7. 科研数据源凭据（B 类）生命周期
+
+| 变量 | 用途 | 存放 | 传递 | 进入日志/DB？ |
+| --- | --- | --- | --- | --- |
+| `CDSAPI_KEY` | CDS 个人访问令牌 | 操作系统环境；配置仅 `env:` 引用 | `cdsapi` 客户端请求头（TLS） | 否；日志过滤器与错误信封统一打码 |
+| `CDSE_TOKEN` | CDSE 预签发 Bearer | 同上 | `Authorization: Bearer`（仅 https） | 否 |
+| `CDSE_CLIENT_ID` / `CDSE_CLIENT_SECRET` | OAuth2 换 token | 同上 | 仅发往 token 端点；token 只存内存 | 否 |
+| `EARTHDATA_TOKEN` | EDL Bearer | 同上 | `Authorization: Bearer`（仅 https） | 否 |
+| `~/.netrc` | EDL 基本认证 | 用户主目录（由用户自行 `chmod 600`） | httpx 读取，不回显 | 否 |
+| GEE Service Account | Export 任务 | `env:` 引用的 JSON 字符串或文件 | SDK 内部；不进任务记录 | 否 |
+
+隔离规则：
+
+* 每个适配器只解析 `sources.yaml` 中**自己**的 `credentials` / `env:` 引用；
+* 没有进程级“当前凭据”单例，跨源读取在装配阶段即不可能；
+* 令牌不进入 URL；跨源重定向剥离 `Authorization`，https 降级直接拒绝；
+* `tools/list`、`get_environment_requirements`、`check_environment` 只暴露变量名与
+  是否存在，不暴露值、长度或前缀。
+
+`assets.origin_uri` 是唯一保留原始签名 URL 的位置（崩溃恢复/续传所需），数据库文件与
+WAL/SHM 权限为 `0600`；所有对外视图（MCP / REST / 前端 / 计划扩展 / 文件记录）都会
+再次 `redact_url`。这一残余面在 [凭据](../configuration/credentials.md) 中有说明。
 
 ## 6. 轮换与撤销
 

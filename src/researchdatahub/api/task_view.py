@@ -30,6 +30,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 from researchdatahub.api.context import AppContext
+from researchdatahub.core.redaction import redact_url
 
 __all__ = [
     "TERMINAL",
@@ -687,7 +688,7 @@ def view_detail(ctx: AppContext, view_id: str) -> dict[str, Any] | None:
             "size_bytes": int(row[7]),
             "source_id": str(row[8]),
             "access_route": str(row[9]),
-            "origin_uri": str(row[10]),
+            "origin_uri": redact_url(str(row[10])),
             "started_at": row[11],
             "finished_at": row[12],
             "archived": row[13] is not None,

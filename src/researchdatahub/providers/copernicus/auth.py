@@ -34,7 +34,7 @@ from typing import Final
 
 import httpx
 
-from researchdatahub.core.errors import SourceUnavailableError
+from researchdatahub.core.errors import CredentialError, SourceUnavailableError
 from researchdatahub.providers._http import build_client
 
 __all__ = [
@@ -42,6 +42,7 @@ __all__ = [
     "CDSE_TOKEN_ENDPOINT",
     "CLIENT_ID_ENV_VAR",
     "CLIENT_SECRET_ENV_VAR",
+    "STATIC_TOKEN_ENV_VAR",
     "CdseCredentials",
     "CdseTokenCache",
     "probe_credentials",
@@ -49,6 +50,8 @@ __all__ = [
 
 CLIENT_ID_ENV_VAR: Final[str] = "CDSE_CLIENT_ID"
 CLIENT_SECRET_ENV_VAR: Final[str] = "CDSE_CLIENT_SECRET"
+STATIC_TOKEN_ENV_VAR: Final[str] = "CDSE_TOKEN"
+"""预签发的个人访问令牌；设置后优先使用，不再走 client_credentials 换取。"""
 CDSE_REALM: Final[str] = "CDSE"
 CDSE_TOKEN_ENDPOINT: Final[str] = (
     "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
@@ -73,6 +76,7 @@ class CdseCredentials:
         if self.configured:
             return ()
         return (
+            f"env {STATIC_TOKEN_ENV_VAR} is not set",
             f"env {CLIENT_ID_ENV_VAR} is not set",
             f"env {CLIENT_SECRET_ENV_VAR} is not set",
         )
@@ -83,10 +87,12 @@ class CdseCredentials:
 
 
 def probe_credentials(environ: Mapping[str, str] | None = None) -> CdseCredentials:
-    """只检查 ``CDSE_CLIENT_ID`` / ``CDSE_CLIENT_SECRET`` 是否存在且非空（不读取内容）。"""
+    """检查预签发 token 或 client 凭证是否存在且非空（不读取内容）。"""
     env = os.environ if environ is None else environ
-    configured = bool(env.get(CLIENT_ID_ENV_VAR, "").strip()) and bool(
-        env.get(CLIENT_SECRET_ENV_VAR, "").strip()
+    static_token = bool(env.get(STATIC_TOKEN_ENV_VAR, "").strip())
+    configured = static_token or (
+        bool(env.get(CLIENT_ID_ENV_VAR, "").strip())
+        and bool(env.get(CLIENT_SECRET_ENV_VAR, "").strip())
     )
     return CdseCredentials(configured=configured)
 
@@ -140,6 +146,7 @@ class CdseTokenCache:
         env = os.environ if environ is None else environ
         self._client_id = env.get(CLIENT_ID_ENV_VAR, "").strip()
         self._client_secret = env.get(CLIENT_SECRET_ENV_VAR, "").strip()
+        self._static_token = env.get(STATIC_TOKEN_ENV_VAR, "").strip()
 
     # -- 不泄漏 ------------------------------------------------------------ #
     def __repr__(self) -> str:
@@ -152,14 +159,15 @@ class CdseTokenCache:
 
     @property
     def configured(self) -> bool:
-        """是否已配置客户端凭证。"""
-        return bool(self._client_id and self._client_secret)
+        """是否已配置预签发 token 或客户端凭证。"""
+        return bool(self._static_token or (self._client_id and self._client_secret))
 
     def close(self) -> None:
         """关闭自建 HTTP 客户端并清空内存 token。"""
         if self._http_client is not None and self._owns_http:
             self._http_client.close()
         self._token = None
+        self._static_token = ""
         self._expires_at = 0.0
 
     # -- token ------------------------------------------------------------- #
@@ -170,25 +178,31 @@ class CdseTokenCache:
             self._expires_at = 0.0
 
     def has_valid_token(self) -> bool:
-        """当前是否有未过期的缓存 token（**不返回 token 本身**）。"""
+        """当前是否有可用的 token（**不返回 token 本身**）。"""
+        if self._static_token:
+            return True
         with self._lock:
             return self._token is not None and self._clock() < self._expires_at
 
     def token(self, client: httpx.Client | None = None) -> str:
-        """返回可用 token：命中缓存则复用，否则向 token 端点换取。
+        """返回可用 token：静态 token 优先，其次缓存，最后向 token 端点换取。
 
         Raises
         ------
+        CredentialError
+            未配置任何凭据（不可重试）。
         SourceUnavailableError
-            未配置凭证，或 token 端点没有返回 ``access_token``。
+            token 端点暂时不可用，或没有返回 ``access_token``。
         """
+        if self._static_token:
+            return self._static_token
         # 先在锁内做快速命中判断，网络请求在锁外执行（避免持锁做 I/O）。
         with self._lock:
             if self._token is not None and self._clock() < self._expires_at:
                 return self._token
         if not self.configured:
-            raise SourceUnavailableError(
-                "CDSE client credentials are not configured",
+            raise CredentialError(
+                "CDSE credentials are not configured",
                 source_id="copernicus",
                 detail={"missing": list(CdseCredentials(False).missing())},
             )
@@ -224,8 +238,10 @@ class CdseTokenCache:
 
         Raises
         ------
+        CredentialError
+            端点以 400/401/403 拒绝凭证（不可重试）。
         SourceUnavailableError
-            HTTP 非 200，或响应不是 JSON 对象。
+            网络不可达、5xx 或响应形状不对（可能重试）。
         """
         try:
             response = client.post(
@@ -252,7 +268,12 @@ class CdseTokenCache:
                     error = str(body.get("error", ""))
             except ValueError:
                 error = ""
-            raise SourceUnavailableError(
+            error_type = (
+                CredentialError
+                if response.status_code in {400, 401, 403}
+                else SourceUnavailableError
+            )
+            raise error_type(
                 f"CDSE token request failed (HTTP {response.status_code})",
                 source_id="copernicus",
                 detail={"status": response.status_code, "oauth_error": error},

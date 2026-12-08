@@ -15,14 +15,17 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 import httpx
 
 from researchdatahub.core.models import AcquisitionTask, JsonValue
+from researchdatahub.core.net import is_loopback_host
 from researchdatahub.network.workers.base import FetchReport, WorkerExecution
 from researchdatahub.network.workers.models import (
     REMOTE_PROTOCOL_VERSION,
@@ -54,6 +57,8 @@ __all__ = [
 _DEFAULT_TIMEOUT: Final[float] = 10.0
 _DOWNLOAD_TIMEOUT: Final[float] = 300.0
 _STREAM_CHUNK: Final[int] = 1024 * 1024
+_MAX_JSON_RESPONSE_BYTES: Final[int] = 8 * 1024 * 1024
+_MAX_ARTIFACT_BYTES: Final[int] = 1024**4  # 1 TiB，未知大小的硬上限
 
 
 class RemoteUnavailableError(Exception):
@@ -112,6 +117,13 @@ class RemoteWorkerClient:
     ) -> None:
         self._worker_id = worker_id
         self._base_url = base_url.rstrip("/")
+        parts = urlsplit(self._base_url)
+        if parts.scheme not in {"http", "https"} or not parts.hostname:
+            raise ValueError(f"worker base_url must be an absolute http(s) URL: {base_url!r}")
+        if token is not None and parts.scheme != "https" and not is_loopback_host(parts.hostname):
+            raise ValueError(
+                "refusing to send a worker token over plaintext HTTP to a non-loopback host"
+            )
         self._token = token
         self._timeout = timeout_seconds
         self._connect_timeout = connect_timeout_seconds
@@ -292,8 +304,21 @@ class RemoteWorkerClient:
                 elif response.status_code not in (200, 206):
                     raise self._error_for(response.status_code, "file download failed")
                 mode = "ab" if offset else "wb"
+                size_limit = (
+                    expected_size if expected_size is not None else offset + _MAX_ARTIFACT_BYTES
+                )
+                received = offset
                 with partial.open(mode) as handle:
                     for chunk in response.iter_bytes(_STREAM_CHUNK):
+                        received += len(chunk)
+                        if received > size_limit:
+                            handle.close()
+                            partial.unlink(missing_ok=True)
+                            raise RemoteProtocolError(
+                                f"file download exceeded declared limit {size_limit} bytes",
+                                status=response.status_code,
+                                code="payload_too_large",
+                            )
                         handle.write(chunk)
         except httpx.HTTPError as exc:
             raise RemoteUnavailableError(
@@ -378,15 +403,7 @@ class RemoteWorkerClient:
 
     # -- 内部 -------------------------------------------------------------- #
     def _get_json(self, path: str) -> dict[str, JsonValue]:
-        try:
-            response = self._client.get(path, headers=self._headers())
-        except httpx.HTTPError as exc:
-            raise RemoteUnavailableError(
-                f"GET {path} failed: {type(exc).__name__}: {exc}", code="transport_error"
-            ) from exc
-        if response.status_code != 200:
-            raise self._error_for(response.status_code, f"GET {path} failed")
-        return _json_object(response)
+        return self._request_json("GET", path)
 
     def _post_json(
         self,
@@ -395,16 +412,36 @@ class RemoteWorkerClient:
         *,
         allow_status: tuple[int, ...] = (200, 201),
     ) -> dict[str, JsonValue]:
-        body = _payload(model)
+        return self._request_json(
+            "POST",
+            path,
+            json_body=_payload(model),
+            allow_status=allow_status,
+        )
+
+    def _request_json(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_body: Mapping[str, Any] | None = None,
+        allow_status: tuple[int, ...] = (200,),
+    ) -> dict[str, JsonValue]:
+        """发请求并**流式**读取有上限的 JSON；错误状态不解析正文。"""
         try:
-            response = self._client.post(path, json=body, headers=self._headers())
+            with self._client.stream(
+                method, path, json=json_body, headers=self._headers()
+            ) as response:
+                status = response.status_code
+                payload = _read_json_limited(response) if status in allow_status else {}
         except httpx.HTTPError as exc:
             raise RemoteUnavailableError(
-                f"POST {path} failed: {type(exc).__name__}: {exc}", code="transport_error"
+                f"{method} {path} failed: {type(exc).__name__}: {exc}",
+                code="transport_error",
             ) from exc
-        if response.status_code not in allow_status:
-            raise self._error_for(response.status_code, f"POST {path} failed")
-        return _json_object(response)
+        if status not in allow_status:
+            raise self._error_for(status, f"{method} {path} failed")
+        return payload
 
     def _error_for(self, status: int, message: str) -> Exception:
         """把 HTTP 状态码映射成客户端异常（可重试 vs 不可重试）。"""
@@ -426,11 +463,10 @@ class RemoteWorkerClient:
 def _payload(model: object) -> Mapping[str, Any] | None:
     """把请求体模型转成可 JSON 序列化的映射（``dict`` 直接透传）。
 
-    返回 ``None`` 的语义是"空请求体"（``POST /v1/tasks/{id}/cancel`` 不需要正文）。
+    ``POST`` 一律携带 ``application/json`` 正文（空操作发送 ``{}``），
+    因为 Worker 在路由前拒绝非 JSON 的 POST（浏览器边界）。
     """
     if isinstance(model, Mapping):
-        if not model:
-            return None
         return {str(key): value for key, value in model.items()}
     dump = getattr(model, "model_dump", None)
     if dump is None:  # pragma: no cover - 防御性分支
@@ -439,19 +475,40 @@ def _payload(model: object) -> Mapping[str, Any] | None:
     return payload
 
 
-def _json_object(response: httpx.Response) -> dict[str, JsonValue]:
+def _read_json_limited(response: httpx.Response) -> dict[str, JsonValue]:
+    """流式读取并解析响应体，超过 ``_MAX_JSON_RESPONSE_BYTES`` 立即失败。"""
+    declared = response.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > _MAX_JSON_RESPONSE_BYTES:
+        raise RemoteProtocolError(
+            f"response exceeds {_MAX_JSON_RESPONSE_BYTES} bytes",
+            status=response.status_code,
+            code="invalid_payload",
+        )
+    chunks: list[bytes] = []
+    total = 0
+    for chunk in response.iter_bytes(65_536):
+        total += len(chunk)
+        if total > _MAX_JSON_RESPONSE_BYTES:
+            raise RemoteProtocolError(
+                f"response exceeds {_MAX_JSON_RESPONSE_BYTES} bytes",
+                status=response.status_code,
+                code="invalid_payload",
+            )
+        chunks.append(chunk)
+    return _json_object(b"".join(chunks), status=response.status_code)
+
+
+def _json_object(body: bytes, *, status: int) -> dict[str, JsonValue]:
     """解析响应体为 JSON 对象；失败时抛 :class:`RemoteProtocolError`。"""
     try:
-        raw = response.json()
+        raw = json.loads(body)
     except ValueError as exc:
         raise RemoteProtocolError(
-            f"response is not JSON: {exc}", status=response.status_code, code="invalid_payload"
+            f"response is not JSON: {exc}", status=status, code="invalid_payload"
         ) from exc
     if not isinstance(raw, dict):
         raise RemoteProtocolError(
-            "response JSON is not an object",
-            status=response.status_code,
-            code="invalid_payload",
+            "response JSON is not an object", status=status, code="invalid_payload"
         )
     result: dict[str, JsonValue] = {}
     for key, value in raw.items():

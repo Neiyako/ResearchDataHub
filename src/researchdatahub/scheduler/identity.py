@@ -19,18 +19,26 @@ import socket
 
 __all__ = ["build_worker_id", "owner_is_alive", "owner_process_identity"]
 
-_HOST_UNSAFE = re.compile(r"[^A-Za-z0-9_.-]+")
+_HOST_UNSAFE = re.compile(r"[^A-Za-z0-9_]+")
 
 
 def _host_token() -> str:
+    # 主机名里不能出现 ``-``：owner 用 ``-`` 分隔字段，保留连字符会让
+    # ``owner_process_identity`` 的 rsplit 解析错位（例如 "my-host"）。
     host = socket.gethostname().split(".", 1)[0] or "localhost"
-    return _HOST_UNSAFE.sub("-", host)[:24]
+    return _HOST_UNSAFE.sub("_", host)[:24]
 
 
 def build_worker_id(prefix: str, index: int) -> str:
-    """生成可解析、可审计且不超过仓库 64 字符限制的 worker owner。"""
-    prefix_token = _HOST_UNSAFE.sub("-", prefix.strip() or "rdh-worker")[:20]
-    owner = f"{prefix_token}-{_host_token()}-{os.getpid()}-{index}"
+    """生成可解析、可审计且不超过仓库 64 字符限制的 worker owner。
+
+    截断只作用于前缀：host/pid/index 尾部必须完整，否则恢复流程无法解析
+    出进程身份，只能等 stale 超时。
+    """
+    tail = f"-{_host_token()}-{os.getpid()}-{index}"
+    prefix_token = _HOST_UNSAFE.sub("-", prefix.strip() or "rdh-worker")
+    room = max(1, 64 - len(tail))
+    owner = f"{prefix_token[:room]}{tail}"
     return owner[:64]
 
 

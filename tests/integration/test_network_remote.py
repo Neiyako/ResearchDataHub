@@ -142,6 +142,9 @@ class AgentProcess:
                 str(self.storage_root),
                 "--max-concurrent",
                 "2",
+                # 测试的数据源是本机回环上的文件服务器；agent 默认禁止私网出网，
+                # 这里为这条离线集成测试显式开启（生产默认仍然拒绝）。
+                "--allow-private-egress",
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,

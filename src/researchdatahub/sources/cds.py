@@ -54,6 +54,7 @@ import httpx
 
 from researchdatahub.config.models import SourceConfig
 from researchdatahub.core.errors import (
+    CredentialError,
     MetadataError,
     SourceError,
     SourceNotFoundError,
@@ -1052,11 +1053,13 @@ class CDSAdapter(SourceAdapter):
 
     @property
     def credentials(self) -> Mapping[str, str]:
-        """凭证映射（值来自配置 loader 展开后的结果；**日志/异常里只允许出现键名**）。"""
+        """凭证映射（明文只在内存中短暂存在；**日志/异常里只允许出现键名**）。"""
         if self._credentials is not None:
             return dict(self._credentials)
         if self._config is not None:
-            return dict(self._config.credentials)
+            return {
+                key: value.get_secret_value() for key, value in self._config.credentials.items()
+            }
         return {}
 
     @property
@@ -1352,7 +1355,7 @@ class CDSAdapter(SourceAdapter):
                 detail={"missing": ["cdsapi>=0.7.7", "ecmwf-datastores-client"]},
             )
         if not self.credentials_configured:
-            raise SourceUnavailableError(
+            raise CredentialError(
                 "CDS credentials are not configured; cannot submit a discovery request",
                 source_id=self.source_id,
                 detail={"missing": ["key"], "source": "sources.<id>.credentials.key"},
@@ -1469,6 +1472,11 @@ def cds_adapter_from_config(source_id: str, config: SourceConfig) -> CDSAdapter:
     return CDSAdapter(
         source_id=source_id,
         config=config,
-        api_root=config.endpoint or config.credentials.get("url"),
+        api_root=config.endpoint
+        or (
+            None
+            if config.credentials.get("url") is None
+            else config.credentials["url"].get_secret_value()
+        ),
         request_timeout_seconds=request_timeout,
     )

@@ -467,8 +467,17 @@ class OutputSpec(_Strict):
     @classmethod
     def _no_parent_escape(cls, value: str) -> str:
         text = value.strip()
+        if not text:
+            raise RequestContractError("output.path must not be empty")
         if "\x00" in text:
             raise RequestContractError("output.path must not contain NUL bytes")
+        if text.startswith(("/", "\\", "~")) or re.match(r"^[A-Za-z]:", text):
+            raise RequestContractError(
+                "output.path must be a relative path (no absolute paths, drive letters or ~)"
+            )
+        parts = [part for part in re.split(r"[\\/]+", text) if part not in ("", ".")]
+        if ".." in parts:
+            raise RequestContractError("output.path must not contain '..' segments")
         return text
 
 

@@ -106,6 +106,7 @@ class WorkerRegistry:
         heartbeat_timeout_s: float = DEFAULT_HEARTBEAT_TIMEOUT_SECONDS,
         offline_after_s: float = DEFAULT_OFFLINE_AFTER_SECONDS,
         degraded_after_failures: int = DEFAULT_DEGRADED_AFTER_FAILURES,
+        initialize: bool = True,
     ) -> None:
         if offline_after_s <= heartbeat_timeout_s:
             raise ValueError("offline_after_s must be greater than heartbeat_timeout_s")
@@ -116,7 +117,8 @@ class WorkerRegistry:
         self._heartbeat_timeout = float(heartbeat_timeout_s)
         self._offline_after = float(offline_after_s)
         self._degraded_after = int(degraded_after_failures)
-        self._store.initialize()
+        if initialize:
+            self._store.initialize()
 
     # -- 属性 -------------------------------------------------------------- #
     @property

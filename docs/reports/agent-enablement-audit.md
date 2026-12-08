@@ -79,7 +79,7 @@ git -C /Users/apple/Desktop/ResearchDataHub status --short | wc -l  # 37
 | MCP/Studio/Planner 回归 | `pytest tests/unit/test_mcp tests/unit/test_studio/test_plan_lifecycle.py tests/unit/test_planner -q` | 全部通过 |
 | Profile/Policy | `pytest tests/unit/test_profiles tests/unit/test_policy -q` | 12 passed |
 | 新增 MCP 端到端 | `pytest tests/unit/test_mcp/test_agent_enablement.py -q` | 6 passed |
-| Skills | `python scripts/check_skills_frontmatter.py --check-tools` | 8/8 PASS，40 tools |
+| Skills | `python scripts/check_skills_frontmatter.py --check-tools` | 8/8 PASS，42 tools |
 | ruff | 对新增/修改文件 | All checks passed |
 | mypy strict | 新增/修改 32 个源文件 | 0 errors |
 | 前端 | `npm run build` | vue-tsc + vite 成功 |
@@ -110,7 +110,7 @@ git -C /Users/apple/Desktop/ResearchDataHub status --short | wc -l  # 37
 | Canonical Skills + 安装同步 | PASS（8 个；脚本已更新） |
 | Profile Registry + 初始科学 Profile | PASS（内置 ERA5 云水，draft） |
 | Policy Registry + Engine | PASS（5 条内置，用户覆盖，Core 强制） |
-| 高层 MCP 工具 | PASS（40 个） |
+| 高层 MCP 工具 | PASS（42 个） |
 | CLI / REST 兼容 | PASS |
 | 任务交接 | PASS（handoff 字段 + `rdh-task-handoff` Skill） |
 | GUI | PASS（System 页构建并浏览器验证） |

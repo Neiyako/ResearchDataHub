@@ -9,6 +9,7 @@ URI 解析、ETag/multipart 判定、ClientError 分类、head_object 响应解�
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from tests.unit.test_transfer.helpers import make_http_asset, make_task_for
 
 from researchdatahub.config.models import S3TransferConfig, TransferConfig
 from researchdatahub.core.errors import PermanentTransportError, RetryableTransportError
+from researchdatahub.core.models import SourceAsset
 from researchdatahub.transfer import (
     S3TransportAdapter,
     TransferErrorCode,
@@ -27,6 +29,7 @@ from researchdatahub.transfer import (
     metadata_from_head,
     parse_s3_uri,
 )
+from researchdatahub.transfer.base import ResumeProbe
 
 SINGLE_PART_ETAG = '"' + "a" * 32 + '"'
 MULTIPART_ETAG = '"' + "b" * 32 + '-3"'
@@ -233,3 +236,187 @@ def test_s3_botocore_errors_are_translated(adapter: S3TransportAdapter) -> None:
     assert throttled.detail["error_code"] == str(TransferErrorCode.S3_THROTTLED)
     assert throttled.detail["condition"] == "http_429"
     assert adapter._translate_exception(ValueError("not a botocore error")) is None
+
+
+# --------------------------------------------------------------------------- #
+# 续传条件与校验器（fake client：不发网络请求，只验证协议参数与响应判定）
+# --------------------------------------------------------------------------- #
+class _FakeBody:
+    """``StreamingBody`` 的最小替身。"""
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+        self.closed = False
+
+    def iter_chunks(self, chunk_size: int = 1024) -> Iterator[bytes]:
+        for offset in range(0, len(self._data), chunk_size):
+            yield self._data[offset : offset + chunk_size]
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _FakeClient:
+    """按顺序返回预设响应（或抛预设异常）的 boto3 客户端替身。"""
+
+    def __init__(self, *results: object) -> None:
+        self.calls: list[dict[str, object]] = []
+        self._results = list(results)
+        self.closed = False
+
+    def get_object(self, **kwargs: object) -> Mapping[str, object]:
+        self.calls.append(dict(kwargs))
+        result = self._results.pop(0)
+        if isinstance(result, BaseException):
+            raise result
+        assert isinstance(result, Mapping)
+        return result
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _s3_adapter(client: _FakeClient) -> S3TransportAdapter:
+    instance = S3TransportAdapter(
+        config=TransferConfig(s3=S3TransferConfig(region_name="us-east-1", anonymous=True)),
+        retry=None,
+    )
+    instance._client = client  # type: ignore[assignment]
+    return instance
+
+
+def _s3_asset() -> SourceAsset:
+    from tests.conftest import make_asset, make_source_metadata
+
+    return make_asset(
+        metadata=make_source_metadata(origin_uri="s3://bucket/key.nc", access_route="s3")
+    )
+
+
+def _probe(**overrides: object) -> ResumeProbe:
+    payload: dict[str, object] = {
+        "origin_uri": "s3://bucket/key.nc",
+        "transport_id": "s3",
+        "accepts_ranges": True,
+        "content_length": 1000,
+        "etag": '"v1"',
+    }
+    payload.update(overrides)
+    return ResumeProbe.model_validate(payload)
+
+
+def test_s3_resume_sends_if_match_and_accepts_matching_etag() -> None:
+    body = _FakeBody(b"x" * 900)
+    client = _FakeClient(
+        {
+            "Body": body,
+            "ContentRange": "bytes 100-999/1000",
+            "ETag": '"v1"',
+            "ResponseMetadata": {"HTTPStatusCode": 206},
+        }
+    )
+    adapter = _s3_adapter(client)
+    try:
+        with adapter._open_stream(
+            _s3_asset(), offset=100, expected_total=1000, cancel_event=None, probe=_probe()
+        ) as stream:
+            assert stream.resumed is True
+            assert stream.start_offset == 100
+            assert stream.expected_total_size == 1000
+            assert stream.resume_rejection_reason is None
+            assert b"".join(stream.chunks) == b"x" * 900
+        assert len(client.calls) == 1
+        call = client.calls[0]
+        assert call["Range"] == "bytes=100-"
+        assert call["IfMatch"] == '"v1"'
+    finally:
+        adapter.close()
+
+
+def test_s3_resume_etag_change_degrades_to_full_get() -> None:
+    ranged_body = _FakeBody(b"x" * 900)
+    full_body = _FakeBody(b"y" * 1000)
+    client = _FakeClient(
+        {
+            "Body": ranged_body,
+            "ContentRange": "bytes 100-999/1000",
+            "ETag": '"v2"',
+            "ResponseMetadata": {"HTTPStatusCode": 206},
+        },
+        {
+            "Body": full_body,
+            "ContentLength": 1000,
+            "ETag": '"v2"',
+            "ResponseMetadata": {"HTTPStatusCode": 200},
+        },
+    )
+    adapter = _s3_adapter(client)
+    try:
+        with adapter._open_stream(
+            _s3_asset(), offset=100, expected_total=1000, cancel_event=None, probe=_probe()
+        ) as stream:
+            assert stream.resumed is False
+            assert stream.start_offset == 0
+            assert stream.resume_rejection_reason == "validator_changed"
+            assert stream.expected_total_size == 1000
+            assert b"".join(stream.chunks) == b"y" * 1000
+        assert ranged_body.closed is True
+        assert len(client.calls) == 2
+        assert client.calls[0]["IfMatch"] == '"v1"'
+        assert "Range" not in client.calls[1]
+        assert "IfMatch" not in client.calls[1]
+    finally:
+        adapter.close()
+
+
+def test_s3_resume_precondition_failed_degrades_to_full_get() -> None:
+    full_body = _FakeBody(b"z" * 1000)
+    client = _FakeClient(
+        make_client_error("PreconditionFailed", 412),
+        {
+            "Body": full_body,
+            "ContentLength": 1000,
+            "ETag": '"v2"',
+            "ResponseMetadata": {"HTTPStatusCode": 200},
+        },
+    )
+    adapter = _s3_adapter(client)
+    try:
+        with adapter._open_stream(
+            _s3_asset(), offset=100, expected_total=1000, cancel_event=None, probe=_probe()
+        ) as stream:
+            assert stream.resumed is False
+            assert stream.start_offset == 0
+            assert stream.resume_rejection_reason == "validator_changed"
+            assert b"".join(stream.chunks) == b"z" * 1000
+        assert len(client.calls) == 2
+        assert client.calls[0]["IfMatch"] == '"v1"'
+        assert "Range" not in client.calls[1]
+    finally:
+        adapter.close()
+
+
+def test_s3_resume_without_etag_uses_if_unmodified_since() -> None:
+    modified = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
+    client = _FakeClient(
+        {
+            "Body": _FakeBody(b"x" * 900),
+            "ContentRange": "bytes 100-999/1000",
+            "ETag": None,
+            "ResponseMetadata": {"HTTPStatusCode": 206},
+        }
+    )
+    adapter = _s3_adapter(client)
+    try:
+        with adapter._open_stream(
+            _s3_asset(),
+            offset=100,
+            expected_total=1000,
+            cancel_event=None,
+            probe=_probe(etag=None, last_modified=modified),
+        ) as stream:
+            assert stream.resumed is True
+        assert client.calls[0]["IfUnmodifiedSince"] == modified
+        assert "IfMatch" not in client.calls[0]
+    finally:
+        adapter.close()

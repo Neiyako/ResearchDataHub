@@ -1,0 +1,12 @@
+PASS skills/data-acquisition/SKILL.md
+PASS skills/data-discovery/SKILL.md
+PASS skills/data-validation/SKILL.md
+PASS skills/environment-setup/SKILL.md
+PASS skills/rdh-core/SKILL.md
+PASS skills/rdh-dbas-integration/SKILL.md
+PASS skills/rdh-research-intake/SKILL.md
+PASS skills/rdh-task-handoff/SKILL.md
+
+tool-name check: 42 tools known in MCP catalog
+summary: 8/8 skill(s) passed
+EXIT=0

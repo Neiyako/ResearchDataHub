@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -40,17 +40,18 @@ from researchdatahub.core.errors import (
     StateTransitionError,
     StorageError,
 )
+from researchdatahub.core.integrity_expectations import checks_for, expected_metadata_for
 from researchdatahub.core.models import (
     AcquisitionTask,
     Checksum,
     FileRecord,
-    IntegrityCheckKind,
     IntegrityReport,
     SourceAsset,
     TransferResult,
     TransferStatus,
 )
 from researchdatahub.core.ports import IntegrityChecker, ManifestRepository
+from researchdatahub.core.redaction import redact_url
 from researchdatahub.core.state import TaskState, lease_expired, transition
 from researchdatahub.scheduler.backoff import BackoffPolicy
 from researchdatahub.scheduler.models import (
@@ -299,14 +300,14 @@ class TaskExecutor:
             checksum=checksum,
             now=now,
         )
-        kinds = self._checks_for(repo, verifying)
+        kinds = checks_for(self._config.integrity.default_checks, repo, verifying)
         self._notify("validation_started", verifying)
         try:
             report = self._integrity.check(
                 record,
                 task=verifying,
                 kinds=list(kinds),
-                expected_metadata=self._expected_metadata_for(repo, verifying),
+                expected_metadata=expected_metadata_for(repo, verifying),
             )
         except IntegrityError as exc:
             return self._finish_quarantine(
@@ -360,7 +361,7 @@ class TaskExecutor:
             dataset_id=asset.dataset_id,
             source_id=asset.source_id,
             access_route=asset.access_route,
-            origin_uri=asset.origin_uri,
+            origin_uri=redact_url(asset.origin_uri),
             local_path=str(path),
             size_bytes=size_bytes,
             checksum=checksum,
@@ -691,83 +692,6 @@ class TaskExecutor:
         )
 
     # -- 工具 ------------------------------------------------------------ #
-    def _expected_metadata_for(
-        self, repo: ManifestRepository, task: AcquisitionTask
-    ) -> Mapping[str, object] | None:
-        """从已登记的需求契约里取出**当前资产**的科学期望值。
-
-        科学检查（``variable_present`` / ``time_coverage``）需要"用户请求了什么"作为对照。
-        但请求级变量集合不能直接套到每个资产上：NCAR NCSS 每个任务只生成一个原生变量，
-        用整个请求的变量集合去要求单变量文件必然误判（issue #11）。
-
-        因此优先级是：
-
-        1. 资产扩展显式声明的变量（``rda.variable_names`` / ``*.variables`` 等）→ 只校验
-           当前资产承诺交付的变量；
-        2. 资产没有声明时才退回请求级变量集合（行为与旧版一致）。
-
-        原生变量名通过 ``rdh.provider_native`` 与资产扩展（``rda.variable``）桥接；
-        ``integrity`` 层再做大小写不敏感匹配，避免 ``CIWC`` vs ``ciwc`` 的假失败。
-        """
-        try:
-            request = repo.get_request(task.request_id)
-        except ManifestError:
-            return None
-        metadata = request.metadata
-        declared = _declared_asset_variables(task.asset.metadata.extensions)
-        variables = [spec.name for spec in metadata.variables]
-        expected_variables = list(declared) if declared else variables
-        expected: dict[str, object] = {
-            "variables": expected_variables,
-            "temporal_coverage": {
-                "start": metadata.temporal_coverage.start.isoformat(),
-                "end": metadata.temporal_coverage.end.isoformat(),
-            },
-        }
-        aliases: dict[str, set[str]] = {}
-        # 语义变量名 → 平台原生变量名（请求契约的 ``rdh.provider_native`` 槽位）。
-        native = metadata.extensions.get("rdh.provider_native")
-        if isinstance(native, Mapping):
-            for semantic, mapping in native.items():
-                if isinstance(mapping, Mapping):
-                    values = {str(value) for value in mapping.values() if str(value)}
-                    if values:
-                        aliases.setdefault(str(semantic), set()).update(values)
-        # 资产生成器自己知道的原生名（NCAR NCSS：``rda.variable`` 是平台参数名）。
-        asset_native = _asset_native_names(task.asset.metadata.extensions)
-        if asset_native:
-            for name in expected_variables:
-                aliases.setdefault(str(name), set()).update(asset_native)
-        if aliases:
-            expected["native_names"] = {
-                name: sorted(values) for name, values in aliases.items() if values
-            }
-        return expected
-
-    def _checks_for(self, repo: ManifestRepository, task: AcquisitionTask) -> tuple[str, ...]:
-        """请求声明的校验链；请求未登记时退回 ``integrity.default_checks``。
-
-        没有期望值的检查不应被请求：首轮没有远端 checksum/大小却执行对应检查，
-        只会得到“文件和自己比”的假 PASSED（见 issue #22）。
-        """
-        try:
-            request = repo.get_request(task.request_id)
-        except ManifestError:
-            kinds = [kind.value for kind in self._config.integrity.default_checks]
-        else:
-            checks: Sequence[IntegrityCheckKind] = request.checks
-            kinds = (
-                [kind.value for kind in checks]
-                if checks
-                else [kind.value for kind in self._config.integrity.default_checks]
-            )
-        asset = task.asset
-        if asset.checksum is None:
-            kinds = [kind for kind in kinds if kind != IntegrityCheckKind.CHECKSUM_MATCH.value]
-        if asset.size_bytes <= 0:
-            kinds = [kind for kind in kinds if kind != IntegrityCheckKind.SIZE_MATCH.value]
-        return tuple(kinds)
-
     def _ensure_lease(
         self,
         repo: ManifestRepository,
@@ -856,33 +780,6 @@ class TaskExecutor:
 
     def _now(self) -> datetime:
         return self._clock()
-
-
-_VARIABLE_DECLARATION_SUFFIXES = (".variables", ".variable_names", ".variable_coverage")
-
-
-def _declared_asset_variables(extensions: Mapping[str, Any]) -> tuple[str, ...]:
-    """读取资产扩展里"本文件包含哪些变量"的显式声明（没有则返回空）。"""
-    declared: list[str] = []
-    for key, value in extensions.items():
-        if not isinstance(key, str) or not key.endswith(_VARIABLE_DECLARATION_SUFFIXES):
-            continue
-        if not isinstance(value, list):
-            continue
-        for item in value:
-            if isinstance(item, str) and item.strip() and item.strip() not in declared:
-                declared.append(item.strip())
-    return tuple(declared)
-
-
-def _asset_native_names(extensions: Mapping[str, Any]) -> set[str]:
-    """资产自带的平台原生变量名（例如 NCAR NCSS 的 ``rda.variable``）。"""
-    names: set[str] = set()
-    for key in ("rda.variable", "rda.variable_native", "variable.native"):
-        value = extensions.get(key)
-        if isinstance(value, str) and value.strip():
-            names.add(value.strip())
-    return names
 
 
 def _utc_now() -> datetime:

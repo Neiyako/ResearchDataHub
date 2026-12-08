@@ -262,12 +262,18 @@ def probe_directory(path: str, required_bytes: int = 0) -> dict[str, object]:
 
 
 def _write_probe(directory: Path) -> bool:
-    probe = directory / f".rdh-write-probe-{os.getpid()}"
     try:
-        probe.write_bytes(b"rdh")
+        descriptor, name = tempfile.mkstemp(dir=directory, prefix=".rdh-write-probe-")
+    except OSError:
+        return False
+    probe = Path(name)
+    try:
+        os.write(descriptor, b"rdh")
+        os.fsync(descriptor)
     except OSError:
         return False
     finally:
+        os.close(descriptor)
         with contextlib.suppress(OSError):
             probe.unlink(missing_ok=True)
     return True

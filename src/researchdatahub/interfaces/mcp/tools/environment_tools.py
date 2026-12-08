@@ -31,7 +31,7 @@ from researchdatahub.interfaces.mcp.capabilities import (
     to_json_value,
 )
 from researchdatahub.interfaces.mcp.context import McpContext
-from researchdatahub.interfaces.mcp.errors import NotAvailableError
+from researchdatahub.interfaces.mcp.errors import NotAvailableError, invalid_arguments
 from researchdatahub.interfaces.mcp.schemas import (
     CHECK_ENVIRONMENT_SCHEMA,
     GET_ENVIRONMENT_REQUIREMENTS_SCHEMA,
@@ -72,7 +72,13 @@ def get_environment_requirements(
     requirements: Any = None
     get_requirements = getattr(module, "get_requirements", None)
     if callable(get_requirements):
-        requirements = get_requirements(provider)
+        try:
+            requirements = get_requirements(provider)
+        except KeyError as exc:
+            raise invalid_arguments(
+                f"unknown provider {provider!r}",
+                detail={"field": "provider", "received": provider},
+            ) from exc
     guide: Any = None
     get_guide = getattr(module, "get_environment_requirements", None)
     if callable(get_guide):

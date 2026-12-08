@@ -32,6 +32,7 @@ from researchdatahub.interfaces.mcp.errors import ApprovalInvalidError
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX 权限位测试")
 def test_key_is_created_with_0600_permissions(tmp_path: Path) -> None:
     key_path = tmp_path / "state" / "approval.key"
     ApprovalKey(key_path)
@@ -49,6 +50,7 @@ def test_key_is_stable_across_instances(tmp_path: Path) -> None:
     assert second.verify_signature(token, plan_id="p1", fingerprint="fp") == 10
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX 权限位测试")
 def test_loose_permissions_are_tightened(tmp_path: Path) -> None:
     key_path = tmp_path / "approval.key"
     ApprovalKey(key_path)

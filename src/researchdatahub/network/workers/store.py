@@ -144,15 +144,37 @@ def utc_iso(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat()
 
 
-def connect_workers_db(path: Path, *, timeout_seconds: float = 5.0) -> sqlite3.Connection:
+def connect_workers_db(
+    path: Path, *, timeout_seconds: float = 5.0, read_only: bool = False
+) -> sqlite3.Connection:
     """为**当前线程**打开一条已配置好的控制面库连接（父目录自动创建）。
 
-    Raises
-    ------
-    WorkerStoreError
-        目录无法创建、无法打开文件，或 ``journal_mode`` 不是 WAL。
+    ``read_only=True`` 时用 SQLite URI 的 ``mode=ro`` 打开：不建目录、不建库、不跑
+    WAL/迁移等写操作，供 ``list_workers`` 这类声明为只读的工具使用。
     """
     target = Path(path)
+    if read_only:
+        if not target.is_file():
+            raise WorkerStoreError(
+                f"workers database does not exist: {target}",
+                detail={"path": str(target), "reason": "missing"},
+            )
+        try:
+            connection = sqlite3.connect(
+                f"{target.resolve().as_uri()}?mode=ro",
+                uri=True,
+                timeout=timeout_seconds,
+                isolation_level=None,
+                check_same_thread=True,
+            )
+        except sqlite3.Error as exc:
+            raise WorkerStoreError(
+                f"cannot open workers database read-only {target}",
+                detail={"path": str(target), "reason": str(exc)},
+            ) from exc
+        connection.row_factory = sqlite3.Row
+        connection.execute(f"PRAGMA busy_timeout = {int(timeout_seconds * 1000)}")
+        return connection
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
@@ -202,8 +224,9 @@ class WorkerStore:
         SQLite 文件路径（必须是具体文件，不允许 ``:memory:``：进程重启后必须能恢复）。
     """
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, *, read_only: bool = False) -> None:
         self._db_path = Path(db_path)
+        self._read_only = read_only
         self._write_lock = threading.Lock()
 
     # -- 属性 -------------------------------------------------------------- #
@@ -212,9 +235,19 @@ class WorkerStore:
         """数据库文件路径。"""
         return self._db_path
 
+    @property
+    def read_only(self) -> bool:
+        """是否为只读句柄（只读句柄拒绝任何写事务）。"""
+        return self._read_only
+
     # -- 迁移 -------------------------------------------------------------- #
     def initialize(self) -> int:
         """创建/升级 schema（幂等），返回迁移后的版本号。"""
+        if self._read_only:
+            raise WorkerStoreError(
+                "cannot initialize a read-only workers database handle",
+                detail={"path": str(self._db_path)},
+            )
         with self._write_connection() as connection:
             applied = 0
             for version, description, statements in _MIGRATIONS:
@@ -255,6 +288,11 @@ class WorkerStore:
     @contextmanager
     def write(self) -> Iterator[sqlite3.Connection]:
         """在 ``BEGIN IMMEDIATE`` 写事务内执行操作；异常回滚后原样抛出。"""
+        if self._read_only:
+            raise WorkerStoreError(
+                "cannot write through a read-only workers database handle",
+                detail={"path": str(self._db_path)},
+            )
         connection = connect_workers_db(self._db_path)
         try:
             self._begin(connection)
@@ -275,7 +313,7 @@ class WorkerStore:
 
     def read(self, operation: Callable[[sqlite3.Connection], T]) -> T:
         """用一条短连接执行只读操作（连接用完即关，不跨线程复用）。"""
-        connection = connect_workers_db(self._db_path)
+        connection = connect_workers_db(self._db_path, read_only=self._read_only)
         try:
             return operation(connection)
         finally:

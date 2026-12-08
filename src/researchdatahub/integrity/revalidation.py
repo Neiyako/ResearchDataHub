@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from researchdatahub.core.errors import RdhError
+from researchdatahub.core.integrity_expectations import expected_metadata_for
 from researchdatahub.core.models import (
     AcquisitionTask,
     Checksum,
@@ -240,9 +241,17 @@ def revalidate_request(
             continue
         seen.add(request_id)
         checks = _checks_for(repo, request_id)
-        expected_metadata = _expected_metadata(repo, request_id)
+        fallback_metadata = _expected_metadata(repo, request_id)
         for record in repo.list_file_records(request_id=request_id):
             now = now_fn()
+            try:
+                task = repo.load_task(record.task_id)
+            except RdhError:
+                task = None
+            # 资产级期望值优先：单变量 NCSS 文件不能拿整个请求的变量集合去比对。
+            expected_metadata = (
+                expected_metadata_for(repo, task) if task is not None else fallback_metadata
+            )
             path = Path(record.local_path)
             if not path.is_file():
                 report = _report_from_check(

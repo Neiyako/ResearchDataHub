@@ -20,7 +20,9 @@ Provider 层只需要"发请求 → 拿 JSON → 映射错误"，并且必须**�
 
 from __future__ import annotations
 
+import json
 import logging
+import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -51,6 +53,12 @@ DEFAULT_PROVIDER_TIMEOUT_SECONDS: Final[float] = 60.0
 
 USER_AGENT: Final[str] = "researchdatahub-providers/0.1"
 """所有 Provider 请求共用的 User-Agent（不含任何凭证信息）。"""
+
+MAX_JSON_RESPONSE_BYTES: Final[int] = 8 * 1024 * 1024
+"""成功响应的 JSON 上限。目录响应远小于此；超过说明端点异常或被篡改。"""
+
+MAX_ERROR_BODY_BYTES: Final[int] = 4096
+"""错误响应只读取其中一小段用于诊断，避免被超大错误页拖垮内存。"""
 
 
 def utcnow() -> datetime:
@@ -130,7 +138,17 @@ def request_json(
         远端返回 429/5xx，或发生连接/超时错误。
     """
     try:
-        response = client.request(method, url, params=dict(params or {}), json=json_body)
+        with client.stream(method, url, params=dict(params or {}), json=json_body) as response:
+            status = response.status_code
+            retry_after_raw = response.headers.get("retry-after")
+            limit = MAX_ERROR_BODY_BYTES if status >= 300 else MAX_JSON_RESPONSE_BYTES
+            body = _read_limited(
+                response,
+                limit=limit,
+                deadline=_total_deadline(client),
+                provider=provider,
+                url=url,
+            )
     except httpx.TimeoutException as exc:
         raise RetryableTransportError(
             f"{provider} metadata request timed out",
@@ -144,18 +162,17 @@ def request_json(
             detail={"url": url, "method": method, "error": type(exc).__name__},
         ) from exc
 
-    status = response.status_code
     if status == 404:
         raise SourceNotFoundError(
             f"{provider} returned 404 for the requested resource",
             source_id=provider,
-            detail={"url": url, "status": status, "body": _body_excerpt(response)},
+            detail={"url": url, "status": status, "body": _body_excerpt(body)},
         )
     if status in (400, 422):
         raise MetadataError(
             f"{provider} rejected the request shape (HTTP {status})",
             source_id=provider,
-            detail={"url": url, "status": status, "body": _body_excerpt(response)},
+            detail={"url": url, "status": status, "body": _body_excerpt(body)},
         )
     if status in (401, 403):
         raise SourceUnavailableError(
@@ -168,21 +185,21 @@ def request_json(
             f"{provider} is unavailable temporarily (HTTP {status})",
             source_id=provider,
             detail={"url": url, "status": status},
-            retry_after_seconds=_retry_after(response),
+            retry_after_seconds=_retry_after_value(retry_after_raw),
         )
     if status >= 300:
         raise MetadataError(
             f"{provider} returned an unexpected HTTP status {status}",
             source_id=provider,
-            detail={"url": url, "status": status, "body": _body_excerpt(response)},
+            detail={"url": url, "status": status, "body": _body_excerpt(body)},
         )
     try:
-        return response.json()
+        return json.loads(body)
     except ValueError as exc:
         raise MetadataError(
             f"{provider} returned a non-JSON body",
             source_id=provider,
-            detail={"url": url, "status": status, "body": _body_excerpt(response)},
+            detail={"url": url, "status": status, "body": _body_excerpt(body)},
         ) from exc
 
 
@@ -197,9 +214,48 @@ def get_json(
     return request_json(client, url=url, params=params, method="GET", provider=provider)
 
 
-def _retry_after(response: httpx.Response) -> float | None:
+def _total_deadline(client: httpx.Client) -> float:
+    """一次 JSON 请求的总读取预算（起点为调用时刻），按客户端 read 超时估算。"""
+    read = getattr(client.timeout, "read", None)
+    budget = (
+        float(read)
+        if isinstance(read, (int, float)) and read > 0
+        else DEFAULT_PROVIDER_TIMEOUT_SECONDS
+    )
+    return time.monotonic() + budget
+
+
+def _read_limited(
+    response: httpx.Response,
+    *,
+    limit: int,
+    deadline: float,
+    provider: str,
+    url: str,
+) -> bytes:
+    """流式读取响应体；超过字节上限或总预算立即失败（不把整个响应读进内存）。"""
+    chunks: list[bytes] = []
+    total = 0
+    for chunk in response.iter_bytes(65_536):
+        total += len(chunk)
+        if total > limit:
+            raise MetadataError(
+                f"{provider} response exceeded {limit} bytes",
+                source_id=provider,
+                detail={"url": url, "limit_bytes": limit},
+            )
+        if time.monotonic() > deadline:
+            raise RetryableTransportError(
+                f"{provider} response exceeded its total deadline",
+                source_id=provider,
+                detail={"url": url, "condition": "timeout"},
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _retry_after_value(raw: str | None) -> float | None:
     """解析 ``Retry-After`` 头（秒数形式）；无法解析返回 ``None``。"""
-    raw = response.headers.get("retry-after")
     if raw is None:
         return None
     try:
@@ -208,7 +264,6 @@ def _retry_after(response: httpx.Response) -> float | None:
         return None
 
 
-def _body_excerpt(response: httpx.Response, *, limit: int = 512) -> str:
+def _body_excerpt(body: bytes, *, limit: int = 512) -> str:
     """响应体摘录（用于错误诊断；**不含请求头**，因此不会泄漏凭证）。"""
-    text = response.text
-    return text[:limit]
+    return body[:limit].decode("utf-8", errors="replace")

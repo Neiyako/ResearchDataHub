@@ -115,7 +115,17 @@ class WorkspaceMemoryStore:
         text = _clean(summary)
         if not text:
             raise ValueError("memory summary must not be empty")
-        signature = _signature(normalized_kind, task, text)
+        normalized_details = _clean(details)
+        normalized_tags = tuple(_clean(str(tag))[:64] for tag in tags if str(tag).strip())
+        signature = _signature(
+            normalized_kind,
+            task,
+            text,
+            details=normalized_details,
+            tags=normalized_tags,
+            plan_id=plan_id,
+            request_id=request_id,
+        )
         existing = self._read_entries()
         if any(item.signature == signature for item in existing):
             return next(item for item in existing if item.signature == signature)
@@ -124,8 +134,8 @@ class WorkspaceMemoryStore:
             kind=normalized_kind,
             task=_clean(task)[:200],
             summary=text,
-            details=_clean(details),
-            tags=tuple(_clean(str(tag))[:64] for tag in tags if str(tag).strip()),
+            details=normalized_details,
+            tags=normalized_tags,
             plan_id=plan_id,
             request_id=request_id,
             signature=signature,
@@ -309,8 +319,27 @@ def _clean(value: object) -> str:
     return text if len(text) <= _MAX_TEXT else text[:_MAX_TEXT] + "…"
 
 
-def _signature(kind: str, task: str, summary: str) -> str:
-    payload = f"{kind}\x1f{task.strip().casefold()}\x1f{summary.strip().casefold()}"
+def _signature(
+    kind: str,
+    task: str,
+    summary: str,
+    *,
+    details: str = "",
+    tags: Iterable[str] = (),
+    plan_id: str | None = None,
+    request_id: str | None = None,
+) -> str:
+    payload = "\x1f".join(
+        (
+            kind,
+            task.strip().casefold(),
+            summary.strip().casefold(),
+            details.strip().casefold(),
+            "\x1e".join(str(tag).strip().casefold() for tag in tags),
+            (plan_id or "").strip(),
+            (request_id or "").strip(),
+        )
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 

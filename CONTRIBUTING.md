@@ -16,10 +16,16 @@ Windows 激活命令：`.\.venv\Scripts\Activate.ps1`。
 ruff check src tests
 ruff format --check src tests
 mypy src
-python -m pytest -o addopts="" -m "not network"
+python -m pytest -m "not network" -q --tb=short
+python -m pytest -m "not network" --cov=researchdatahub --cov-report=term-missing  # 门槛 75%
+python scripts/validate_mcp_tools.py
+python scripts/export_mcp_tools.py --check
+cd frontend && npm run lint && npm run typecheck && npm run test && npm run build
 ```
 
-外网用例标记为 `network`，默认不跑。
+外网用例标记为 `network`，默认不跑。改动安全边界（SSRF、路径、凭据、重定向）时必须同时补
+负向测试，命令见 `.github/workflows/ci.yml` 的 `security` job；具体清单与残余风险见
+[凭据](docs/configuration/credentials.md) 与 [凭据安全模型](docs/security/CREDENTIAL_SECURITY.md)。
 
 ## 约定
 

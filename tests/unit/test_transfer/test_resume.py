@@ -140,6 +140,8 @@ def test_interrupted_transfer_resumes_from_partial_offset(
     phase2 = server.requests_for(path)[before:]
     ranged_gets = [r.range_header for r in phase2 if r.method == "GET"]
     assert ranged_gets == [f"bytes={len(partial)}-"]
+    ranged = next(r for r in phase2 if r.method == "GET" and r.range_header)
+    assert ranged.if_range_header == '"v1"'  # 续传请求必须条件化，防止拼接混合版本
     adapter.close()
 
 
@@ -238,6 +240,68 @@ def test_last_modified_change_without_etag_forces_full_redownload(
     assert destination.read_bytes() == new_body
     phase2 = server.requests_for(path)[before:]
     assert all(r.range_header is None for r in phase2 if r.method == "GET")
+    adapter.close()
+
+
+def test_etag_change_between_probe_and_get_forces_full_redownload(
+    server: TransferTestServer, tmp_path: Path
+) -> None:
+    """HEAD 之后对象被替换：206 带回新 ETag，必须拒绝拼接旧 ``.part``。"""
+    path = "/race-etag.bin"
+    server.add(
+        path,
+        Resource(body=BODY, etag='"v1"', last_modified=OLD_DATE, etag_on_range='"v2"'),
+    )
+    asset = _asset(server, path)
+    destination = tmp_path / "payload.bin"
+    _seed_partial(asset, destination, part_bytes=BODY[:60000])
+
+    adapter = make_http_adapter()
+    result = adapter.transfer(asset, destination, task=make_task_for(asset))  # type: ignore[arg-type]
+
+    assert result.status is TransferStatus.SUCCEEDED
+    assert result.resumed is False
+    assert destination.read_bytes() == BODY
+    gets = [r for r in server.requests_for(path) if r.method == "GET"]
+    assert [r.range_header for r in gets] == ["bytes=60000-", None]
+    assert gets[0].if_range_header == '"v1"'
+    assert gets[1].if_range_header is None
+    adapter.close()
+
+
+def test_last_modified_change_between_probe_and_get_forces_full_redownload(
+    server: TransferTestServer, tmp_path: Path
+) -> None:
+    """无 ETag 时以 Last-Modified 作为 If-Range；206 时间戳变化同样拒绝续传。"""
+    path = "/race-lm.bin"
+    server.add(
+        path,
+        Resource(
+            body=BODY,
+            etag=None,
+            last_modified=OLD_DATE,
+            last_modified_on_range=NEW_DATE,
+        ),
+    )
+    asset = make_http_asset(server.url(path), size_bytes=len(BODY))
+    destination = tmp_path / "payload.bin"
+    _seed_partial(
+        asset,
+        destination,
+        part_bytes=BODY[:60000],
+        etag=None,
+        last_modified=datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC),
+    )
+
+    adapter = make_http_adapter()
+    result = adapter.transfer(asset, destination, task=make_task_for(asset))
+
+    assert result.status is TransferStatus.SUCCEEDED
+    assert result.resumed is False
+    assert destination.read_bytes() == BODY
+    gets = [r for r in server.requests_for(path) if r.method == "GET"]
+    assert [r.range_header for r in gets] == ["bytes=60000-", None]
+    assert gets[0].if_range_header == OLD_DATE
     adapter.close()
 
 

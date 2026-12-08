@@ -10,6 +10,7 @@ from typing import Any
 
 from researchdatahub.agent.workspace_memory import MEMORY_KINDS, WorkspaceMemoryStore
 from researchdatahub.interfaces.mcp.context import McpContext
+from researchdatahub.interfaces.mcp.errors import invalid_arguments
 from researchdatahub.interfaces.mcp.schemas import (
     RECALL_WORKSPACE_MEMORY_SCHEMA,
     REMEMBER_WORKSPACE_MEMORY_SCHEMA,
@@ -36,7 +37,10 @@ def recall_workspace_memory(context: McpContext, arguments: Mapping[str, Any]) -
     query = optional_str(args, "query", max_length=256)
     kind = optional_str(args, "kind", max_length=32)
     if kind is not None and kind not in MEMORY_KINDS:
-        raise ValueError(f"kind must be one of {MEMORY_KINDS}")
+        raise invalid_arguments(
+            f"kind must be one of {MEMORY_KINDS}",
+            detail={"field": "kind", "received": kind},
+        )
     limit = optional_int(args, "limit", default=8, minimum=1, maximum=20)
     store = WorkspaceMemoryStore(context.storage_root)
     entries = store.recall(query, kind=kind, limit=limit or 8)
@@ -55,7 +59,10 @@ def remember_workspace_memory(context: McpContext, arguments: Mapping[str, Any])
     )
     kind = require_str(args, "kind")
     if kind not in MEMORY_KINDS:
-        raise ValueError(f"kind must be one of {MEMORY_KINDS}")
+        raise invalid_arguments(
+            f"kind must be one of {MEMORY_KINDS}",
+            detail={"field": "kind", "received": kind},
+        )
     summary = require_str(args, "summary")
     details = optional_str(args, "details", default="", max_length=4000) or ""
     task = optional_str(args, "task", default="", max_length=200) or ""

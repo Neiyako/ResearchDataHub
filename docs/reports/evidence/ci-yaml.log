@@ -1,0 +1,2 @@
+jobs: ['quality', 'coverage', 'mcp-contract', 'frontend', 'security']
+EXIT=0

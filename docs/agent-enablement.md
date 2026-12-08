@@ -11,7 +11,7 @@
 | Skills Registry（8 个规范 Skill） | **PASS** | `scripts/check_skills_frontmatter.py --check-tools` → 8/8，42 tools |
 | Profile Registry（含 ERA5 云水内置示例） | **PASS** | `tests/unit/test_profiles`、`tests/unit/test_policy` |
 | Policy Engine（硬约束在 Core 强制） | **PASS** | MCP create/submit、Studio validate/confirm/job、CLI plan/task |
-| 高层 MCP 工具（18 → 40） | **PASS** | `tools/list` 40，handler 集合一致 |
+| 高层 MCP 工具（18 → 42） | **PASS** | `tools/list` 42，handler 集合一致 |
 | CLI / REST 共用 service | **PASS** | `rdh agent/profile/policy`；`/api/agent|profiles|policies|research` |
 | GUI（Agent 集成页） | **PASS** | `npm run build` 成功；浏览器实测无 console 错误 |
 | DBAS 登记 | **PARTIAL** | 复用既有 `integrations/`；Skill 与 API 已就绪；真实 DBAS 导入 **NOT_RUN** |

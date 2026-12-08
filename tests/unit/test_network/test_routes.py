@@ -480,3 +480,30 @@ def test_route_status_reports_workers_and_measurements(
     assert entry["stats"]["samples"] == 0  # type: ignore[index]
     clock.advance(600)
     assert route_manager.status()["routes"][0]["worker_status"] == "offline"  # type: ignore[index]
+
+
+def test_try_acquire_is_atomic_under_concurrency(route_manager: RouteManager) -> None:
+    """select 与分派之间的并发窗口不能把 route.max_concurrent 突破。"""
+    import threading
+
+    winners: list[bool] = []
+    lock = threading.Lock()
+    barrier = threading.Barrier(16)
+
+    def attempt() -> None:
+        barrier.wait()
+        acquired = route_manager.try_acquire("route-race", 5)
+        with lock:
+            winners.append(acquired)
+
+    threads = [threading.Thread(target=attempt) for _ in range(16)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=5.0)
+    assert sum(winners) == 5
+    assert route_manager.in_flight["route-race"] == 5
+    for _ in range(5):
+        route_manager.release("route-race")
+    assert "route-race" not in route_manager.in_flight
+    assert route_manager.try_acquire("route-race", 5) is True

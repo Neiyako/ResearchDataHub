@@ -76,7 +76,12 @@ _PROVIDER_ID: Final[Schema] = {
 }
 
 
-def _object(properties: dict[str, Schema], *, required: list[str] | None = None) -> Schema:
+def _object(
+    properties: dict[str, Schema],
+    *,
+    required: list[str] | None = None,
+    one_of: list[dict[str, object]] | None = None,
+) -> Schema:
     schema: Schema = {
         "type": "object",
         "properties": properties,
@@ -84,6 +89,8 @@ def _object(properties: dict[str, Schema], *, required: list[str] | None = None)
     }
     if required:
         schema["required"] = list(required)
+    if one_of:
+        schema["oneOf"] = one_of
     return schema
 
 
@@ -170,10 +177,10 @@ CHECK_ENVIRONMENT_SCHEMA: Final[Schema] = _object(
             "description": "只跑指定检查项；省略表示全部。",
         },
         "timeout_seconds": {
-            "type": "number",
-            "minimum": 0.1,
+            "type": "integer",
+            "minimum": 1,
             "maximum": 120,
-            "description": "网络/磁盘检查的单次超时，默认 5 秒。",
+            "description": "网络/磁盘检查的单次超时（整数秒），默认 5 秒。",
         },
     },
     required=["provider"],
@@ -192,10 +199,10 @@ VALIDATE_ENVIRONMENT_SCHEMA: Final[Schema] = _object(
             "description": "只校验指定检查项；省略表示全部。",
         },
         "timeout_seconds": {
-            "type": "number",
-            "minimum": 0.1,
+            "type": "integer",
+            "minimum": 1,
             "maximum": 120,
-            "description": "网络/磁盘检查的单次超时，默认 5 秒。",
+            "description": "网络/磁盘检查的单次超时（整数秒），默认 5 秒。",
         },
     },
     required=["provider"],
@@ -241,10 +248,10 @@ GET_ROUTE_STATUS_SCHEMA: Final[Schema] = _object(
             "description": "是否对端点发起真实探测（HEAD 请求）。默认 false，仅做配置层推导。",
         },
         "timeout_seconds": {
-            "type": "number",
-            "minimum": 0.1,
+            "type": "integer",
+            "minimum": 1,
             "maximum": 60,
-            "description": "probe=true 时的单端点超时，默认 3 秒。",
+            "description": "probe=true 时的单端点超时（整数秒），默认 3 秒。",
         },
     }
 )
@@ -256,7 +263,7 @@ VERIFY_DATASET_SCHEMA: Final[Schema] = _object(
             "items": _PATH,
             "minItems": 1,
             "maxItems": 200,
-            "description": "要校验的文件路径列表。",
+            "description": "要校验的文件路径列表；相对路径以状态根为基准，解析后必须位于状态根内。",
         },
         "request_id": {
             **_IDENTIFIER,
@@ -272,13 +279,17 @@ GET_MANIFEST_SCHEMA: Final[Schema] = _object(
         "plan_id": {**_IDENTIFIER, "description": "计划 ID（与 request_id 二选一）。"},
         "output_path": {
             **_PATH,
-            "description": "把交付清单写成 JSON 到这里；目标已存在时返回 conflict，不覆盖。",
+            "description": (
+                "把交付清单写成 JSON 到这里；相对路径以状态根为基准，"
+                "绝对路径必须位于状态根内。目标已存在时返回 conflict，不覆盖。"
+            ),
         },
         "verify_checksums": {
             "type": "boolean",
             "description": "写文件/返回前逐文件重算 SHA-256 与清单核对，默认 false（只核对大小）。",
         },
-    }
+    },
+    one_of=[{"required": ["request_id"]}, {"required": ["plan_id"]}],
 )
 
 # --------------------------------------------------------------------------- #
@@ -300,7 +311,8 @@ VALIDATE_REQUEST_SCHEMA: Final[Schema] = _object(
             "additionalProperties": {"type": "string"},
             "description": "变量 -> 单位 的权威映射（数据源快照）；未提供时不得猜测单位。",
         },
-    }
+    },
+    one_of=[{"required": ["request"]}, {"required": ["request_path"]}],
 )
 
 ESTIMATE_ACQUISITION_SCHEMA: Final[Schema] = _object(
@@ -316,7 +328,8 @@ ESTIMATE_ACQUISITION_SCHEMA: Final[Schema] = _object(
             "enum": ["auto", "file", "year", "month", "request"],
             "description": "拆分粒度提示，默认 auto（由数据源能力决定）。",
         },
-    }
+    },
+    one_of=[{"required": ["request"]}, {"required": ["request_path"]}],
 )
 
 # --------------------------------------------------------------------------- #

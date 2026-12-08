@@ -305,6 +305,35 @@ def test_tool_schemas_are_closed_objects(env: IntegrationEnv) -> None:
     assert set(by_name["submit_acquisition"]["required"]) == {"plan_id", "approval_token"}
 
 
+def test_tool_annotations_are_exposed_over_protocol(env: IntegrationEnv) -> None:
+    """注解必须真的出现在 ``tools/list`` 响应里（Unit 断言字典不算协议证据）。"""
+
+    async def scenario(session: object) -> dict[str, dict[str, object]]:
+        tools = await session.list_tools()  # type: ignore[attr-defined]
+        return {
+            tool.name: tool.annotations.model_dump(by_alias=True)
+            for tool in tools.tools
+            if tool.annotations is not None
+        }
+
+    payload = call_sync(env, scenario)
+    assert isinstance(payload, dict)
+    assert set(payload) == set(EXPECTED_TOOLS), "every tool must expose annotations"
+    for name, hints in payload.items():
+        for key in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
+            assert isinstance(hints[key], bool), f"{name}.{key} must be a real boolean"
+    assert payload["search_datasets"]["openWorldHint"] is False
+    assert payload["submit_acquisition"]["openWorldHint"] is True
+    assert payload["submit_acquisition"]["destructiveHint"] is True
+    assert payload["cancel_task"]["destructiveHint"] is True
+    assert payload["create_execution_plan"]["idempotentHint"] is False
+    # 估算不写本地状态（readOnly），但会触发远端 discover_assets（openWorld），
+    # 且重复调用会重复提交远端检索（idempotent=False）。
+    assert payload["estimate_acquisition"]["readOnlyHint"] is True
+    assert payload["estimate_acquisition"]["openWorldHint"] is True
+    assert payload["estimate_acquisition"]["idempotentHint"] is False
+
+
 def test_full_approval_chain(env: IntegrationEnv) -> None:
     """``create_execution_plan`` → 无 token 被拒 → 有 token 通过 → ``get_task_status``。
 

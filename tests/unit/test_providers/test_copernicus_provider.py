@@ -344,10 +344,35 @@ def test_parse_odata_attributes_is_property_schema_not_variables():
 # 认证：token 只在内存、错误形状真实
 # --------------------------------------------------------------------------- #
 def test_probe_credentials_reports_missing_by_default():
-    """未设置 ``CDSE_CLIENT_ID``/``CDSE_CLIENT_SECRET`` 时报告未配置（本机真实状态）。"""
+    """未设置任何凭据变量时报告未配置（本机真实状态）。"""
     credentials = probe_credentials(environ={})
     assert credentials.configured is False
-    assert len(credentials.missing()) == 2
+    assert len(credentials.missing()) == 3
+
+
+def test_probe_credentials_accepts_static_token():
+    """``CDSE_TOKEN`` 是受支持的预签发令牌来源，优先级高于 client_credentials。"""
+    credentials = probe_credentials(environ={"CDSE_TOKEN": "personal-token"})
+    assert credentials.configured is True
+    assert credentials.missing() == ()
+
+
+def test_static_token_is_used_without_network(httpserver):
+    """设置 ``CDSE_TOKEN`` 后不再请求 token 端点，且 token 不出现在 repr。"""
+    cache = CdseTokenCache(
+        token_endpoint=f"{httpserver.url}/identity/token",
+        http_client=make_client(httpserver.url),
+        environ={"CDSE_TOKEN": "static-personal-token"},
+    )
+    try:
+        assert cache.token() == "static-personal-token"
+        assert cache.token() == "static-personal-token"
+        assert cache.has_valid_token() is True
+        assert httpserver.requests_to("/identity/token") == ()
+        assert "static-personal-token" not in repr(cache)
+        assert "static-personal-token" not in str(cache)
+    finally:
+        cache.close()
 
 
 def test_probe_credentials_detects_presence_without_exposing_values():
@@ -362,11 +387,12 @@ def test_probe_credentials_detects_presence_without_exposing_values():
 
 
 def test_token_cache_raises_when_not_configured():
-    """未配置凭证时取 token → ``SourceUnavailableError``（不返回空字符串冒充 token）。"""
+    """未配置凭证时取 token → ``CredentialError``（不可重试，不返回空字符串冒充 token）。"""
     cache = CdseTokenCache(environ={})
     try:
-        with pytest.raises(SourceUnavailableError, match="not configured"):
+        with pytest.raises(SourceUnavailableError, match="not configured") as excinfo:
             cache.token()
+        assert excinfo.value.retryable is False
     finally:
         cache.close()
 
@@ -441,6 +467,7 @@ def test_token_endpoint_401_maps_to_source_unavailable(httpserver):
             cache.token()
         assert excinfo.value.detail["status"] == 401
         assert excinfo.value.detail["oauth_error"] == "invalid_client"
+        assert excinfo.value.retryable is False
     finally:
         cache.close()
 

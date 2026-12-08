@@ -89,13 +89,19 @@ def evaluate(context: McpContext, arguments: Mapping[str, Any]) -> dict[str, Any
             "active_counts must map source id to a non-negative integer",
             detail={"field": "active_counts"},
         )
+    window_hours = _number(args, "total_window_hours")
+    if window_hours is not None and window_hours <= 0:
+        raise invalid_arguments(
+            "argument 'total_window_hours' must be > 0",
+            detail={"field": "total_window_hours", "minimum_exclusive": 0},
+        )
     facts = PlanFacts(
         source_ids=optional_str_list(args, "source_ids") or (),
         dataset_id=optional_str(args, "dataset_id"),
         dataset_version=optional_str(args, "dataset_version"),
         variables=optional_str_list(args, "variables") or (),
         level_count=optional_int(args, "level_count", minimum=1, maximum=512),
-        total_window_hours=_number(args, "total_window_hours"),
+        total_window_hours=window_hours,
         request_count=optional_int(args, "request_count", minimum=0, maximum=1_000_000),
         concurrency=optional_int(args, "concurrency", minimum=1, maximum=64),
         per_source_limit=optional_int(args, "per_source_limit", minimum=1, maximum=32),

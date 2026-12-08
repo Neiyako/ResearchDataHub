@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ResearchDataHub（RDH）— 可复现的科研数据采集框架</title>
+  <meta name="description" content="开源 Python CLI 与 MCP Server，面向气候与地球科学：在 ERA5、NCAR、NASA Earthdata 等多源之间发现与规划，支持断点续传、完整性校验与可审计交付清单。">
+  <meta name="keywords" content="ERA5 下载, 科研数据, 气候数据, 地球科学, 数据采集, MCP Server, Python CLI, Copernicus CDS, NCAR RDA, NASA Earthdata, NetCDF 校验, 数据溯源, 可复现研究">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="ResearchDataHub contributors">
+  <link rel="canonical" href="https://neiyako.github.io/ResearchDataHub/zh/">
+  <link rel="alternate" hreflang="en" href="https://neiyako.github.io/ResearchDataHub/">
+  <link rel="alternate" hreflang="zh-CN" href="https://neiyako.github.io/ResearchDataHub/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://neiyako.github.io/ResearchDataHub/">
+  <link rel="sitemap" type="application/xml" href="https://neiyako.github.io/ResearchDataHub/sitemap.xml">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ResearchDataHub">
+  <meta property="og:title" content="ResearchDataHub（RDH）— 可复现的科研数据采集框架">
+  <meta property="og:description" content="开源 Python CLI + MCP Server：多源发现、断点续传、NetCDF 完整性校验与可审计交付。AI 规划，RDH 执行，人来确认。">
+  <meta property="og:url" content="https://neiyako.github.io/ResearchDataHub/zh/">
+  <meta property="og:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ResearchDataHub — 可复现的科研数据采集">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ResearchDataHub（RDH）— 可复现的科研数据采集框架">
+  <meta name="twitter:description" content="开源 Python CLI + MCP Server：多源发现、断点续传、完整性校验与可审计交付。">
+  <meta name="twitter:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "ResearchDataHub",
+    "alternateName": "RDH",
+    "inLanguage": "zh-CN",
+    "applicationCategory": "UtilitiesApplication",
+    "applicationSubCategory": "科研数据采集",
+    "operatingSystem": "Linux, macOS, Windows",
+    "programmingLanguage": "Python",
+    "description": "面向气候与地球科学的开源科研数据采集框架：在 Copernicus CDS、NSF NCAR GDEX/RDA、NASA Earthdata 等多源之间发现与规划，支持断点续传、完整性校验与可审计交付清单。",
+    "url": "https://neiyako.github.io/ResearchDataHub/zh/",
+    "codeRepository": "https://github.com/Neiyako/ResearchDataHub",
+    "downloadUrl": "https://github.com/Neiyako/ResearchDataHub",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" },
+    "author": {
+      "@type": "Organization",
+      "name": "ResearchDataHub contributors",
+      "url": "https://github.com/Neiyako/ResearchDataHub"
+    },
+    "sameAs": ["https://github.com/Neiyako/ResearchDataHub"]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+
+  <header class="site-header">
+    <nav class="nav wrap" aria-label="主导航">
+      <a class="brand" href="../">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+        </span>
+        ResearchDataHub <small>RDH</small>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">menu</button>
+      <div class="nav-links" id="nav-links">
+        <a href="#problem">解决什么问题</a>
+        <a href="#how">工作流程</a>
+        <a href="#sources">数据源</a>
+        <a href="#agents">AI 接入</a>
+        <a href="../docs/">文档</a>
+        <a class="lang" href="../" hreflang="en" lang="en">EN</a>
+        <a href="https://github.com/Neiyako/ResearchDataHub">GitHub ↗</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow">开源 · Python 3.12+ · MIT</p>
+          <h1 id="hero-title">让科研数据获取变得<span class="accent">可复现、可验证</span>。</h1>
+          <p class="lede">
+            ResearchDataHub（<strong>RDH</strong>）把“找到数据集、下载文件、证明文件完整”固定成一条可重复的流程。
+            它在多个数据源之间规划路线，中断后继续下载，逐层校验文件，并留下可审计的交付清单。
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#quickstart">快速开始</a>
+            <a class="btn" href="https://github.com/Neiyako/ResearchDataHub">GitHub 仓库</a>
+            <a class="btn" href="../docs/era5-download/">ERA5 下载指南</a>
+          </div>
+          <p class="hero-note">AI 规划 · RDH 执行 · 人工确认 · <code>rdh app open</code> → localhost:8765</p>
+        </div>
+
+        <div class="manifest-card" aria-label="RDH 采集任务生命周期示例">
+          <div class="manifest-head">
+            <span>MANIFEST / TASK</span>
+            <span class="dot-row" aria-hidden="true"><i class="dot green"></i><i class="dot amber"></i><i class="dot"></i></span>
+          </div>
+          <ul class="pipeline">
+            <li><span class="idx">01</span><span class="name">request.validate <span>· era5-pressure-levels</span></span><span class="chip pass">PASSED</span></li>
+            <li><span class="idx">02</span><span class="name">route.plan <span>· ncar → cds</span></span><span class="chip pass">2 ROUTES</span></li>
+            <li><span class="idx">03</span><span class="name">plan.create <span>· 14 tasks</span></span><span class="chip pass">DRAFT</span></li>
+            <li><span class="idx">04</span><span class="name">human.confirm <span>· 校验并冻结</span></span><span class="chip lock">REQUIRED</span></li>
+            <li><span class="idx">05</span><span class="name">transfer.resume <span>· 字节区间</span></span><span class="chip wait">RETRY_WAIT</span></li>
+            <li><span class="idx">06</span><span class="name">integrity.verify <span>· 大小 / 校验和 / NetCDF</span></span><span class="chip pass">PASSED</span></li>
+            <li><span class="idx">07</span><span class="name">delivery.manifest <span>· 来源记录</span></span><span class="chip pass">COMPLETED</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="概览">
+      <div class="wrap">
+        <div class="stats">
+          <div class="stat"><b>4</b><span>类数据源，能力如实声明</span></div>
+          <div class="stat"><b>7</b><span>层文件完整性检查</span></div>
+          <div class="stat"><b>SQLite</b><span>任务清单、租约与恢复</span></div>
+          <div class="stat"><b>MIT</b><span>自由使用与修改</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="problem" aria-labelledby="problem-title">
+      <div class="wrap">
+        <p class="eyebrow">问题</p>
+        <h2 id="problem-title">数据下载，正是可复现性最容易断掉的地方。</h2>
+        <div class="split">
+          <div>
+            <p class="lede">
+              科研数据分散在命名、变量、单位和访问规则各不相同的平台。文件“看起来下载完了”，
+              并不等于它完整，也不等于几个月后你还能说明它来自哪个源、哪个版本。
+            </p>
+            <ul class="problem-list">
+              <li>平台名称相似，容易选错数据集。</li>
+              <li>日期、变量名和区域写法因平台而异。</li>
+              <li>连接一断，几十 GB 的请求只能从头开始。</li>
+              <li>文件下载完成，却从未核对校验和、维度与时间覆盖。</li>
+              <li>过一段时间，无法证明数据来源与取得时间。</li>
+              <li>一个分片失败，很难从成功的批次里定位。</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="num">RDH 的契约</span>
+            <h3>“文件存在”不等于“数据正确”。</h3>
+            <p>
+              RDH 不把“文件已在磁盘上”当作采集成功。只有你要求的检查全部通过，任务才进入
+              <code>COMPLETED</code>。失败文件进入隔离区并保留原因；未实现的能力如实报告，
+              不会伪装成“数据不存在”。
+            </p>
+            <p class="muted small">UNKNOWN 能力不等于 FAILED；未验证的路线不会被当作可用。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <p class="eyebrow">工作流程</p>
+        <h2 id="how-title">从一句话需求，到一次有证据的交付。</h2>
+        <ol class="steps">
+          <li><div><h3>描述需求</h3><p>用自然语言告诉 AI，或写一份 YAML DatasetRequest。变量、单位、时间范围、空间范围与分辨率会在下载前完成校验。</p></div></li>
+          <li><div><h3>发现并比较数据源</h3><p>先看官方入口，再看经过验证的替代路线；比较数据集身份、变量与时间覆盖、格式、连通性和实测速度。CDS 是回退路径，不是默认首选。</p></div></li>
+          <li><div><h3>检查本机与凭据</h3><p>检查网络、代理、磁盘空间、Python 依赖和凭据引用。缺少账号会明确提示，绝不伪造“已连接”。</p></div></li>
+          <li><div><h3>拆成可恢复的任务</h3><p>一次需求拆成多个文件任务，每个任务独立记录状态；相互独立的任务在有界并发下执行，避免压垮本机或触发平台限流。</p></div></li>
+          <li><div><h3>断点续传</h3><p>文件先进入暂存区。支持分段的传输记录字节区间，核对远端文件身份，有限重试临时错误；中断后继续，而不是从头再来。</p></div></li>
+          <li><div><h3>发布前校验</h3><p>大小、校验和、格式嗅探、NetCDF 可打开性、变量存在性、时间覆盖和元数据一致性。全部通过才进入正式数据目录。</p></div></li>
+          <li><div><h3>原子交付</h3><p>发布是原子的；同名文件不会被静默覆盖，冲突交由人决定；未通过检查的文件进入隔离区，不会被悄悄删除。</p></div></li>
+          <li><div><h3>留下证据</h3><p>交付清单记录数据集、文件、大小、校验和、来源与取得时间；SQLite Manifest 是任务状态与事件的事实来源。</p></div></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="sources" aria-labelledby="sources-title">
+      <div class="wrap">
+        <p class="eyebrow">覆盖范围</p>
+        <h2 id="sources-title">数据源能力是声明的，不是猜的。</h2>
+        <p class="lede">只有真正能工作的适配器才会标记为已实现，其余如实报告。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>数据源</th><th>当前能力</th><th>使用条件</th></tr></thead>
+            <tbody>
+              <tr><td>Copernicus CDS</td><td>ERA5 等 CDS 数据集的查询、规划与下载。</td><td>通常需要 CDS 个人访问令牌。</td></tr>
+              <tr><td>NSF NCAR GDEX / RDA</td><td>目录查询、文件发现与下载。</td><td>公开数据可直接使用；受限数据需免费账号。</td></tr>
+              <tr><td>NASA Earthdata</td><td>CMR 目录查询与能力声明。</td><td>受保护资源下载需要 Earthdata 账号。</td></tr>
+              <tr><td>Copernicus Data Space</td><td>STAC / OData 目录查询与 OAuth2 配置。</td><td>真实下载需要 CDSE 账号。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small" style="margin-top:14px">Google Earth Engine、FTP、SFTP、Globus、Zarr 在本版不作为已支持来源；未实现或未验证的路线会原样标注。</p>
+      </div>
+    </section>
+
+    <section id="agents" aria-labelledby="agents-title">
+      <div class="wrap">
+        <p class="eyebrow">AI 原生，人工控制</p>
+        <h2 id="agents-title">接入 Codex、Claude Code 或任意 MCP 客户端。</h2>
+        <div class="split">
+          <div>
+            <p class="lede">RDH 提供 stdio MCP Server。AI 可以查询数据源、存储与任务状态，起草计划并提交执行；但它不能执行任意代码、跳过校验，也不能绕过人工确认派发下载。</p>
+            <p>不配置 AI 也能完整使用：计划可手工导入，校验与下载完全本地。</p>
+            <p class="muted small">支持 OpenAI、Anthropic、DeepSeek、智谱 GLM、Moonshot Kimi、阿里云百炼、SiliconFlow 与自定义端点。API Key 只进系统钥匙串或 0600 本地文件。</p>
+          </div>
+          <div>
+<pre><code><span class="c"># JSON MCP 客户端配置示例</span>
+{
+  "mcpServers": {
+    "rdh": {
+      "command": "/path/to/ResearchDataHub/.venv/bin/rdh-mcp",
+      "args": []
+    }
+  }
+}</code></pre>
+<pre><code><span class="c"># 对话中直接描述需求：</span>
+“获取 2015 年中国区域的 ERA5 小时 2 米气温，
+ 保存到 ./data/raw。先检查数据源和配置，
+ 不要立即下载。”
+
+<span class="c"># 执行时调用的 MCP 工具：</span>
+submit_acquisition(plan_id, open_ui=true)</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="integrity" aria-labelledby="integrity-title">
+      <div class="wrap">
+        <p class="eyebrow">完整性与溯源</p>
+        <h2 id="integrity-title">可以交给审稿人核对的证据。</h2>
+        <div class="grid grid-3">
+          <div class="card"><span class="num">01 / 传输</span><h3>续传，不是重来</h3><p>暂存文件、字节区间检查点、远端身份核对与有限重试。关闭终端或浏览器不会中断已派发的后台任务。</p></div>
+          <div class="card"><span class="num">02 / 校验</span><h3>七层检查</h3><p>大小、校验和、格式、NetCDF 可打开性、变量存在性、时间覆盖和元数据一致性；由你决定哪些检查必须通过。</p></div>
+          <div class="card"><span class="num">03 / 记录</span><h3>默认可审计</h3><p>结构化交付清单、来源与取得时间、任务事件、隔离原因，以及记录成功路径与失败教训的工作区记忆。</p></div>
+        </div>
+        <div class="callout">
+          <p><strong>凭据不进记录。</strong>密钥只从环境变量或受控配置引用读取；预签名地址中的令牌与签名在日志中隐藏；原始数据默认只读保存。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart" aria-labelledby="quickstart-title">
+      <div class="wrap">
+        <p class="eyebrow">快速开始</p>
+        <h2 id="quickstart-title">安装、初始化、打开。</h2>
+        <div class="split">
+          <div>
+<pre><code><span class="c"># 需要 Python 3.12+</span>
+git clone https://github.com/Neiyako/ResearchDataHub.git
+cd ResearchDataHub
+python -m venv .venv
+python -m pip install -e ".[mcp,sci]"
+
+<span class="c"># 可选：Copernicus CDS 访问</span>
+python -m pip install -e ".[cds]"
+
+rdh version
+rdh init
+rdh app init
+rdh app open   <span class="c"># → http://127.0.0.1:8765/downloads</span></code></pre>
+          </div>
+          <div>
+            <h3>你会得到</h3>
+            <ul>
+              <li><code>raw/</code> — 通过校验的原始数据</li>
+              <li><code>staging/</code> — 正在下载的暂存文件</li>
+              <li><code>quarantine/</code> — 未通过检查的文件</li>
+              <li><code>reports/</code> — 报告与交付清单</li>
+              <li><code>manifest.db</code> — 任务与文件登记库</li>
+            </ul>
+            <p class="small muted">存储位置由 <code>configs/defaults.yaml</code> 的 <code>storage.root</code> 决定，建议放在空间充足的本地磁盘或外置 SSD。</p>
+            <a class="btn" href="../docs/era5-download/">阅读 ERA5 完整流程 →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" aria-labelledby="faq-title">
+      <div class="wrap">
+        <p class="eyebrow">常见问题</p>
+        <h2 id="faq-title">你可能想知道</h2>
+        <div class="faq">
+          <details><summary>RDH 能替代 cdsapi 或 xarray 吗？</summary><p>不能。RDH 负责采集编排：在多源之间选择、拆分可恢复任务、校验文件并记录来源。后续分析请交给 xarray、MATLAB、R 或 Python。RDH 明确不做清洗、分析、绘图或建模。</p></details>
+          <details><summary>必须配置 AI 才能用吗？</summary><p>不需要。CLI、校验、计划与下载完全本地；AI 只负责起草计划，执行前仍需人工确认。不配置 AI 也可以手工导入计划。</p></details>
+          <details><summary>目前能下载哪些数据？</summary><p>已实现适配器覆盖 Copernicus CDS（如 ERA5）、NSF NCAR GDEX/RDA、NASA Earthdata CMR 目录查询与 Copernicus Data Space 目录访问。每个数据源有自己的账号与访问规则；未验证的能力会如实报告为未实现。</p></details>
+          <details><summary>是免费的吗？</summary><p>是。RDH 使用 MIT 许可证开源；数据平台要求的账号或令牌仍需你自己准备。</p></details>
+          <details><summary>支持 Windows 吗？</summary><p>代码与命令按 Windows 实现，也提供 PowerShell 安装说明；但本版未在真实 Windows 机器上验证，项目会如实标注这一限制。</p></details>
+        </div>
+        <p style="margin-top:20px"><a href="../docs/faq/">阅读完整 FAQ →</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="../">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+            </span>
+            ResearchDataHub
+          </a>
+          <p class="muted small" style="margin-top:14px;max-width:36ch">面向气候与地球科学的可复现科研数据采集框架。AI 规划，RDH 执行，人来确认。</p>
+        </div>
+        <div>
+          <h3>项目</h3>
+          <ul>
+            <li><a href="https://github.com/Neiyako/ResearchDataHub">GitHub 仓库</a></li>
+            <li><a href="https://github.com/Neiyako/ResearchDataHub/blob/main/README.md">README</a></li>
+            <li><a href="https://github.com/Neiyako/ResearchDataHub/blob/main/CHANGELOG.md">变更日志</a></li>
+            <li><a href="https://github.com/Neiyako/ResearchDataHub/issues">问题反馈</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>文档</h3>
+          <ul>
+            <li><a href="../docs/">文档中心</a></li>
+            <li><a href="../docs/era5-download/">ERA5 下载指南</a></li>
+            <li><a href="../docs/faq/">常见问题</a></li>
+            <li><a href="https://github.com/Neiyako/ResearchDataHub/tree/main/docs">GitHub 完整文档</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>MIT License · © ResearchDataHub contributors</span>
+        <span><a href="../" hreflang="en" lang="en">English site</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var btn = document.querySelector('.nav-toggle');
+      var links = document.getElementById('nav-links');
+      if (!btn || !links) return;
+      btn.addEventListener('click', function () {
+        var open = links.classList.toggle('open');
+        btn.setAttribute('aria-expanded', String(open));
+      });
+    })();
+  </script>
+</body>
+</html>

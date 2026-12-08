@@ -302,6 +302,63 @@ def test_generated_source_request_granularity_for_short_span() -> None:
     assert plan.tasks[0].asset.origin_uri.startswith("cds://")
 
 
+_SIGNATURE_SECRET = "SIGNATURETOKEN-abc123"  # pragma: allowlist secret
+
+
+def _with_signed_origin(asset: SourceAsset, secret: str = _SIGNATURE_SECRET) -> SourceAsset:
+    """给资产换上一个带签名参数的下载地址（模拟 CDS/EDS 预签名 URL）。"""
+    signed = f"https://download.example.invalid/{asset.file_name}?token={secret}&Expires=999"
+    return asset.model_copy(
+        update={
+            "origin_uri": signed,
+            "metadata": asset.metadata.model_copy(update={"origin_uri": signed}),
+        }
+    )
+
+
+def test_split_template_origin_uri_is_redacted() -> None:
+    request = _request(
+        request={"name": "cds_split_signed", "preferred_sources": ["cds"], "max_sources": 1},
+        variables=[{"name": "clwc", "units": "x"}, {"name": "t", "units": "K"}],
+    )
+    signed = _with_signed_origin(_cds_asset(start="2011-01-01T00:00:00", end="2014-01-01T00:00:00"))
+    planner = DefaultTaskPlanner(
+        PlannerConfig(preferred_split="auto"),
+        retry=RetryConfig(max_attempts=3),
+        clock=lambda: FIXED_NOW,
+        split_hints={"cds": "year"},
+    )
+    plan = planner.plan(request, [FakeAdapter("cds", assets=[signed])])
+    assert len(plan.tasks) == 3
+    for task in plan.tasks:
+        template = task.asset.metadata.extensions["planner.template_origin_uri"]
+        assert isinstance(template, str)
+        assert _SIGNATURE_SECRET not in template
+        assert "redacted" in template
+
+
+def test_duplicate_report_origin_uri_is_redacted() -> None:
+    request = _request(
+        request={"name": "dedupe_signed", "preferred_sources": ["ncar"], "max_sources": 1},
+        variables=[{"name": "clwc", "units": "x"}, {"name": "t", "units": "K"}],
+    )
+    first = _with_signed_origin(make_asset(source_id="ncar", variables=["clwc", "t"]))
+    second = _with_signed_origin(
+        make_asset(source_id="ncar", variables=["clwc", "t"], asset_id="asset-ncar-copy"),
+        secret="OTHERSECRET-def456",  # pragma: allowlist secret
+    )
+    plan = _planner().plan(request, [FakeAdapter("ncar", assets=[first, second])])
+    assert len(plan.tasks) == 1
+    duplicates = plan.extensions["planner.duplicates"]
+    assert isinstance(duplicates, list)
+    assert duplicates
+    for entry in duplicates:
+        assert isinstance(entry, dict)
+        assert _SIGNATURE_SECRET not in str(entry["origin_uri"])
+        assert "OTHERSECRET-def456" not in str(entry["origin_uri"])
+        assert "redacted" in str(entry["origin_uri"])
+
+
 def test_max_tasks_per_plan_enforced() -> None:
     request = _request(
         request={"name": "too_big", "preferred_sources": ["cds"], "max_sources": 1},

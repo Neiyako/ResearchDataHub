@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from email.utils import parsedate_to_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from typing import Literal, NoReturn
 from urllib.parse import urlsplit
 
@@ -31,11 +31,16 @@ from researchdatahub.core.errors import (
     TransportError,
 )
 from researchdatahub.core.models import SourceAsset
+from researchdatahub.core.net import NetworkTargetDenied, validate_network_target
+from researchdatahub.core.redaction import redact_text, secret_values
 from researchdatahub.transfer.base import (
     ProgressUpdate,
     RemoteMetadata,
     RemoteStream,
+    ResumeProbe,
     TransportAdapterBase,
+    redact_url,
+    strong_etag,
 )
 from researchdatahub.transfer.errors import TransferErrorCode
 from researchdatahub.transfer.events import TransferEventSink
@@ -125,6 +130,33 @@ def _parse_content_range(value: str | None) -> tuple[int, int | None] | None:
     return start, total
 
 
+def _if_range_value(probe: ResumeProbe | None) -> str | None:
+    """``If-Range`` 取值：强 ETag 优先，其次 Last-Modified；弱 ETag 不参与。"""
+    if probe is None:
+        return None
+    etag = strong_etag(probe.etag)
+    if etag is not None:
+        return etag
+    if probe.last_modified is not None:
+        return format_datetime(probe.last_modified, usegmt=True)
+    return None
+
+
+def _resume_validator_changed(response: httpx.Response, probe: ResumeProbe | None) -> bool:
+    """206 响应的校验器是否已不同于探测时记录的值（拒绝拼接混合版本）。"""
+    if probe is None or not probe.identity_known:
+        return False
+    expected_etag = strong_etag(probe.etag)
+    remote_etag = strong_etag(response.headers.get("etag"))
+    if expected_etag is not None and remote_etag is not None:
+        return remote_etag != expected_etag
+    if probe.last_modified is not None:
+        remote = _parse_http_date(response.headers.get("last-modified"))
+        if remote is not None:
+            return int(remote.timestamp()) != int(probe.last_modified.timestamp())
+    return False
+
+
 class HttpTransportAdapter(TransportAdapterBase):
     """``http`` / ``https`` 传输实现（``httpx.Client``，流式）。
 
@@ -189,12 +221,11 @@ class HttpTransportAdapter(TransportAdapterBase):
         self._client = httpx.Client(
             timeout=timeout,
             verify=effective.verify_tls,
-            follow_redirects=True,
-            max_redirects=effective.max_redirects,
-            # 默认尊重系统/环境代理（企业网络常见）；测试置 False 走直连，保证真实
-            # loopback socket 行为可断言（代理会把「连接被拒绝」包装成 502）。
-            # ``proxy`` 非空时显式使用该代理：这是**按数据源**配置代理的入口，
-            # 一个源配错代理只会让该源失败，不会改变其他源的出网路径。
+            # 重定向由本类逐跳处理（_send）：httpx 的内建跟随无法在每一跳落点做
+            # 地址/降级校验，也无法把拒绝原因映射成结构化传输错误。
+            follow_redirects=False,
+            # trust_env=False 时只走直连；proxy 是**按数据源**配置的显式代理入口，
+            # 一个源配错代理只影响该源，不改变其他源的出网路径。
             trust_env=trust_env,
             proxy=proxy,
             limits=httpx.Limits(
@@ -284,11 +315,19 @@ class HttpTransportAdapter(TransportAdapterBase):
         offset: int,
         expected_total: int | None,
         cancel_event: object,
+        probe: ResumeProbe | None = None,
     ) -> Iterator[RemoteStream]:
-        """打开 GET 流；Range 协商失败时降级为整文件重下（不报错，交由基类截断）。"""
+        """打开 GET 流；Range 协商失败时降级为整文件重下（不报错，交由基类截断）。
+
+        ``offset > 0`` 时同时发送 ``If-Range``（强 ETag 优先，其次 Last-Modified），并把
+        ``206`` 响应携带的校验器与探测值比较。服务端换了版本却仍满足 Range 时，拒绝拼接
+        已有 ``.part``，整文件重下。
+        """
         del cancel_event  # HTTP 请求本身不可中断；基类在 chunk 边界检查取消
         url = self._url(asset)
-        response = self._send_get(url, offset=offset)
+        response = self._send_get(
+            url, offset=offset, if_range=_if_range_value(probe) if offset > 0 else None
+        )
         rejection: str | None = None
         start_offset = 0
         resumed = False
@@ -304,6 +343,8 @@ class HttpTransportAdapter(TransportAdapterBase):
                         rejection = "content_range_missing"
                     elif parsed[0] != offset:
                         rejection = "content_range_start_mismatch"
+                    elif _resume_validator_changed(response, probe):
+                        rejection = "validator_changed"
                     else:
                         start_offset = offset
                         resumed = True
@@ -349,12 +390,12 @@ class HttpTransportAdapter(TransportAdapterBase):
                 # 精确大小，但仍以 GET 的 Content-Length 校验实际落盘字节数。
                 raise RetryableTransportError(
                     f"remote size changed between probe and GET "
-                    f"({expected_total} -> {stream_expected}) for {url}",
+                    f"({expected_total} -> {stream_expected}) for {redact_url(url)}",
                     detail={
                         "error_code": str(TransferErrorCode.PROTOCOL_ERROR),
                         "condition": "connection_reset",
                         "status_code": status,
-                        "url": url,
+                        "url": redact_url(url),
                     },
                 )
             yield RemoteStream(
@@ -454,7 +495,7 @@ class HttpTransportAdapter(TransportAdapterBase):
         parts = urlsplit(asset.origin_uri)
         if parts.scheme not in {"http", "https"} or not parts.hostname:
             raise PermanentTransportError(
-                f"unsupported HTTP URI {asset.origin_uri!r}",
+                f"unsupported HTTP URI {redact_url(asset.origin_uri)!r}",
                 task_id=None,
                 source_id=asset.source_id,
                 detail={"error_code": str(TransferErrorCode.INVALID_URL)},
@@ -463,27 +504,107 @@ class HttpTransportAdapter(TransportAdapterBase):
 
     def _send_head(self, url: str) -> httpx.Response:
         try:
-            return self._client.head(url)
+            return self._send("HEAD", url, headers=None)
         except httpx.HTTPError as exc:
             self._raise_http_error(exc)
 
-    def _send_get(self, url: str, *, offset: int) -> httpx.Response:
-        headers = {"Range": f"bytes={offset}-"} if offset > 0 else None
+    def _send_get(self, url: str, *, offset: int, if_range: str | None = None) -> httpx.Response:
+        headers: dict[str, str] = {}
+        if offset > 0:
+            headers["Range"] = f"bytes={offset}-"
+        if if_range is not None:
+            headers["If-Range"] = if_range
         try:
-            request = self._client.build_request("GET", url, headers=headers)
-            return self._client.send(request, stream=True)
+            return self._send("GET", url, headers=headers or None)
         except httpx.HTTPError as exc:
             self._raise_http_error(exc)
+
+    def _send(self, method: str, url: str, *, headers: Mapping[str, str] | None) -> httpx.Response:
+        """发请求并逐跳跟随重定向；每一跳都做地址与协议降级校验。"""
+        request = self._client.build_request(method, url, headers=headers)
+        original_scheme = urlsplit(url).scheme.lower()
+        for hop in range(self._config.max_redirects + 1):
+            self._guard_target(str(request.url), original_scheme=original_scheme, redirect=hop > 0)
+            response = self._client.send(request, stream=True)
+            if not response.has_redirect_location:
+                return response
+            try:
+                next_request = response.next_request
+                if next_request is None:  # pragma: no cover - httpx 总会构造 next_request
+                    return response
+                if hop >= self._config.max_redirects:
+                    raise PermanentTransportError(
+                        f"too many redirects (limit {self._config.max_redirects}) "
+                        f"for {redact_url(url)}",
+                        detail={
+                            "error_code": str(TransferErrorCode.HTTP_REDIRECT),
+                            "url": redact_url(url),
+                        },
+                    )
+                self._guard_target(
+                    str(next_request.url), original_scheme=original_scheme, redirect=True
+                )
+                response.close()
+                request = next_request
+            except BaseException:
+                response.close()
+                raise
+        raise PermanentTransportError(
+            f"too many redirects for {redact_url(url)}",
+            detail={
+                "error_code": str(TransferErrorCode.HTTP_REDIRECT),
+                "url": redact_url(url),
+            },
+        )
+
+    def _guard_target(self, url: str, *, original_scheme: str, redirect: bool) -> None:
+        """拒绝指向内部地址/元数据端点、或把 https 降级为 http 的请求目标。"""
+        label = "redirect target" if redirect else "download URL"
+        try:
+            validate_network_target(
+                url,
+                allow_private=not self._config.block_private_networks,
+                label=label,
+            )
+        except NetworkTargetDenied as exc:
+            if str(exc).startswith("cannot resolve host"):
+                raise RetryableTransportError(
+                    str(exc),
+                    detail={
+                        "error_code": str(TransferErrorCode.CONNECTION_FAILED),
+                        "condition": "connection_reset",
+                        "url": redact_url(url),
+                    },
+                ) from exc
+            raise PermanentTransportError(
+                str(exc),
+                detail={
+                    "error_code": str(TransferErrorCode.INVALID_URL),
+                    "url": redact_url(url),
+                },
+            ) from exc
+        parts = urlsplit(url)
+        if original_scheme == "https" and parts.scheme != "https":
+            raise PermanentTransportError(
+                f"refusing redirect from https to {parts.scheme!r}: {redact_url(url)}",
+                detail={
+                    "error_code": str(TransferErrorCode.INVALID_URL),
+                    "url": redact_url(url),
+                },
+            )
 
     def _metadata_via_ranged_get(self, asset: SourceAsset, url: str) -> RemoteMetadata:
         """HEAD 被拒（405/501）时的兜底：``Range: bytes=0-0`` 取头部。"""
-        with self._client.stream("GET", url, headers={"Range": "bytes=0-0"}) as response:
+        response = self._send("GET", url, headers={"Range": "bytes=0-0"})
+        try:
             self._raise_for_status(response, url=url)
             for _ in response.iter_bytes(1):
                 break
             return self._metadata_from_response(
                 asset, response, total_from_range=response.status_code == 206
             )
+        finally:
+            response.close()
 
     def _metadata_from_response(
         self, asset: SourceAsset, response: httpx.Response, *, total_from_range: bool
@@ -532,11 +653,11 @@ class HttpTransportAdapter(TransportAdapterBase):
             return
         if 300 <= status < 400:
             raise PermanentTransportError(
-                f"unfollowed HTTP redirect {status} for {url}",
+                f"unfollowed HTTP redirect {status} for {redact_url(url)}",
                 detail={
                     "error_code": str(TransferErrorCode.HTTP_REDIRECT),
                     "status_code": status,
-                    "url": url,
+                    "url": redact_url(url),
                 },
             )
         retry_after = _parse_retry_after(response.headers.get("retry-after"))
@@ -558,9 +679,9 @@ class HttpTransportAdapter(TransportAdapterBase):
             "error_code": str(code),
             "condition": condition if condition is not None else "http_4xx",
             "status_code": status,
-            "url": url,
+            "url": redact_url(url),
         }
-        message = f"HTTP {status} for {url}"
+        message = f"HTTP {status} for {redact_url(url)}"
         if classification is HttpStatusClass.RETRYABLE:
             raise RetryableTransportError(message, detail=detail, retry_after_seconds=retry_after)
         raise PermanentTransportError(message, detail=detail, retry_after_seconds=retry_after)
@@ -570,7 +691,7 @@ class HttpTransportAdapter(TransportAdapterBase):
     ) -> PermanentTransportError:
         detail: dict[str, object] = {
             "error_code": str(TransferErrorCode.PROTOCOL_ERROR),
-            "url": url,
+            "url": redact_url(url),
         }
         if status is not None:
             detail["status_code"] = status
@@ -585,7 +706,7 @@ class HttpTransportAdapter(TransportAdapterBase):
         exc: BaseException,
     ) -> RetryableTransportError:
         return RetryableTransportError(
-            f"{message}: {exc}",
+            redact_text(f"{message}: {exc}", secret_values()),
             detail={
                 "error_code": str(code),
                 "condition": condition,

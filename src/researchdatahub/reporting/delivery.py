@@ -44,6 +44,7 @@ from researchdatahub.core.models import (
     JsonValue,
     SourceMetadata,
 )
+from researchdatahub.core.redaction import redact_url
 
 __all__ = [
     "DeliveryIssue",
@@ -232,7 +233,7 @@ def derive_delivery_id(
                     "file_id": record.file_id,
                     "task_id": record.task_id,
                     "source_id": record.source_id,
-                    "origin_uri": record.origin_uri,
+                    "origin_uri": redact_url(record.origin_uri),
                     "size_bytes": record.size_bytes,
                     "checksum": record.checksum.value,
                 }

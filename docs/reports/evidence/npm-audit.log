@@ -1,0 +1,35 @@
+# npm audit report
+
+katex  0.11.0 - 0.18.1
+KaTeX: Existing prototype pollution can bypass trust restrictions - https://github.com/advisories/GHSA-238p-pmpm-9mq7
+No fix available
+node_modules/katex
+  mermaid  10.9.0-rc.1 - 12.1.0
+  Depends on vulnerable versions of katex
+  node_modules/mermaid
+  micromark-extension-llm-math  *
+  Depends on vulnerable versions of katex
+  node_modules/micromark-extension-llm-math
+
+minimatch  7.0.0 - 11.0.7
+Severity: moderate
+minimatch has potential denial of service via globparts amplification - https://github.com/advisories/GHSA-g3hv-75wg-m249
+minimatch: minimatch.escape() output matches more or less than the literal input - https://github.com/advisories/GHSA-c859-jr93-m5j4
+fix available via `npm audit fix --force`
+Will install vue-tsc@3.4.1, which is a breaking change
+node_modules/minimatch
+  @vue/language-core  <=3.0.1
+  Depends on vulnerable versions of minimatch
+  node_modules/@vue/language-core
+    vue-tsc  1.7.0-alpha.0 - 3.0.1
+    Depends on vulnerable versions of @vue/language-core
+    node_modules/vue-tsc
+
+6 vulnerabilities (3 low, 3 moderate)
+
+To address all issues possible (including breaking changes), run:
+  npm audit fix --force
+
+Some issues need review, and may require choosing
+a different dependency.
+EXIT=0

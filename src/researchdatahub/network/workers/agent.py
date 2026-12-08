@@ -56,6 +56,7 @@ from typing import Final
 
 from pydantic import ValidationError
 
+from researchdatahub.config.models import TransferConfig
 from researchdatahub.core.models import (
     AcquisitionTask,
     Checksum,
@@ -63,6 +64,7 @@ from researchdatahub.core.models import (
     SourceAsset,
     SourceMetadata,
 )
+from researchdatahub.network.workers.egress import EgressDenied, validate_egress_url
 from researchdatahub.network.workers.models import (
     MAX_REMOTE_PAYLOAD_BYTES,
     RemoteTaskRequest,
@@ -172,6 +174,7 @@ class RemoteTaskManager:
         task_lease_seconds: float = 300.0,
         transport: TransportAdapterBase | None = None,
         clock: Callable[[], datetime] | None = None,
+        allow_private_egress: bool = False,
     ) -> None:
         if max_concurrent < 1:
             raise ValueError("max_concurrent must be >= 1")
@@ -188,6 +191,7 @@ class RemoteTaskManager:
             }
         )
         self.task_lease_seconds = float(task_lease_seconds)
+        self.allow_private_egress = bool(allow_private_egress)
         self.clock = clock or _now
         self._transport = transport
         self._lock = threading.Lock()
@@ -263,6 +267,15 @@ class RemoteTaskManager:
         AgentError
             能力不匹配（403）、任务 ID 冲突（409）、路径越界（400）。
         """
+        try:
+            validate_egress_url(request.origin_uri, allow_private=self.allow_private_egress)
+        except EgressDenied as exc:
+            raise AgentError(
+                400,
+                "egress_denied",
+                str(exc),
+                detail={"origin_uri_host": request.origin_uri.split("/", 3)[2]},
+            ) from exc
         allowed, reason = self.capabilities.allows(
             dataset_id=request.dataset_id,
             provider_id=request.provider_id,
@@ -334,10 +347,26 @@ class RemoteTaskManager:
         started = time.monotonic()
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
+            # 提交时已校验；执行前再校验一次，防止记录被替换或 DNS 在此期间改变。
+            validate_egress_url(request.origin_uri, allow_private=self.allow_private_egress)
             asset, task = _models_for(request)
-            outcome = self._adapter().transfer_outcome(
-                asset, target, task=task, cancel_event=record.cancel_event
-            )
+            transport = self._transport
+            owns_transport = transport is None
+            if transport is None:
+                transport = HttpTransportAdapter(
+                    config=TransferConfig(
+                        timeout_seconds=request.timeout_seconds,
+                        block_private_networks=not self.allow_private_egress,
+                    ),
+                    trust_env=False,
+                )
+            try:
+                outcome = transport.transfer_outcome(
+                    asset, target, task=task, cancel_event=record.cancel_event
+                )
+            finally:
+                if owns_transport:
+                    transport.close()
             if record.cancel_event.is_set() or outcome.error_code == "cancelled":
                 self._finish(record, RemoteTaskState.CANCELLED, error="cancelled by caller")
                 return
@@ -393,11 +422,6 @@ class RemoteTaskManager:
                 error_code="worker_internal_error",
                 retryable=True,
             )
-
-    def _adapter(self) -> TransportAdapterBase:
-        if self._transport is None:
-            self._transport = HttpTransportAdapter(trust_env=False)
-        return self._transport
 
     def _finish(
         self,
@@ -599,6 +623,11 @@ class _AgentHandler(BaseHTTPRequestHandler):
 
     server_version = f"rdh-worker-agent/{AGENT_VERSION}"
     protocol_version = "HTTP/1.1"
+    timeout = 15.0
+    """单连接读写超时（秒）：防止 slowloris 在半开连接上永久占用线程。"""
+
+    _request_body: bytes | None = None
+    """POST 正文只读取一次：路由不消费正文（如 cancel）也不会污染 keep-alive 连接。"""
 
     @property
     def agent(self) -> AgentServer:
@@ -622,7 +651,13 @@ class _AgentHandler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method: str) -> None:
         path = self.path.split("?", 1)[0].split("#", 1)[0]
+        self._request_body = None
         try:
+            if method == "POST":
+                # 先读正文再路由：不消费正文的端点（cancel）不会在 keep-alive
+                # 连接上留下字节，否则下一条请求行会被污染成 "{}POST ..."。
+                self._request_body = self._read_body_bytes()
+            self._enforce_request_boundary(method)
             self._authorize()
             if method == "GET" and path == "/v1/health":
                 self._health()
@@ -653,6 +688,47 @@ class _AgentHandler(BaseHTTPRequestHandler):
         except Exception as exc:
             self.agent.log(f"unhandled error: {type(exc).__name__}: {exc}")
             self._send_error(AgentError(500, "internal_error", "worker internal error"))
+
+    def _enforce_request_boundary(self, method: str) -> None:
+        """回环免令牌模式下的浏览器边界：Host 精确匹配回环、Origin 同源、POST 仅 JSON。
+
+        没有这三项时，任意本机端口的网页都能用简单请求（或 DNS rebinding）提交任务，
+        并通过 ``GET /v1/files`` 读取响应体。
+        """
+        host = (self.headers.get("Host") or "").strip().lower()
+        if not host:
+            raise AgentError(400, "host_required", "Host header is required")
+        if self.agent.token is None:
+            port = int(self.agent.server_address[1])
+            allowed_hosts = {
+                f"127.0.0.1:{port}",
+                f"localhost:{port}",
+                f"[::1]:{port}",
+            }
+            if host not in allowed_hosts:
+                raise AgentError(
+                    403,
+                    "host_not_allowed",
+                    "loopback worker without a token only accepts loopback Host headers",
+                    detail={"host": host},
+                )
+            origin = (self.headers.get("Origin") or "").strip().rstrip("/").lower()
+            if origin and origin not in {f"http://{host}", f"https://{host}"}:
+                raise AgentError(
+                    403,
+                    "origin_not_allowed",
+                    "cross-origin browser requests are not allowed",
+                    detail={"origin": origin},
+                )
+        if method == "POST":
+            content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if content_type != "application/json":
+                raise AgentError(
+                    415,
+                    "unsupported_media_type",
+                    "POST requests must use application/json",
+                    detail={"content_type": content_type},
+                )
 
     def _authorize(self) -> None:
         token = self.agent.token
@@ -857,7 +933,7 @@ class _AgentHandler(BaseHTTPRequestHandler):
                 remaining -= len(chunk)
 
     # -- 工具 --------------------------------------------------------------- #
-    def _read_json(self) -> object:
+    def _read_body_bytes(self) -> bytes:
         raw_length = self.headers.get("Content-Length")
         if raw_length is None:
             raise AgentError(411, "length_required", "Content-Length is required")
@@ -870,13 +946,20 @@ class _AgentHandler(BaseHTTPRequestHandler):
         if length < 0:
             raise AgentError(400, "invalid_length", "negative Content-Length")
         if length > MAX_REMOTE_PAYLOAD_BYTES:
+            # 不读入超限正文；关闭连接，避免剩余字节被当成下一条请求。
+            self.close_connection = True
             raise AgentError(
                 413,
                 "payload_too_large",
                 f"payload exceeds {MAX_REMOTE_PAYLOAD_BYTES} bytes",
                 detail={"length": length},
             )
-        body = self.rfile.read(length) if length else b""
+        return self.rfile.read(length) if length else b""
+
+    def _read_json(self) -> object:
+        body = self._request_body
+        if body is None:  # pragma: no cover - _dispatch 已为 POST 预读
+            body = self._read_body_bytes()
         try:
             return json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -957,6 +1040,7 @@ class AgentServer(ThreadingHTTPServer):
 
     daemon_threads = True
     allow_reuse_address = True
+    request_queue_size = 64
 
     def __init__(
         self,
@@ -1041,6 +1125,7 @@ def build_agent_server(
     max_concurrent: int = 2,
     task_lease_seconds: float = 300.0,
     log: Callable[[str], None] | None = None,
+    allow_private_egress: bool = False,
 ) -> AgentServer:
     """装配一个 agent 服务器（不自动启动；``port=0`` 时由系统分配空闲端口）。"""
     manager = RemoteTaskManager(
@@ -1049,6 +1134,7 @@ def build_agent_server(
         max_concurrent=max_concurrent,
         capabilities=capabilities,
         task_lease_seconds=task_lease_seconds,
+        allow_private_egress=allow_private_egress,
     )
     return AgentServer((host, port), manager, token=token, log=log)
 
@@ -1070,6 +1156,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--task-lease-seconds", type=float, default=300.0, help="在途任务租约（秒）"
     )
+    parser.add_argument(
+        "--allow-private-egress",
+        action="store_true",
+        help="允许下载指向回环/私网地址（默认拒绝；仅用于本机测试或内网部署）",
+    )
     args = parser.parse_args(argv)
     capabilities = WorkerCapabilities(
         protocols=list(_SUPPORTED_ROUTES),
@@ -1086,6 +1177,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_concurrent=args.max_concurrent,
         task_lease_seconds=args.task_lease_seconds,
         log=lambda message: print(message, flush=True),
+        allow_private_egress=args.allow_private_egress,
     )
     server.log(f"listening on {server.base_url} (storage={server.manager.storage_root})")
     try:

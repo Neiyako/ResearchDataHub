@@ -86,7 +86,7 @@ fd 1，并把进程内**任何**杂散 `print` 导向 stderr（我们*不*自己
 
 ---
 
-## 3. 核心工具（18 个）
+## 3. 核心工具（18 个；服务器共 42 个）
 
 > 本页描述核心工具。Agent Enablement 还会注册 bootstrap / manifest / instructions /
 > skills / profile / policy / research 等工具；实际清单以 `rdh-mcp --print-tools` 为准。
@@ -95,10 +95,23 @@ fd 1，并把进程内**任何**杂散 `print` 导向 stderr（我们*不*自己
 
 | 等级 | 含义 | 工具 |
 | --- | --- | --- |
-| `read_only` | 无副作用，可任意/并行调用 | 12 个 |
+| `read_only` | 无副作用，可任意/并行调用 | 33 个（以 `tools/list` 的 `readOnlyHint` 为准） |
 | `computes` | 只计算不落库 | `validate_request`、`estimate_acquisition` |
 | `mutates_state` | 写 Manifest / SQLite / 文件系统 | `create_execution_plan`、`cancel_task`、`get_manifest` |
 | `requires_approval` | 必须携带审批令牌才执行 | `submit_acquisition` |
+
+`tools/list` 还逐工具返回四个**真实布尔**注解（不是按副作用等级推导的同义反复）：
+
+| 注解 | 语义 | 典型取值 |
+| --- | --- | --- |
+| `readOnlyHint` | 不修改本地状态（不写库、不入队） | `estimate_acquisition` 为 `true`；`create_execution_plan` 为 `false` |
+| `destructiveHint` | 可能破坏既有数据或进行中的工作 | `cancel_task`、`submit_acquisition` 为 `true` |
+| `idempotentHint` | 相同参数重复调用不产生额外副作用 | `submit_acquisition` 为 `true`（幂等返回既有任务组）；`estimate_acquisition` 为 `false`（会重复提交远端检索） |
+| `openWorldHint` | 会访问外部系统（网络/远端作业/外部进程） | `search_datasets` 为 `false`；`estimate_acquisition`（CDS 远端检索）为 `true` |
+
+逐工具真值表与理由见 `interfaces/mcp/schemas/catalog.py::TOOL_ANNOTATIONS`，
+测试锁定在 `tests/unit/test_mcp/test_schemas.py`；协议层证据由
+`tests/integration/test_mcp_server.py::test_tool_annotations_are_exposed_over_protocol` 提供。
 
 ### 3.1 目录与能力（只读）
 

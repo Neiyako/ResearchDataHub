@@ -43,6 +43,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
 import random
 import threading
@@ -54,9 +55,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import ClassVar, Final, Literal, NoReturn
+from typing import BinaryIO, ClassVar, Final, Literal, NoReturn, cast
 
-import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from researchdatahub.config.models import TransferConfig
@@ -73,6 +73,12 @@ from researchdatahub.core.models import (
     TransferResult,
     TransferStatus,
 )
+from researchdatahub.core.redaction import (
+    redact_object,
+    redact_text,
+    secret_values,
+)
+from researchdatahub.core.redaction import redact_url as _core_redact_url
 from researchdatahub.transfer.errors import (
     PermanentTransferError,
     RetryableTransferError,
@@ -109,63 +115,36 @@ _MAX_REDACTED_URL_CHARS: Final[int] = 512
 """日志/事件里 URL 的最大保留长度。超过即截断——长 URL 通常是签名地址，
 既可能超出 DB 字段上限，也会把临时凭据写进日志。"""
 
-_SIGNATURE_QUERY_KEYS: Final[frozenset[str]] = frozenset(
-    {
-        "signature",
-        "x-amz-signature",
-        "x-amz-credential",
-        "x-amz-security-token",
-        "awsaccesskeyid",
-        "expires",
-        "key-pair-id",
-        "policy",
-        "token",
-        "access_token",
-        "backend_params",
-        "state",
-        "code",
-    }
-)
-
 
 def redact_url(url: str, *, max_chars: int = _MAX_REDACTED_URL_CHARS) -> str:
-    """把 URL 变成可安全写入日志/事件的形式（去掉签名类查询参数并截断）。
+    """把 URL 变成可安全写入日志/事件的形式（去掉 userinfo、签名查询参数并截断）。
 
-    **为什么必须做**：科研数据平台（EDS 的 CloudFront 签名、CDS 的结果签名 URL、
-    各类 S3 预签名地址）会把临时凭据放在查询串里。一旦原样写进 ``transfer_logs``，
-    凭据就持久化到磁盘并可能随报告/issue 外传——这是安全事故，不是日志噪声。
-
-    同时避免 ``TransferLogEvent.message`` 超出 2048 字符上限（签名 URL 常见上千字符）。
-
-    Parameters
-    ----------
-    url:
-        原始 URL。
-    max_chars:
-        保留的最大字符数（默认 512）。
-
-    Returns
-    -------
-    str
-        脱敏后的 URL：签名类查询参数的值替换为 ``REDACTED``，整体超长则截断并标注。
+    统一委托给 :func:`researchdatahub.core.redaction.redact_url`，避免传输层与日志层
+    各自维护一份“哪些查询参数算签名”的名单而产生漂移。
     """
+    return _core_redact_url(url, max_chars=max_chars)
+
+
+def _open_part_for_write(part: Path, mode: str) -> BinaryIO:
+    """以不跟随符号链接的方式打开 ``.part``（``mode`` 为 ``wb`` 或 ``ab``）。
+
+    受控临时目录仍可能位于共享卷；如果 ``.part`` 被预先替换成符号链接，普通
+    ``open(..., "wb")`` 会截断链接目标，把下载字节写到受控区之外。
+    """
+    flags = os.O_WRONLY | os.O_CREAT
+    flags |= os.O_APPEND if mode == "ab" else os.O_TRUNC
+    flags |= getattr(os, "O_BINARY", 0)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if nofollow:
+        flags |= nofollow
+    elif part.is_symlink():
+        raise OSError(errno.ELOOP, "staging file must not be a symbolic link", str(part))
+    descriptor = os.open(part, flags, 0o600)
     try:
-        parsed = httpx.URL(url)
-    except (httpx.InvalidURL, ValueError):
-        return "<invalid-url>"
-    if not parsed.host:
-        return url[:max_chars]
-    safe_params: list[tuple[str, str]] = []
-    for key, value in parsed.params.items():
-        if key.lower() in _SIGNATURE_QUERY_KEYS:
-            safe_params.append((key, "REDACTED"))
-        else:
-            safe_params.append((key, value))
-    safe = parsed.copy_with(params=safe_params) if safe_params else parsed.copy_with(params=[])
-    text = str(safe)
-    if len(text) > max_chars:
-        text = text[:max_chars] + "...<truncated>"
-    return text
+        return cast(BinaryIO, os.fdopen(descriptor, mode, buffering=0))
+    except BaseException:
+        os.close(descriptor)
+        raise
 
 
 class _StructuredModel(BaseModel):
@@ -389,7 +368,7 @@ def decide_resume(
         return ResumeDecision(mode=ResumeMode.RESTART, reason="range_unsupported")
     if sidecar is None:
         return ResumeDecision(mode=ResumeMode.RESTART, reason="missing_sidecar")
-    if sidecar.origin_uri != probe.origin_uri:
+    if redact_url(sidecar.origin_uri) != redact_url(probe.origin_uri):
         return ResumeDecision(mode=ResumeMode.RESTART, reason="origin_uri_changed")
 
     remote_etag = strong_etag(probe.etag)
@@ -532,12 +511,13 @@ class TransportAdapterBase(ABC):
         self._require_open()
         if not self._supports_asset(asset):
             raise PermanentTransportError(
-                f"transport {self.transport_id!r} does not support asset {asset.origin_uri!r}",
+                "transport "
+                f"{self.transport_id!r} does not support asset {redact_url(asset.origin_uri)!r}",
                 task_id=task.task_id,
                 source_id=asset.source_id,
                 detail={
                     "error_code": str(TransferErrorCode.UNSUPPORTED_ASSET),
-                    "origin_uri": asset.origin_uri,
+                    "origin_uri": redact_url(asset.origin_uri),
                     "access_route": asset.access_route.value,
                     "transport_id": self.transport_id,
                 },
@@ -549,9 +529,9 @@ class TransportAdapterBase(ABC):
         self._emit(
             task.task_id,
             TransferEventType.STARTED,
-            f"start {self.transport_id} transfer of {asset.origin_uri}",
+            f"start {self.transport_id} transfer of {redact_url(asset.origin_uri)}",
             metadata={
-                "origin_uri": asset.origin_uri,
+                "origin_uri": redact_url(asset.origin_uri),
                 "destination": str(destination),
                 "declared_size": asset.size_bytes,
                 "transport_id": self.transport_id,
@@ -607,7 +587,19 @@ class TransportAdapterBase(ABC):
                     "retryable": True,
                 },
             )
-            self._sleeper(delay)
+            if cancel_event is not None:
+                # 退避等待也必须可取消：否则用户取消后要等完整的 Retry-After。
+                if cancel_event.wait(delay):
+                    failure = _Failure(
+                        error_code=str(TransferErrorCode.CANCELLED),
+                        message="transfer cancelled while waiting to retry",
+                        retryable=False,
+                        keep_part=state.resume_possible,
+                        cancelled=True,
+                    )
+                    break
+            else:
+                self._sleeper(delay)
             attempt += 1
 
         assert state is not None
@@ -716,12 +708,17 @@ class TransportAdapterBase(ABC):
         offset: int,
         expected_total: int | None,
         cancel_event: threading.Event | None,
+        probe: ResumeProbe | None = None,
     ) -> AbstractContextManager[RemoteStream]:
         """打开字节流；``offset > 0`` 时请求 Range 并校验 206/Content-Range。
 
         服务端不配合 Range（200 或 416）时**不报错**：返回
         ``start_offset=0, resumed=False, resume_rejection_reason=...`` 的流，由基类
         截断 ``.part`` 后整文件重下。
+
+        ``probe`` 是 HEAD 探测得到的远端身份；子类在 Range 请求上附加
+        ``If-Range``/``If-Match`` 等条件，并在响应校验器变化时降级为整文件重下，
+        避免把旧前缀与新版本拼接。
         """
 
     # ------------------------------------------------------------------ #
@@ -831,7 +828,7 @@ class TransportAdapterBase(ABC):
                 destination_path=str(destination),
                 error_code=None,
                 completed_at=self._clock(),
-                source_uri=asset.origin_uri,
+                source_uri=redact_url(asset.origin_uri),
                 expected_size=asset.size_bytes,
                 actual_size=local_size,
                 started_at=started_at,
@@ -971,7 +968,7 @@ class TransportAdapterBase(ABC):
                     detail={
                         "destination": str(destination),
                         "part_size": part_size,
-                        "origin_uri": asset.origin_uri,
+                        "origin_uri": redact_url(asset.origin_uri),
                     },
                 ),
                 state,
@@ -1005,17 +1002,21 @@ class TransportAdapterBase(ABC):
 
         self._check_cancel(cancel_event, state)
         with self._open_stream(
-            asset, offset=offset, expected_total=state.expected_size, cancel_event=cancel_event
+            asset,
+            offset=offset,
+            expected_total=state.expected_size,
+            cancel_event=cancel_event,
+            probe=probe,
         ) as stream:
             if stream.http_status is not None:
                 self._emit(
                     task.task_id,
                     TransferEventType.HTTP_STATUS,
-                    f"GET status={stream.http_status} for {asset.origin_uri}",
+                    f"GET status={stream.http_status} for {redact_url(asset.origin_uri)}",
                     metadata={
                         "method": "GET",
                         "status_code": stream.http_status,
-                        "url": asset.origin_uri,
+                        "url": redact_url(asset.origin_uri),
                         "range_offset": offset,
                     },
                 )
@@ -1062,7 +1063,7 @@ class TransportAdapterBase(ABC):
     ) -> None:
         """在开始写字节前落 sidecar：进程被杀时下一次仍能自证身份。"""
         sidecar = PartSidecar(
-            origin_uri=asset.origin_uri,
+            origin_uri=redact_url(asset.origin_uri),
             transport_id=self.transport_id,
             task_id=task.task_id,
             expected_size=state.expected_size,
@@ -1107,7 +1108,7 @@ class TransportAdapterBase(ABC):
         )
         mode = "ab" if start_offset > 0 else "wb"
         try:
-            handle = open(part, mode, buffering=0)  # noqa: SIM115 - 需要精确控制 flush/fsync
+            handle = _open_part_for_write(part, mode)
         except OSError as exc:
             raise StorageError(
                 f"cannot open staging file {part}: {exc}",
@@ -1170,19 +1171,23 @@ class TransportAdapterBase(ABC):
                 if not chunk:
                     continue
                 response_bytes += len(chunk)
-                if response_bytes > self._config.max_response_bytes:
+                # 远端已声明大小时以声明值为准：4 GiB 的正常科研文件不应被“未知大小
+                # 响应”的默认上限截断。未声明大小（动态生成端点）才使用配置上限。
+                response_limit = self._config.max_response_bytes
+                if state.expected_size is not None:
+                    response_limit = max(response_limit, state.expected_size)
+                if response_bytes > response_limit:
                     raise _Abort(
                         _Failure(
                             error_code=str(TransferErrorCode.RESPONSE_TOO_LARGE),
                             message=(
-                                "single response exceeded configured limit "
-                                f"{self._config.max_response_bytes} bytes"
+                                f"single response exceeded configured limit {response_limit} bytes"
                             ),
                             retryable=False,
                             keep_part=False,
                             detail={
                                 "response_bytes": response_bytes,
-                                "max_response_bytes": self._config.max_response_bytes,
+                                "max_response_bytes": response_limit,
                             },
                         ),
                         state,
@@ -1240,7 +1245,7 @@ class TransportAdapterBase(ABC):
                 _Failure(
                     error_code=str(TransferErrorCode.SIZE_MISMATCH),
                     message=(
-                        f"size mismatch for {asset.origin_uri}: expected "
+                        f"size mismatch for {redact_url(asset.origin_uri)}: expected "
                         f"{state.expected_size}, wrote {actual}"
                     ),
                     retryable=True,
@@ -1291,7 +1296,7 @@ class TransportAdapterBase(ABC):
             checksum=None,
             error_code=None,
             completed_at=self._clock(),
-            source_uri=asset.origin_uri,
+            source_uri=redact_url(asset.origin_uri),
             expected_size=state.expected_size,
             actual_size=actual,
             started_at=state.started_at,
@@ -1334,7 +1339,7 @@ class TransportAdapterBase(ABC):
         state.sidecar = sidecar
         identity_known = bool(
             sidecar is not None
-            and sidecar.origin_uri == asset.origin_uri
+            and redact_url(sidecar.origin_uri) == redact_url(asset.origin_uri)
             and (strong_etag(sidecar.etag) is not None or sidecar.last_modified is not None)
         )
         state.resume_possible = state.part_size > 0 and identity_known
@@ -1407,22 +1412,22 @@ class TransportAdapterBase(ABC):
         condition = raw_condition if isinstance(raw_condition, str) else None
         return _Failure(
             error_code=error_code_of(exc),
-            message=str(exc),
+            message=redact_text(exc.message, secret_values()),
             retryable=retryable,
             keep_part=retryable and state.resume_possible and state.part_size > 0,
             condition=condition,
-            detail=dict(exc.detail),
+            detail=dict(redact_object(dict(exc.detail), secret_values())),
             retry_after_seconds=exc.retry_after_seconds,
         )
 
     def _failure_from_storage(self, exc: StorageError, state: _AttemptState) -> _Failure:
         return _Failure(
             error_code=error_code_of(exc),
-            message=str(exc),
+            message=redact_text(exc.message, secret_values()),
             retryable=False,
             kind="storage",
             keep_part=False,
-            detail=dict(exc.detail),
+            detail=dict(redact_object(dict(exc.detail), secret_values())),
         )
 
     def _failure_from_oserror(self, exc: OSError, state: _AttemptState) -> _Failure:
@@ -1466,7 +1471,7 @@ class TransportAdapterBase(ABC):
             error_detail=failure.message[:2048],
             retries_used=retries_used,
             completed_at=self._clock(),
-            source_uri=asset.origin_uri,
+            source_uri=redact_url(asset.origin_uri),
             expected_size=state.expected_size if state is not None else None,
             actual_size=actual,
             started_at=started_at,

@@ -56,15 +56,23 @@ def list_workers(context: McpContext, arguments: Mapping[str, Any]) -> dict[str,
         ) from exc
 
     db_path = context.storage_root / WORKERS_DB_FILENAME
-    registry = _open_registry(module, db_path)
     rows: list[dict[str, Any]] = []
-    for record in registry.list_workers():
-        row = to_json_value(record)
-        if not isinstance(row, dict):
-            continue
-        if status_filter is not None and not _matches_status(row, status_filter):
-            continue
-        rows.append(row)
+    if db_path.is_file():
+        registry = _open_registry(module, db_path)
+        try:
+            records = registry.list_workers()
+        except Exception as exc:
+            raise NotAvailableError(
+                f"cannot read worker registry at {db_path}: {type(exc).__name__}",
+                detail={"capability": "network", "available": False, "database": str(db_path)},
+            ) from exc
+        for record in records:
+            row = to_json_value(record)
+            if not isinstance(row, dict):
+                continue
+            if status_filter is not None and not _matches_status(row, status_filter):
+                continue
+            rows.append(row)
 
     return {
         "workers": rows[:limit],
@@ -98,7 +106,9 @@ def _open_registry(module: Any, db_path: Path) -> Any:
             detail={"capability": "network", "available": False},
         )
     try:
-        return registry_cls(store_cls(db_path))
+        # list_workers 声明为 readOnlyHint=true：用 mode=ro 打开且不跑迁移，
+        # 避免“只读工具第一次调用顺手建库/改 schema”。
+        return registry_cls(store_cls(db_path, read_only=True), initialize=False)
     except Exception as exc:
         raise NotAvailableError(
             f"cannot open worker registry at {db_path}: {type(exc).__name__}",

@@ -37,6 +37,7 @@ def agent(tmp_path: Path) -> Iterator[AgentServer]:
         token=TOKEN,
         max_concurrent=2,
         log=lambda message: None,
+        allow_private_egress=True,
     )
     server.start()
     try:
@@ -297,7 +298,11 @@ def test_queued_task_cancel_is_immediate(tmp_path: Path, http_server: TransferTe
         http_server, "/ncar/slow-big.nc", data, slow_chunk_seconds=0.02, send_chunk_bytes=32 * 1024
     )
     server = build_agent_server(
-        worker_id="remote-a", storage_root=tmp_path / "queue", token=TOKEN, max_concurrent=1
+        worker_id="remote-a",
+        storage_root=tmp_path / "queue",
+        token=TOKEN,
+        max_concurrent=1,
+        allow_private_egress=True,
     )
     server.start()
     client = RemoteWorkerClient(
@@ -342,9 +347,11 @@ def test_payload_validation_rejects_bad_requests(
         ) as one_shot:
             return one_shot.post(path, **kwargs)  # type: ignore[arg-type]
 
-    response = post("/v1/tasks", content=b"{not json")
+    response = post("/v1/tasks", content=b"{not json", headers={"Content-Type": "application/json"})
     assert response.status_code == 400
     assert response.json()["error"] == "invalid_json"
+    # 缺少 application/json 的 POST 在路由前就被拒绝（浏览器边界）。
+    assert post("/v1/tasks", content=b"{}").status_code == 415
     response = post("/v1/tasks", json={"task_id": "x"})
     assert response.status_code == 400
     assert response.json()["error"] == "invalid_task"
@@ -359,7 +366,7 @@ def test_payload_validation_rejects_bad_requests(
     ) as one_shot:
         assert one_shot.get("/v1/nope").status_code == 404
     response = post("/v1/tasks/x/cancel")
-    assert response.status_code == 400
+    assert response.status_code == 415
 
 
 def test_capability_rejection_at_submit(
@@ -553,3 +560,35 @@ def test_agent_refuses_unauthenticated_non_loopback(tmp_path: Path) -> None:
         build_agent_server(worker_id="remote-a", storage_root=tmp_path, host="0.0.0.0")
     with pytest.raises(ValueError, match="at least 16 characters"):
         build_agent_server(worker_id="remote-a", storage_root=tmp_path, token="short")
+
+
+def test_client_refuses_token_over_plain_http_to_remote_host() -> None:
+    with pytest.raises(ValueError, match="plaintext HTTP"):
+        RemoteWorkerClient(worker_id="remote-a", base_url="http://10.0.0.9:8765", token=TOKEN)
+    # https 与非回环地址可以携带令牌（此处只构造，不发请求）。
+    allowed = RemoteWorkerClient(
+        worker_id="remote-a", base_url="https://10.0.0.9:8765", token=TOKEN
+    )
+    allowed.close()
+
+
+def test_client_caps_json_response_size(
+    client: RemoteWorkerClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("researchdatahub.network.workers.client._MAX_JSON_RESPONSE_BYTES", 16)
+    with pytest.raises(RemoteProtocolError) as info:
+        client.health_check()
+    assert info.value.code == "invalid_payload"
+
+
+def test_download_rejects_bytes_beyond_declared_size(
+    client: RemoteWorkerClient, http_server: TransferTestServer, tmp_path: Path
+) -> None:
+    data = file_bytes(64 * 1024)
+    serve(http_server, "/ncar/cap.nc", data)
+    client.submit(task_request(task_id="task-cap", uri=http_server.url("/ncar/cap.nc"), data=data))
+    wait_for_state(client, "task-cap")
+    with pytest.raises(RemoteProtocolError) as info:
+        client.download("task-cap", tmp_path / "cap.nc", expected_size=len(data) - 1)
+    assert info.value.code == "payload_too_large"
+    assert not (tmp_path / "cap.nc.part").exists()

@@ -191,7 +191,7 @@ def test_build_transports_wires_cds_adapter_and_close_is_idempotent() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# 成功下载：真实流式 + 原子提交 + 签名 URL 原样保留
+# 成功下载：真实流式 + 原子提交 + 签名 URL 只在内存中使用
 # --------------------------------------------------------------------------- #
 def test_transfer_downloads_signed_url_bytes_unchanged(
     server: TransferTestServer, tmp_path: Path
@@ -200,7 +200,7 @@ def test_transfer_downloads_signed_url_bytes_unchanged(
     server.add("/api/retrieve/result.nc", Resource(body=body, etag='"v1"', last_modified=HTTP_DATE))
     adapter = make_cds_adapter()
     try:
-        # 真实 CDS 结果 URL 带签名查询串；它必须被原样请求、原样记录为 source_uri
+        # 真实 CDS 结果 URL 带签名查询串：请求必须原样使用，但记录到结果/日志前必须脱敏。
         signed_url = server.url("/api/retrieve/result.nc") + "?token=temp-signed"
         asset = make_cds_asset(signed_url, size_bytes=len(body))
         destination = tmp_path / "result.nc"
@@ -208,7 +208,9 @@ def test_transfer_downloads_signed_url_bytes_unchanged(
 
         assert result.status is TransferStatus.SUCCEEDED
         assert result.transport_id == "cds_api"
-        assert result.source_uri == signed_url
+        assert "temp-signed" not in result.source_uri
+        assert "redacted" in result.source_uri.lower()
+        assert "temp-signed" not in result.source_uri
         assert result.expected_size == len(body)
         assert result.actual_size == len(body)
         assert destination.read_bytes() == body

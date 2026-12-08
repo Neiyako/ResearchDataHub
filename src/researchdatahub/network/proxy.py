@@ -252,6 +252,9 @@ def probe_proxy(
             target,
             timeout=timeout,
             proxy=proxy,
+            # 显式代理已在 ``proxy`` 里；禁止 httpx 再叠加环境代理，
+            # 否则 ``mode=none`` 仍会走 HTTPS_PROXY，探测结果与实际策略不一致。
+            trust_env=False,
             follow_redirects=True,
             headers={"user-agent": "ResearchDataHub-proxy-probe/2.0"},
         )

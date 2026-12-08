@@ -56,6 +56,7 @@ def test_cross_device_commit_copies_fsyncs_and_renames(monkeypatch, tmp_path: Pa
     assert json.loads(journal_path.read_text())["status"] == CommitStatus.COMMITTED.value
 
 
+@pytest.mark.skipif(os.name != "posix", reason="依赖 POSIX 权限位制造不可读源文件")
 def test_cross_device_copy_failure_leaves_recoverable_state(monkeypatch, tmp_path: Path) -> None:
     backend = make_backend(tmp_path)
 

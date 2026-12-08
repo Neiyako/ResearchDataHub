@@ -148,7 +148,14 @@ def _dependency_checks() -> list[Check]:
 
 
 def _credential_checks() -> list[Check]:
-    names = ("CDSAPI_KEY", "EARTHDATA_TOKEN", "CDSE_CLIENT_ID", "CDSE_CLIENT_SECRET")
+    names = (
+        "CDSAPI_KEY",
+        "CDSE_TOKEN",
+        "CDSE_CLIENT_ID",
+        "CDSE_CLIENT_SECRET",
+        "EARTHDATA_TOKEN",
+        "RDA_API_KEY",
+    )
     checks: list[Check] = []
     for name in names:
         present = bool(os.environ.get(name))

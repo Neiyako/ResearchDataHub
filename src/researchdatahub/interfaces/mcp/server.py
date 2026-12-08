@@ -37,6 +37,7 @@ from typing import Any, Final
 
 from researchdatahub import __version__
 from researchdatahub.core.errors import RdhError
+from researchdatahub.core.redaction import SECRET_ENV_VARS, install_secret_redaction
 from researchdatahub.interfaces.mcp import schemas
 from researchdatahub.interfaces.mcp.context import McpContext, build_context
 from researchdatahub.interfaces.mcp.errors import (
@@ -317,12 +318,17 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _configure_logging(level: str) -> None:
-    """日志一律写 stderr：stdout 是 MCP 协议流，任何多余字节都会破坏会话。"""
+    """日志一律写 stderr：stdout 是 MCP 协议流，任何多余字节都会破坏会话。
+
+    已知凭证环境变量的值在格式化阶段统一打码（含异常堆栈），避免第三方库把
+    请求头/URL 带进 stderr。
+    """
     logging.basicConfig(
         level=getattr(logging, level.upper(), logging.INFO),
         stream=sys.stderr,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    install_secret_redaction()
 
 
 def _ensure_protocol_stdout() -> None:
@@ -376,6 +382,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (RdhError, OSError) as exc:
         logger.error("cannot start MCP server: %s", exc)
         return 2
+
+    # 配置里声明的额外凭证变量也要参与日志/异常脱敏；内置名单始终保留。
+    install_secret_redaction(
+        env_names=(
+            *SECRET_ENV_VARS,
+            *context.app_config.defaults.logging.redact_env,
+        )
+    )
 
     _ensure_protocol_stdout()
     logger.info(

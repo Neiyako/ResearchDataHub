@@ -23,7 +23,7 @@ def test_signature_query_params_are_redacted() -> None:
     redacted = redact_url(SIGNED_URL)
     assert "VERYSECRETSIGNATURE" not in redacted
     assert "SECRETBACKEND" not in redacted
-    assert "REDACTED" in redacted
+    assert "redacted" in redacted.lower()
 
 
 def test_host_and_path_are_preserved() -> None:
