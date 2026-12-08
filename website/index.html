@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>ResearchDataHub (RDH) — Reproducible climate data acquisition</title>
-  <meta name="description" content="Open-source Python CLI and MCP server that discovers, downloads, resumes and verifies ERA5 and NCAR data across scientific archives — with integrity checks, provenance and a local web app.">
-  <meta name="keywords" content="ERA5 download, climate data, Earth science data, research data acquisition, MCP server, Python CLI, Copernicus CDS, NCAR RDA, NASA Earthdata, NetCDF verification, reproducible research, data provenance">
+  <meta name="description" content="Open-source Python CLI and MCP server that plans, downloads, resumes and verifies ERA5, NCAR, NASA Earthdata and Google Earth Engine exports — with integrity checks, provenance and a local web app.">
+  <meta name="keywords" content="ERA5 download, climate data, Earth science data, research data acquisition, MCP server, Python CLI, Copernicus CDS, NCAR RDA, NASA Earthdata, Google Earth Engine export, GEE, NetCDF verification, reproducible research, data provenance">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="author" content="ResearchDataHub contributors">
   <link rel="canonical" href="https://neiyako.github.io/ResearchDataHub/">
@@ -19,7 +19,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ResearchDataHub">
   <meta property="og:title" content="ResearchDataHub (RDH) — Reproducible climate data acquisition">
-  <meta property="og:description" content="Find, download, resume and verify ERA5, NCAR and NASA Earthdata with an open-source Python CLI and MCP server. AI plans. RDH executes. Human controls.">
+  <meta property="og:description" content="Find, download, resume and verify ERA5, NCAR, NASA Earthdata and Google Earth Engine exports with an open-source Python CLI and MCP server. AI plans. RDH executes. Human controls.">
   <meta property="og:url" content="https://neiyako.github.io/ResearchDataHub/">
   <meta property="og:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
   <meta property="og:image:width" content="1200">
@@ -29,7 +29,7 @@
   <meta property="og:locale:alternate" content="zh_CN">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ResearchDataHub (RDH) — Reproducible climate data acquisition">
-  <meta name="twitter:description" content="Open-source Python CLI + MCP server for ERA5, NCAR and NASA Earthdata: resumable downloads, integrity checks, provenance.">
+  <meta name="twitter:description" content="Open-source Python CLI + MCP server for ERA5, NCAR, NASA Earthdata and Google Earth Engine exports: resumable downloads, integrity checks, provenance.">
   <meta name="twitter:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
 
   <link rel="stylesheet" href="assets/styles.css">
@@ -41,6 +41,8 @@
     "alternateName": "RDH",
     "applicationCategory": "UtilitiesApplication",
     "applicationSubCategory": "Scientific data acquisition",
+    "softwareVersion": "1.5.0",
+    "releaseNotes": "https://github.com/Neiyako/ResearchDataHub/releases/tag/v1.5.0",
     "operatingSystem": "Linux, macOS, Windows",
     "programmingLanguage": "Python",
     "description": "Open-source Python CLI and MCP server for reproducible climate and Earth-science data acquisition. Discovers datasets across Copernicus CDS (ERA5), NSF NCAR GDEX/RDA, NASA Earthdata and Copernicus Data Space, plans resumable downloads where a source adapter is implemented, verifies file integrity and delivers auditable manifests.",
@@ -62,6 +64,7 @@
       "Size, checksum and NetCDF integrity verification",
       "Atomic staging-to-raw publication with quarantine",
       "Auditable delivery manifests and provenance records",
+      "Google Earth Engine Export tasks (Drive / Cloud Storage)",
       "MCP server for AI coding agents",
       "Local web application for plan review and download monitoring"
     ],
@@ -140,7 +143,7 @@
     <section aria-label="At a glance">
       <div class="wrap">
         <div class="stats">
-          <div class="stat"><b>4</b><span>source families with declared capability</span></div>
+          <div class="stat"><b>5</b><span>source families with declared capability</span></div>
           <div class="stat"><b>7</b><span>layered file integrity checks</span></div>
           <div class="stat"><b>SQLite</b><span>task manifest, leases and recovery</span></div>
           <div class="stat"><b>MIT</b><span>free and open source</span></div>
@@ -271,11 +274,16 @@
                 <td>STAC / OData catalog queries and OAuth2 configuration.</td>
                 <td>Real downloads need a CDSE account.</td>
               </tr>
+              <tr>
+                <td>Google Earth Engine</td>
+                <td>Translate a dataset request into an Export task and return the Drive or Cloud Storage artifact. <a href="docs/gee-export/">Guide</a></td>
+                <td>A Google Cloud project plus a service account or authorized-user JSON.</td>
+              </tr>
             </tbody>
           </table>
         </div>
         <p class="muted small" style="margin-top:14px">
-          Google Earth Engine, FTP, SFTP, Globus and Zarr are not presented as supported sources in this release.
+          FTP, SFTP, Globus and Zarr are not presented as supported sources in this release.
           Unimplemented or unverified routes are returned as such — never disguised as “the data does not exist”.
         </p>
       </div>

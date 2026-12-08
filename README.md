@@ -7,9 +7,10 @@
 **Website:** [neiyako.github.io/ResearchDataHub](https://neiyako.github.io/ResearchDataHub/) ·
 **Docs:** [documentation hub](https://neiyako.github.io/ResearchDataHub/docs/) ·
 **ERA5 guide:** [download ERA5 with Python](https://neiyako.github.io/ResearchDataHub/docs/era5-download/) ·
+**GEE guide:** [export Google Earth Engine data](https://neiyako.github.io/ResearchDataHub/docs/gee-export/) ·
 **FAQ:** [frequently asked questions](https://neiyako.github.io/ResearchDataHub/docs/faq/)
 
-> **ResearchDataHub (RDH)** is an open-source Python CLI and MCP server for reproducible climate and Earth-science data acquisition. It discovers datasets across **Copernicus CDS (ERA5)**, **NSF NCAR GDEX/RDA** and **NASA Earthdata**, plans resumable downloads, verifies files (size, checksum, NetCDF), and delivers auditable manifests. **AI plans. RDH executes. Human controls.**
+> **ResearchDataHub (RDH)** is an open-source Python CLI and MCP server for reproducible climate and Earth-science data acquisition. It discovers datasets across **Copernicus CDS (ERA5)**, **NSF NCAR GDEX/RDA**, **NASA Earthdata** and **Google Earth Engine**, plans resumable downloads, verifies files (size, checksum, NetCDF), and delivers auditable manifests. **AI plans. RDH executes. Human controls.**
 
 ResearchDataHub，简称 RDH，是一个帮助科研人员获取公开科研数据的工具。
 
@@ -258,8 +259,9 @@ RDH 默认不覆盖已有正式文件。目标位置已有同名文件时，会�
 | NSF NCAR GDEX / RDA | 目录查询、文件发现和下载 | 公开资源可直接使用，受平台规则约束 |
 | NASA Earthdata | CMR 目录查询和能力声明 | 真实受保护资源下载需要 Earthdata 账号 |
 | Copernicus Data Space | STAC/OData 目录查询和 OAuth2 配置 | 真实下载需要 CDSE 账号 |
+| Google Earth Engine | 把数据集请求翻译为 Export 任务，返回 Drive 或 Cloud Storage 产物 | 需要 Google Cloud 项目与 Service Account 或 authorized-user JSON |
 
-Google Earth Engine、FTP、SFTP、Globus、Zarr 以及其他未列出的平台目前不能当作已支持来源。RDH 会明确报告未实现或未验证，不会把预留接口说成可用功能。
+FTP、SFTP、Globus、Zarr 以及其他未列出的平台目前不能当作已支持来源。RDH 会明确报告未实现或未验证，不会把预留接口说成可用功能。
 
 ## 数据安全和可追溯性
 

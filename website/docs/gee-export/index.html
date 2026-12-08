@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>How to export Google Earth Engine data with Python — RDH guide</title>
+  <meta name="description" content="Step-by-step Google Earth Engine export with Python: install ResearchDataHub, configure a GCP project and service account, translate a DatasetRequest into a GEE Export task, poll Drive or Cloud Storage, and verify the artifact.">
+  <meta name="keywords" content="Google Earth Engine export, GEE Python, earthengine-api, export to Google Drive, export to Cloud Storage, GeoTIFF, Earth Engine service account, research data">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://neiyako.github.io/ResearchDataHub/docs/gee-export/">
+  <link rel="alternate" hreflang="en" href="https://neiyako.github.io/ResearchDataHub/docs/gee-export/">
+  <link rel="alternate" hreflang="x-default" href="https://neiyako.github.io/ResearchDataHub/docs/gee-export/">
+  <link rel="sitemap" type="application/xml" href="https://neiyako.github.io/ResearchDataHub/sitemap.xml">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ResearchDataHub">
+  <meta property="og:title" content="How to export Google Earth Engine data with Python — RDH guide">
+  <meta property="og:description" content="Configure GEE credentials, translate a DatasetRequest into an Export task, poll Drive or Cloud Storage and verify the artifact with ResearchDataHub.">
+  <meta property="og:url" content="https://neiyako.github.io/ResearchDataHub/docs/gee-export/">
+  <meta property="og:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "How to export Google Earth Engine data with Python",
+    "description": "Step-by-step Google Earth Engine export with ResearchDataHub: install the gee extra, configure a GCP project and service account, translate a DatasetRequest into a GEE Export task, poll Drive or Cloud Storage, and verify the artifact.",
+    "inLanguage": "en",
+    "datePublished": "2026-12-08",
+    "dateModified": "2026-12-08",
+    "author": { "@type": "Organization", "name": "ResearchDataHub contributors", "url": "https://github.com/Neiyako/ResearchDataHub" },
+    "publisher": { "@type": "Organization", "name": "ResearchDataHub contributors", "url": "https://github.com/Neiyako/ResearchDataHub" },
+    "mainEntityOfPage": "https://neiyako.github.io/ResearchDataHub/docs/gee-export/",
+    "about": { "@type": "Thing", "name": "Google Earth Engine export and acquisition" },
+    "proficiencyLevel": "Intermediate"
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "ResearchDataHub", "item": "https://neiyako.github.io/ResearchDataHub/" },
+      { "@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://neiyako.github.io/ResearchDataHub/docs/" },
+      { "@type": "ListItem", "position": 3, "name": "GEE export guide", "item": "https://neiyako.github.io/ResearchDataHub/docs/gee-export/" }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <nav class="nav wrap" aria-label="Primary">
+      <a class="brand" href="../../">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+        </span>
+        ResearchDataHub <small>RDH</small>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">menu</button>
+      <div class="nav-links" id="nav-links">
+        <a href="../../#problem">Why RDH</a>
+        <a href="../../#how">How it works</a>
+        <a href="../../#sources">Sources</a>
+        <a href="../../#agents">AI agents</a>
+        <a href="../">Docs</a>
+        <a class="lang" href="../../zh/" hreflang="zh-CN" lang="zh-CN">中文</a>
+        <a href="https://github.com/Neiyako/ResearchDataHub">GitHub ↗</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="doc-hero">
+      <div class="wrap">
+        <p class="breadcrumb"><a href="../../">ResearchDataHub</a> / <a href="../">Docs</a> / GEE export guide</p>
+        <h1>How to export Google Earth Engine data with Python</h1>
+        <p class="lede">A repeatable path from a dataset request to a GEE Export task in Drive or Cloud Storage, with a structured failure reason when things go wrong. Written for RDH with Python 3.12+.</p>
+        <p class="small muted">Updated 2026-12-08 · Applies to ResearchDataHub 1.5.0 and newer.</p>
+      </div>
+    </section>
+
+    <section style="padding-top:0">
+      <div class="wrap split">
+        <div class="doc-body">
+          <div class="callout">
+            <p><strong>GEE is an export job, not a static file.</strong> The adapter submits an Earth Engine Export task, polls until it reaches a terminal state, then returns the artifact URI and size. RDH does not treat a queued or running export as a finished file.</p>
+          </div>
+
+          <h2 id="requirements">1. What you need</h2>
+          <ul>
+            <li>Python 3.12 or newer.</li>
+            <li>A Google Cloud project with Earth Engine access enabled.</li>
+            <li>A service account JSON key, or an authorized-user JSON produced by <code>gcloud auth application-default login</code>.</li>
+            <li>A Drive folder or a Cloud Storage bucket for the export destination.</li>
+            <li>Network access to Earth Engine. Real exports cannot be validated offline.</li>
+          </ul>
+          <p class="small muted">The current adapter supports Service Account and authorized-user JSON credentials. A browser-based OAuth flow is not implemented.</p>
+
+          <h2 id="install">2. Install RDH with the GEE extra</h2>
+<pre><code>git clone https://github.com/Neiyako/ResearchDataHub.git
+cd ResearchDataHub
+python -m venv .venv
+python -m pip install -e ".[mcp,sci,gee]"
+rdh version</code></pre>
+          <p>The <code>gee</code> extra installs <code>earthengine-api</code>. If it is missing, RDH reports <code>missing_dependency</code> instead of failing silently.</p>
+
+          <h2 id="configure">3. Configure the GEE source</h2>
+          <p>Copy the source template and reference the credentials through environment variables. The key file is read on this machine only; its contents are not written into configuration, logs or responses.</p>
+<pre><code>cp configs/sources.example.yaml configs/sources.yaml
+export GOOGLE_APPLICATION_CREDENTIALS="$HOME/.config/rdh/gee-service-account.json"
+.venv/bin/rdh config validate</code></pre>
+<pre><code>sources:
+  gee:
+    provider: Google Earth Engine
+    display_name: Google Earth Engine
+    adapter: gee
+    implemented: true
+    datasets:
+      - gee-sst
+    transports:
+      - route: gee_export
+        adapter: gee_export
+        implemented: true
+        options:
+          gee_export.request_timeout_seconds: 3600
+    gee:
+      project: your-gcp-project
+      service_account_file: env:GOOGLE_APPLICATION_CREDENTIALS
+      export_destination: gcs
+      gcs_bucket: your-export-bucket
+      scale_meters: 1000
+      file_format: GeoTIFF
+      asset_ids:
+        gee-sst: ECMWF/ERA5_LAND/HOURLY
+      asset_kinds:
+        gee-sst: image_collection
+      collection_reducer: median</code></pre>
+          <ul>
+            <li><code>asset_ids</code> maps a logical dataset id to an Earth Engine asset id. It must be explicit; RDH does not guess asset names.</li>
+            <li><code>collection_reducer</code> is required for <code>image_collection</code> assets. The adapter does not choose median/mean for you.</li>
+            <li>With <code>export_destination: drive</code>, set <code>drive_folder</code> instead of <code>gcs_bucket</code>.</li>
+            <li>As an alternative to <code>service_account_file</code>, set <code>service_account_env</code> to an environment variable that already contains the JSON content.</li>
+          </ul>
+
+          <h2 id="request">4. Describe the dataset you want</h2>
+          <p>A request stays a YAML <code>DatasetRequest</code>. GEE-specific details (asset id, bands, scale, destination) live in the source configuration, so the same request can be planned against another source when one is available.</p>
+<pre><code>schema_version: "1.0"
+request_id: gee-era5-land-t2m-2020
+dataset_id: gee-sst
+
+metadata:
+  product: ERA5-Land (GEE)
+  product_type: reanalysis
+  variables:
+    - name: temperature_2m
+      units: K
+  temporal_coverage:
+    start: 2020-01-01T00:00:00Z
+    end: 2021-01-01T00:00:00Z
+  spatial_extent:
+    west: 73.0
+    east: 135.0
+    south: 18.0
+    north: 54.0
+
+preferred_sources: [gee]
+max_sources: 1
+
+checks:
+  - size_match</code></pre>
+<pre><code>.venv/bin/rdh request validate gee-era5-land-t2m-2020.yaml</code></pre>
+
+          <h2 id="plan">5. Plan and submit the export</h2>
+          <p>Route and plan commands query catalogs and prepare tasks; the export itself starts only when tasks run.</p>
+<pre><code>.venv/bin/rdh route plan gee-era5-land-t2m-2020.yaml
+.venv/bin/rdh plan create gee-era5-land-t2m-2020.yaml
+.venv/bin/rdh plan show &lt;plan_id&gt;
+
+<span class="c"># Background execution with the local download center</span>
+.venv/bin/rdh task submit &lt;plan_id&gt; --open-ui
+
+<span class="c"># Headless execution</span>
+.venv/bin/rdh task run &lt;plan_id&gt;</code></pre>
+          <p>An export can take minutes to hours. The adapter polls with a default timeout of 3600 seconds (<code>gee_export.request_timeout_seconds</code>). A task that is still exporting is not reported as complete.</p>
+
+          <h2 id="artifact">6. Find the exported artifact</h2>
+          <ul>
+            <li><code>gs://bucket/key</code> is returned as <code>https://storage.googleapis.com/bucket/key</code> for the transfer layer.</li>
+            <li>Drive artifacts keep the URL returned by Earth Engine.</li>
+            <li>The artifact size must be known. If Earth Engine does not report it, RDH returns <code>artifact_size_unknown</code> rather than recording 0.</li>
+          </ul>
+          <p>Transfer and integrity checks happen after the export completes, using the same staging, verification and manifest pipeline as other sources.</p>
+
+          <h2 id="failures">7. Read the failure classification</h2>
+          <p>GEE failures are written to <code>detail["gee.classification"]</code>:</p>
+          <ul>
+            <li><code>missing_dependency</code> — <code>earthengine-api</code> is not installed.</li>
+            <li><code>missing_credentials</code> / <code>missing_project</code> — no usable key or project id.</li>
+            <li><code>authentication</code> / <code>permission</code> — the key or the account cannot access the asset.</li>
+            <li><code>dataset_not_found</code> — the asset id does not exist.</li>
+            <li><code>export_failed</code> / <code>timeout</code> — the Export task failed or exceeded the timeout.</li>
+            <li><code>artifact_size_unknown</code> — the result has no reliable size.</li>
+            <li><code>unsupported_asset_kind</code> / <code>invalid_response</code> — the asset or API response is outside what the adapter supports.</li>
+          </ul>
+          <p>Start with the classification instead of assuming every failure is a network problem.</p>
+
+          <h2 id="evidence">8. Evidence boundary</h2>
+          <p>The source test in the local app only checks that <code>earthengine.googleapis.com</code> is reachable. It does not prove authentication or dataset permission. Capability entries for real authentication, Export status fields and Drive/GCS size queries remain unverified until a real call is made with your credentials.</p>
+          <p class="small muted">This guide documents the implemented adapter. Real Earth Engine authentication and exports depend on your Google Cloud project, credentials and asset permissions; validate with a single small export first.</p>
+
+          <h2 id="agents">9. Alternative: let an AI agent drive it</h2>
+          <p>Register <code>.venv/bin/rdh-mcp</code> as an MCP server in Codex, Claude Code or another MCP client. The agent can inspect sources and storage, draft the plan and call <code>submit_acquisition</code>; it cannot skip validation or dispatch without human confirmation.</p>
+<pre><code>"Export ERA5-Land hourly 2 m temperature for China in 2020
+ from Google Earth Engine to our GCS bucket.
+ Check the source configuration first — do not submit yet."</code></pre>
+        </div>
+
+        <aside>
+          <div class="toc">
+            <strong>On this page</strong>
+            <ol>
+              <li><a href="#requirements">Requirements</a></li>
+              <li><a href="#install">Install</a></li>
+              <li><a href="#configure">Configure GEE</a></li>
+              <li><a href="#request">Describe the dataset</a></li>
+              <li><a href="#plan">Plan and submit</a></li>
+              <li><a href="#artifact">Find the artifact</a></li>
+              <li><a href="#failures">Failure classification</a></li>
+              <li><a href="#evidence">Evidence boundary</a></li>
+              <li><a href="#agents">Use an AI agent</a></li>
+            </ol>
+          </div>
+          <div class="card" style="margin-top:18px">
+            <h3>Quick links</h3>
+            <ul class="small" style="padding-left:18px">
+              <li><a href="https://github.com/Neiyako/ResearchDataHub/blob/main/docs/guides/DATA_SOURCE_SETUP.md">Data source setup</a></li>
+              <li><a href="https://github.com/Neiyako/ResearchDataHub/blob/main/docs/architecture/GEE_EXPORT_ROUTE.md">GEE export route</a></li>
+              <li><a href="../era5-download/">ERA5 download guide</a></li>
+              <li><a href="../faq/">FAQ</a></li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-bottom" style="margin-top:0;border-top:0;padding-top:0">
+        <span>MIT License · © ResearchDataHub contributors</span>
+        <span><a href="../">← Documentation</a></span>
+      </div>
+    </div>
+  </footer>
+  <script>
+    (function () {
+      var btn = document.querySelector('.nav-toggle');
+      var links = document.getElementById('nav-links');
+      if (!btn || !links) return;
+      btn.addEventListener('click', function () {
+        var open = links.classList.toggle('open');
+        btn.setAttribute('aria-expanded', String(open));
+      });
+    })();
+  </script>
+</body>
+</html>

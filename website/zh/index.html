@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>ResearchDataHub（RDH）— 可复现的科研数据采集框架</title>
-  <meta name="description" content="开源 Python CLI 与 MCP Server，面向气候与地球科学：在 ERA5、NCAR、NASA Earthdata 等多源之间发现与规划，支持断点续传、完整性校验与可审计交付清单。">
-  <meta name="keywords" content="ERA5 下载, 科研数据, 气候数据, 地球科学, 数据采集, MCP Server, Python CLI, Copernicus CDS, NCAR RDA, NASA Earthdata, NetCDF 校验, 数据溯源, 可复现研究">
+  <meta name="description" content="开源 Python CLI 与 MCP Server，面向气候与地球科学：在 ERA5、NCAR、NASA Earthdata、Google Earth Engine 等多源之间发现与规划，支持断点续传、完整性校验与可审计交付清单。">
+  <meta name="keywords" content="ERA5 下载, 科研数据, 气候数据, 地球科学, 数据采集, MCP Server, Python CLI, Copernicus CDS, NCAR RDA, NASA Earthdata, Google Earth Engine, GEE 导出, NetCDF 校验, 数据溯源, 可复现研究">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="author" content="ResearchDataHub contributors">
   <link rel="canonical" href="https://neiyako.github.io/ResearchDataHub/zh/">
@@ -19,7 +19,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ResearchDataHub">
   <meta property="og:title" content="ResearchDataHub（RDH）— 可复现的科研数据采集框架">
-  <meta property="og:description" content="开源 Python CLI + MCP Server：多源发现、断点续传、NetCDF 完整性校验与可审计交付。AI 规划，RDH 执行，人来确认。">
+  <meta property="og:description" content="开源 Python CLI + MCP Server：多源发现、断点续传、NetCDF 完整性校验与可审计交付；支持 ERA5、NCAR、NASA Earthdata 与 Google Earth Engine 导出。AI 规划，RDH 执行，人来确认。">
   <meta property="og:url" content="https://neiyako.github.io/ResearchDataHub/zh/">
   <meta property="og:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
   <meta property="og:image:width" content="1200">
@@ -29,7 +29,7 @@
   <meta property="og:locale:alternate" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ResearchDataHub（RDH）— 可复现的科研数据采集框架">
-  <meta name="twitter:description" content="开源 Python CLI + MCP Server：多源发现、断点续传、完整性校验与可审计交付。">
+  <meta name="twitter:description" content="开源 Python CLI + MCP Server：多源发现、断点续传、完整性校验与可审计交付；支持 ERA5、NCAR、NASA Earthdata 与 Google Earth Engine 导出。">
   <meta name="twitter:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
 
   <link rel="stylesheet" href="../assets/styles.css">
@@ -42,9 +42,11 @@
     "inLanguage": "zh-CN",
     "applicationCategory": "UtilitiesApplication",
     "applicationSubCategory": "科研数据采集",
+    "softwareVersion": "1.5.0",
+    "releaseNotes": "https://github.com/Neiyako/ResearchDataHub/releases/tag/v1.5.0",
     "operatingSystem": "Linux, macOS, Windows",
     "programmingLanguage": "Python",
-    "description": "面向气候与地球科学的开源科研数据采集框架：在 Copernicus CDS、NSF NCAR GDEX/RDA、NASA Earthdata 等多源之间发现与规划，支持断点续传、完整性校验与可审计交付清单。",
+    "description": "面向气候与地球科学的开源科研数据采集框架：在 Copernicus CDS、NSF NCAR GDEX/RDA、NASA Earthdata、Google Earth Engine 等多源之间发现与规划，支持断点续传、完整性校验与可审计交付清单。",
     "url": "https://neiyako.github.io/ResearchDataHub/zh/",
     "codeRepository": "https://github.com/Neiyako/ResearchDataHub",
     "downloadUrl": "https://github.com/Neiyako/ResearchDataHub",
@@ -123,7 +125,7 @@
     <section aria-label="概览">
       <div class="wrap">
         <div class="stats">
-          <div class="stat"><b>4</b><span>类数据源，能力如实声明</span></div>
+          <div class="stat"><b>5</b><span>类数据源，能力如实声明</span></div>
           <div class="stat"><b>7</b><span>层文件完整性检查</span></div>
           <div class="stat"><b>SQLite</b><span>任务清单、租约与恢复</span></div>
           <div class="stat"><b>MIT</b><span>自由使用与修改</span></div>
@@ -194,10 +196,11 @@
               <tr><td>NSF NCAR GDEX / RDA</td><td>目录查询、文件发现与下载。</td><td>公开数据可直接使用；受限数据需免费账号。</td></tr>
               <tr><td>NASA Earthdata</td><td>CMR 目录查询与能力声明。</td><td>受保护资源下载需要 Earthdata 账号。</td></tr>
               <tr><td>Copernicus Data Space</td><td>STAC / OData 目录查询与 OAuth2 配置。</td><td>真实下载需要 CDSE 账号。</td></tr>
+              <tr><td>Google Earth Engine</td><td>把数据集请求翻译为 Export 任务，返回 Drive 或 Cloud Storage 产物。<a href="../docs/gee-export/">指南</a></td><td>需要 Google Cloud 项目与 Service Account 或 authorized-user JSON。</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="muted small" style="margin-top:14px">Google Earth Engine、FTP、SFTP、Globus、Zarr 在本版不作为已支持来源；未实现或未验证的路线会原样标注。</p>
+        <p class="muted small" style="margin-top:14px">FTP、SFTP、Globus、Zarr 在本版不作为已支持来源；未实现或未验证的路线会原样标注。</p>
       </div>
     </section>
 
@@ -291,7 +294,7 @@ rdh app open   <span class="c"># → http://127.0.0.1:8765/downloads</span></cod
         <div class="faq">
           <details><summary>RDH 能替代 cdsapi 或 xarray 吗？</summary><p>不能。RDH 负责采集编排：在多源之间选择、拆分可恢复任务、校验文件并记录来源。后续分析请交给 xarray、MATLAB、R 或 Python。RDH 明确不做清洗、分析、绘图或建模。</p></details>
           <details><summary>必须配置 AI 才能用吗？</summary><p>不需要。CLI、校验、计划与下载完全本地；AI 只负责起草计划，执行前仍需人工确认。不配置 AI 也可以手工导入计划。</p></details>
-          <details><summary>目前能下载哪些数据？</summary><p>已实现适配器覆盖 Copernicus CDS（如 ERA5）、NSF NCAR GDEX/RDA、NASA Earthdata CMR 目录查询与 Copernicus Data Space 目录访问。每个数据源有自己的账号与访问规则；未验证的能力会如实报告为未实现。</p></details>
+          <details><summary>目前能下载哪些数据？</summary><p>已实现适配器覆盖 Copernicus CDS（如 ERA5）、NSF NCAR GDEX/RDA、NASA Earthdata CMR 目录查询、Copernicus Data Space 目录访问与 Google Earth Engine Export（Drive / Cloud Storage）。每个数据源有自己的账号与访问规则；未验证的能力会如实报告为未实现。</p></details>
           <details><summary>是免费的吗？</summary><p>是。RDH 使用 MIT 许可证开源；数据平台要求的账号或令牌仍需你自己准备。</p></details>
           <details><summary>支持 Windows 吗？</summary><p>代码与命令按 Windows 实现，也提供 PowerShell 安装说明；但本版未在真实 Windows 机器上验证，项目会如实标注这一限制。</p></details>
         </div>

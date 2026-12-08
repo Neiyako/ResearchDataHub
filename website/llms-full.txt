@@ -5,6 +5,7 @@ ResearchDataHub is an open-source (MIT) Python framework for reproducible resear
 Repository: https://github.com/Neiyako/ResearchDataHub
 Website: https://neiyako.github.io/ResearchDataHub/
 License: MIT
+Latest version: 1.5.0
 Python: 3.12+ (tested on 3.12 and 3.13)
 Package name: researchdatahub
 Entry points: rdh (CLI), rdh-mcp (MCP stdio server), rdh-api (local HTTP service)
@@ -34,8 +35,9 @@ RDH acquires data. It does not clean, analyse, regress, model, plot or write pap
 - NSF NCAR GDEX / RDA: catalog query, file discovery and download. Public data works directly; restricted datasets require a free RDA account.
 - NASA Earthdata: CMR catalog query and capability declaration. Real protected downloads require an Earthdata account.
 - Copernicus Data Space: STAC/OData catalog query and OAuth2 configuration. Real downloads require a CDSE account.
+- Google Earth Engine: a dataset request is translated into an Export task to Drive or Cloud Storage, then polled until completion; the artifact URI and size are returned. Requires a GCP project and a service account or authorized-user JSON. If the artifact size is unknown, the adapter returns a structured artifact_size_unknown error instead of recording 0.
 
-Not supported as usable sources in this release: Google Earth Engine, FTP, SFTP, Globus, Zarr. Missing adapters are reported as unimplemented, never disguised as "data does not exist".
+Not supported as usable sources in this release: FTP, SFTP, Globus, Zarr. Missing adapters are reported as unimplemented, never disguised as "data does not exist".
 
 ## Interfaces
 
@@ -67,7 +69,7 @@ An unimplemented capability returns a failure. It never reports success without 
 
 ### MCP server
 
-The MCP server uses stdio. Register the `.venv/bin/rdh-mcp` executable in the client. The agent can query local tools for data sources, storage and task state, draft a structured plan and call submit_acquisition. It cannot execute arbitrary code, bypass validation, or dispatch a download without human confirmation.
+The MCP server uses stdio and exposes a unified 42-tool catalog with annotations and protocol tests. Register the `.venv/bin/rdh-mcp` executable in the client. The agent can query local tools for data sources, storage and task state, draft a structured plan and call submit_acquisition. It cannot execute arbitrary code, bypass validation, or dispatch a download without human confirmation.
 
 Example JSON client configuration:
 
@@ -113,7 +115,10 @@ Checks are selected per request. A task reaches COMPLETED only when the requeste
 - Partial files live in staging and are not treated as final.
 - Remote file identity is checked before resuming a byte range.
 - A process exit does not invalidate completed tasks; rerunning the same plan skips them.
-- Lease/heartbeat recovery reclaims tasks from lost workers.
+- Lease/heartbeat recovery reclaims tasks from lost workers; `rdh task recover` handles tasks left in flight by an exited process.
+- Workspace memory records failure causes and successful routes across runs at `<storage.root>/agent/workspace-memory.jsonl`.
+- Power assertions keep the machine awake during active downloads (macOS caffeinate, Windows SetThreadExecutionState, Linux systemd-inhibit); `RDH_KEEP_AWAKE=0` disables them.
+- Credentials are redacted from logs, errors, MCP/REST views, plans and SQLite readers; local API keys are masked as `rdh_***` in access logs.
 - Failures name the specific cause (permissions, missing object, capability mismatch) instead of a generic error.
 
 ## AI provider support
@@ -122,7 +127,7 @@ Optional. Supported provider families include OpenAI, Anthropic, DeepSeek, Zhipu
 
 ## Platform support
 
-Linux and macOS are implemented and tested. Windows is implemented in code and commands with PowerShell instructions, but this release was not verified on a real Windows machine. The project states this limitation explicitly.
+Linux and macOS are implemented and tested in CI. Windows is implemented in code and commands with PowerShell instructions, but the Windows CI matrix has known platform test failures and this release was not verified on a real Windows machine. The project states this limitation explicitly.
 
 ## Common questions
 
@@ -138,9 +143,13 @@ A: Yes, MIT licensed. Data providers may require their own accounts or tokens.
 Q: How do I download ERA5?
 A: Install with the cds extra, configure a CDS token, write and validate a DatasetRequest, plan routes, create a plan, submit tasks, verify files and generate a report. See the ERA5 guide on the website.
 
+Q: How do I export Google Earth Engine data?
+A: Install with the gee extra, configure a GCP project and a service account or authorized-user JSON, map a logical dataset id to an EE asset id, validate a DatasetRequest, create a plan and run the export task. RDH polls the Export task and returns the Drive or Cloud Storage artifact. See the GEE export guide on the website.
+
 ## Links
 
 - ERA5 guide: https://neiyako.github.io/ResearchDataHub/docs/era5-download/
+- GEE export guide: https://neiyako.github.io/ResearchDataHub/docs/gee-export/
 - FAQ: https://neiyako.github.io/ResearchDataHub/docs/faq/
 - Documentation hub: https://neiyako.github.io/ResearchDataHub/docs/
 - README: https://github.com/Neiyako/ResearchDataHub/blob/main/README.md

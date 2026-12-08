@@ -44,7 +44,12 @@
       {
         "@type": "Question",
         "name": "Which data sources does RDH support?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Implemented adapters cover Copernicus CDS (for example ERA5), NSF NCAR GDEX/RDA, NASA Earthdata CMR catalog queries and Copernicus Data Space catalog access. Each source has its own access rules. Google Earth Engine, FTP, SFTP, Globus and Zarr are not presented as supported sources in this release." }
+        "acceptedAnswer": { "@type": "Answer", "text": "Implemented adapters cover Copernicus CDS (for example ERA5), NSF NCAR GDEX/RDA, NASA Earthdata CMR catalog queries, Copernicus Data Space catalog access and Google Earth Engine Export tasks to Drive or Cloud Storage. Each source has its own access rules. FTP, SFTP, Globus and Zarr are not presented as supported sources in this release." }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I export Google Earth Engine data with Python?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Install ResearchDataHub with the gee extra, configure a Google Cloud project and a service account or authorized-user JSON, map a logical dataset id to an Earth Engine asset id, validate a DatasetRequest, then create a plan and run the export task. RDH polls the Export task and returns the Drive or Cloud Storage artifact. The site includes a step-by-step GEE export walkthrough." }
       },
       {
         "@type": "Question",
@@ -160,7 +165,11 @@
           </details>
           <details>
             <summary>Which data sources does RDH support?</summary>
-            <p>Implemented adapters cover Copernicus CDS (for example ERA5), NSF NCAR GDEX/RDA, NASA Earthdata CMR catalog queries and Copernicus Data Space catalog access. Each source has its own access rules. Google Earth Engine, FTP, SFTP, Globus and Zarr are not presented as supported sources in this release.</p>
+            <p>Implemented adapters cover Copernicus CDS (for example ERA5), NSF NCAR GDEX/RDA, NASA Earthdata CMR catalog queries, Copernicus Data Space catalog access and Google Earth Engine Export tasks to Drive or Cloud Storage. Each source has its own access rules. FTP, SFTP, Globus and Zarr are not presented as supported sources in this release.</p>
+          </details>
+          <details>
+            <summary>How do I export Google Earth Engine data with Python?</summary>
+            <p>Install ResearchDataHub with the <code>gee</code> extra, configure a Google Cloud project and a service account or authorized-user JSON, map a logical dataset id to an Earth Engine asset id, validate a <code>DatasetRequest</code>, then create a plan and run the export task. RDH polls the Export task and returns the Drive or Cloud Storage artifact. The site includes a <a href="../gee-export/">step-by-step GEE export walkthrough</a>.</p>
           </details>
           <details>
             <summary>How do I download ERA5 data with Python?</summary>
