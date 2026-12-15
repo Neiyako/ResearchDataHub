@@ -49,7 +49,7 @@ RDH exposes an MCP server over stdio with a unified 42-tool catalog. An assistan
 git clone https://github.com/Neiyako/ResearchDataHub.git
 cd ResearchDataHub
 python -m venv .venv
-python -m pip install -e ".[mcp,sci]"
+python -m pip install -e ".[api,mcp,sci]"
 rdh version
 rdh init
 rdh app init

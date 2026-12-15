@@ -1,10 +1,12 @@
 # 文档索引
 
 > 在线站点：[English](https://neiyako.github.io/ResearchDataHub/) · [中文](https://neiyako.github.io/ResearchDataHub/zh/) ·
+> [文档中心](https://neiyako.github.io/ResearchDataHub/docs/) ·
 > [ERA5 下载指南](https://neiyako.github.io/ResearchDataHub/docs/era5-download/) ·
+> [GEE 导出指南](https://neiyako.github.io/ResearchDataHub/docs/gee-export/) ·
 > [FAQ](https://neiyako.github.io/ResearchDataHub/docs/faq/)
 
-面向使用者的文档按任务组织。根 [README](../README.md) 是产品入口。
+面向使用者的文档按任务组织。根 [README（English）](../README.md) 与 [README（简体中文）](../README.zh-CN.md) 是产品入口。
 
 ## 安装
 
