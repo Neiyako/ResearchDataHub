@@ -5,21 +5,38 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>How to export Google Earth Engine data with Python — RDH guide</title>
-  <meta name="description" content="Step-by-step Google Earth Engine export with Python: install ResearchDataHub, configure a GCP project and service account, translate a DatasetRequest into a GEE Export task, poll Drive or Cloud Storage, and verify the artifact.">
+  <meta name="description" content="Step-by-step Google Earth Engine export with Python: configure GCP credentials, run an Export task to Drive or Cloud Storage, poll it and verify the output.">
   <meta name="keywords" content="Google Earth Engine export, GEE Python, earthengine-api, export to Google Drive, export to Cloud Storage, GeoTIFF, Earth Engine service account, research data">
   <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="ResearchDataHub contributors">
   <link rel="canonical" href="https://neiyako.github.io/ResearchDataHub/docs/gee-export/">
   <link rel="alternate" hreflang="en" href="https://neiyako.github.io/ResearchDataHub/docs/gee-export/">
   <link rel="alternate" hreflang="x-default" href="https://neiyako.github.io/ResearchDataHub/docs/gee-export/">
   <link rel="sitemap" type="application/xml" href="https://neiyako.github.io/ResearchDataHub/sitemap.xml">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../assets/logo.png">
+  <link rel="alternate" type="text/plain" title="LLM-readable summary" href="https://neiyako.github.io/ResearchDataHub/llms.txt">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="ResearchDataHub">
   <meta property="og:title" content="How to export Google Earth Engine data with Python — RDH guide">
   <meta property="og:description" content="Configure GEE credentials, translate a DatasetRequest into an Export task, poll Drive or Cloud Storage and verify the artifact with ResearchDataHub.">
   <meta property="og:url" content="https://neiyako.github.io/ResearchDataHub/docs/gee-export/">
   <meta property="og:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ResearchDataHub guide — export Google Earth Engine data with Python">
+  <meta property="og:locale" content="en_US">
+  <meta property="article:published_time" content="2026-12-08">
+  <meta property="article:modified_time" content="2026-12-15">
+  <meta property="article:author" content="https://github.com/Neiyako/ResearchDataHub">
+  <meta property="article:section" content="Guides">
+  <meta property="article:tag" content="Google Earth Engine">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to export Google Earth Engine data with Python — RDH guide">
+  <meta name="twitter:description" content="Configure GEE credentials, translate a DatasetRequest into an Export task, poll Drive or Cloud Storage and verify the artifact with ResearchDataHub.">
+  <meta name="twitter:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta name="twitter:image:alt" content="ResearchDataHub guide — export Google Earth Engine data with Python">
   <link rel="stylesheet" href="../../assets/styles.css">
   <script type="application/ld+json">
   {
@@ -29,11 +46,30 @@
     "description": "Step-by-step Google Earth Engine export with ResearchDataHub: install the gee extra, configure a GCP project and service account, translate a DatasetRequest into a GEE Export task, poll Drive or Cloud Storage, and verify the artifact.",
     "inLanguage": "en",
     "datePublished": "2026-12-08",
-    "dateModified": "2026-12-08",
+    "dateModified": "2026-12-15",
     "author": { "@type": "Organization", "name": "ResearchDataHub contributors", "url": "https://github.com/Neiyako/ResearchDataHub" },
-    "publisher": { "@type": "Organization", "name": "ResearchDataHub contributors", "url": "https://github.com/Neiyako/ResearchDataHub" },
+    "publisher": {
+      "@type": "Organization",
+      "name": "ResearchDataHub contributors",
+      "url": "https://github.com/Neiyako/ResearchDataHub",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://neiyako.github.io/ResearchDataHub/assets/logo.png",
+        "width": 256,
+        "height": 256
+      }
+    },
+    "image": {
+      "@type": "ImageObject",
+      "url": "https://neiyako.github.io/ResearchDataHub/assets/og.png",
+      "width": 1200,
+      "height": 630
+    },
     "mainEntityOfPage": "https://neiyako.github.io/ResearchDataHub/docs/gee-export/",
+    "isPartOf": { "@type": "WebSite", "name": "ResearchDataHub", "url": "https://neiyako.github.io/ResearchDataHub/" },
     "about": { "@type": "Thing", "name": "Google Earth Engine export and acquisition" },
+    "articleSection": "Guides",
+    "keywords": "Google Earth Engine export, GEE Python, earthengine-api, GeoTIFF, service account",
     "proficiencyLevel": "Intermediate"
   }
   </script>
@@ -78,7 +114,7 @@
         <p class="breadcrumb"><a href="../../">ResearchDataHub</a> / <a href="../">Docs</a> / GEE export guide</p>
         <h1>How to export Google Earth Engine data with Python</h1>
         <p class="lede">A repeatable path from a dataset request to a GEE Export task in Drive or Cloud Storage, with a structured failure reason when things go wrong. Written for RDH with Python 3.12+.</p>
-        <p class="small muted">Updated 2026-12-08 · Applies to ResearchDataHub 1.5.0 and newer.</p>
+        <p class="small muted">Updated 2026-12-15 · Applies to ResearchDataHub 1.5.0 and newer.</p>
       </div>
     </section>
 
@@ -103,9 +139,9 @@
 <pre><code>git clone https://github.com/Neiyako/ResearchDataHub.git
 cd ResearchDataHub
 python -m venv .venv
-python -m pip install -e ".[mcp,sci,gee]"
+python -m pip install -e ".[api,mcp,sci,gee]"
 rdh version</code></pre>
-          <p>The <code>gee</code> extra installs <code>earthengine-api</code>. If it is missing, RDH reports <code>missing_dependency</code> instead of failing silently.</p>
+          <p>The <code>api</code> extra powers the local download center (<code>rdh app open</code> and <code>rdh task submit --open-ui</code>); the <code>gee</code> extra installs <code>earthengine-api</code>. If it is missing, RDH reports <code>missing_dependency</code> instead of failing silently.</p>
 
           <h2 id="configure">3. Configure the GEE source</h2>
           <p>Copy the source template and reference the credentials through environment variables. The key file is read on this machine only; its contents are not written into configuration, logs or responses.</p>

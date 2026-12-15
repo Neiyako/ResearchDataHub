@@ -9,6 +9,7 @@ Latest version: 1.5.0
 Python: 3.12+ (tested on 3.12 and 3.13)
 Package name: researchdatahub
 Entry points: rdh (CLI), rdh-mcp (MCP stdio server), rdh-api (local HTTP service)
+Install from the repository: `python -m pip install -e ".[api,mcp,sci,cds]"` (add `gee` for Google Earth Engine; omit `api` for a CLI/MCP-only install).
 
 ## Problem
 

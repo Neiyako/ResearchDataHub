@@ -28,7 +28,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, cast
 
 from researchdatahub.storage.settings import (
     browse_directory,
@@ -549,12 +549,19 @@ def _disk_from_mount(
     )
 
 
+class _StatVfsStats(Protocol):
+    f_blocks: int
+    f_frsize: int
+    f_bavail: int
+
+
 def _statvfs(mount: Path) -> tuple[int, int, bool] | None:
     """返回 ``(total, free, readonly)``；Windows 没有 ``os.statvfs`` 时走回退。"""
-    try:
-        stats = os.statvfs(mount)
-    except AttributeError:
+    statvfs = getattr(os, "statvfs", None)
+    if statvfs is None:
         return _disk_usage_fallback(mount)
+    try:
+        stats = cast(_StatVfsStats, statvfs(mount))
     except (OSError, ValueError):
         return None
     total = stats.f_blocks * stats.f_frsize

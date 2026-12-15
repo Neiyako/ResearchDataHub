@@ -5,21 +5,38 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>How to download ERA5 data reliably with Python — RDH guide</title>
-  <meta name="description" content="Step-by-step ERA5 download with Python: install ResearchDataHub, configure a Copernicus CDS token, validate a request, plan routes, resume downloads, verify NetCDF files and generate an audit report.">
+  <meta name="description" content="Step-by-step ERA5 download with Python: install ResearchDataHub, configure a CDS token, validate a request, plan routes, resume downloads and verify NetCDF.">
   <meta name="keywords" content="how to download ERA5 data, ERA5 Python, Copernicus CDS API, cdsapi, ERA5 NetCDF, resume download, verify NetCDF, research data">
   <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="ResearchDataHub contributors">
   <link rel="canonical" href="https://neiyako.github.io/ResearchDataHub/docs/era5-download/">
   <link rel="alternate" hreflang="en" href="https://neiyako.github.io/ResearchDataHub/docs/era5-download/">
   <link rel="alternate" hreflang="x-default" href="https://neiyako.github.io/ResearchDataHub/docs/era5-download/">
   <link rel="sitemap" type="application/xml" href="https://neiyako.github.io/ResearchDataHub/sitemap.xml">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../assets/logo.png">
+  <link rel="alternate" type="text/plain" title="LLM-readable summary" href="https://neiyako.github.io/ResearchDataHub/llms.txt">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="ResearchDataHub">
   <meta property="og:title" content="How to download ERA5 data reliably with Python — RDH guide">
   <meta property="og:description" content="A reproducible ERA5 workflow: validate the request, plan across CDS and NCAR, resume interrupted transfers, verify NetCDF and keep an auditable manifest.">
   <meta property="og:url" content="https://neiyako.github.io/ResearchDataHub/docs/era5-download/">
   <meta property="og:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ResearchDataHub guide — download ERA5 data reliably with Python">
+  <meta property="og:locale" content="en_US">
+  <meta property="article:published_time" content="2026-12-07">
+  <meta property="article:modified_time" content="2026-12-15">
+  <meta property="article:author" content="https://github.com/Neiyako/ResearchDataHub">
+  <meta property="article:section" content="Guides">
+  <meta property="article:tag" content="ERA5">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to download ERA5 data reliably with Python — RDH guide">
+  <meta name="twitter:description" content="A reproducible ERA5 workflow: validate the request, plan across CDS and NCAR, resume interrupted transfers, verify NetCDF and keep an auditable manifest.">
+  <meta name="twitter:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta name="twitter:image:alt" content="ResearchDataHub guide — download ERA5 data reliably with Python">
   <link rel="stylesheet" href="../../assets/styles.css">
   <script type="application/ld+json">
   {
@@ -29,11 +46,30 @@
     "description": "Step-by-step ERA5 acquisition with ResearchDataHub: install, configure Copernicus CDS credentials, validate a DatasetRequest, plan routes, download with resume, verify NetCDF and generate a report.",
     "inLanguage": "en",
     "datePublished": "2026-12-07",
-    "dateModified": "2026-12-07",
+    "dateModified": "2026-12-15",
     "author": { "@type": "Organization", "name": "ResearchDataHub contributors", "url": "https://github.com/Neiyako/ResearchDataHub" },
-    "publisher": { "@type": "Organization", "name": "ResearchDataHub contributors", "url": "https://github.com/Neiyako/ResearchDataHub" },
+    "publisher": {
+      "@type": "Organization",
+      "name": "ResearchDataHub contributors",
+      "url": "https://github.com/Neiyako/ResearchDataHub",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://neiyako.github.io/ResearchDataHub/assets/logo.png",
+        "width": 256,
+        "height": 256
+      }
+    },
+    "image": {
+      "@type": "ImageObject",
+      "url": "https://neiyako.github.io/ResearchDataHub/assets/og.png",
+      "width": 1200,
+      "height": 630
+    },
     "mainEntityOfPage": "https://neiyako.github.io/ResearchDataHub/docs/era5-download/",
+    "isPartOf": { "@type": "WebSite", "name": "ResearchDataHub", "url": "https://neiyako.github.io/ResearchDataHub/" },
     "about": { "@type": "Thing", "name": "ERA5 reanalysis data acquisition" },
+    "articleSection": "Guides",
+    "keywords": "ERA5 download, Python, Copernicus CDS, NCAR RDA, NetCDF verification",
     "proficiencyLevel": "Beginner"
   }
   </script>
@@ -78,7 +114,7 @@
         <p class="breadcrumb"><a href="../../">ResearchDataHub</a> / <a href="../">Docs</a> / ERA5 download guide</p>
         <h1>How to download ERA5 data reliably with Python</h1>
         <p class="lede">A reproducible path from a data requirement to a verified NetCDF file and an auditable delivery manifest. Written for RDH with Python 3.12+.</p>
-        <p class="small muted">Updated 2026-12-07 · Applies to ResearchDataHub 1.x with the RDH 2.0 local app.</p>
+        <p class="small muted">Updated 2026-12-15 · Applies to ResearchDataHub 1.x with the RDH 2.0 local app.</p>
       </div>
     </section>
 
@@ -98,11 +134,11 @@
           </ul>
 
           <h2 id="install">2. Install RDH</h2>
-          <p>Clone the repository and install the CLI, the MCP server and the scientific inspection extras. Add the <code>cds</code> extra for Copernicus CDS access.</p>
+          <p>Clone the repository and install the CLI, the local web app, the MCP server, the scientific inspection extras and the <code>cds</code> extra for Copernicus CDS access. The <code>api</code> extra powers <code>rdh app open</code> and <code>rdh task submit --open-ui</code>.</p>
 <pre><code>git clone https://github.com/Neiyako/ResearchDataHub.git
 cd ResearchDataHub
 python -m venv .venv
-python -m pip install -e ".[mcp,sci,cds]"
+python -m pip install -e ".[api,mcp,sci,cds]"
 rdh version</code></pre>
 
           <h2 id="configure">3. Configure the data source</h2>

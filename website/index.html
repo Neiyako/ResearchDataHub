@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>ResearchDataHub (RDH) — Reproducible climate data acquisition</title>
-  <meta name="description" content="Open-source Python CLI and MCP server that plans, downloads, resumes and verifies ERA5, NCAR, NASA Earthdata and Google Earth Engine exports — with integrity checks, provenance and a local web app.">
+  <meta name="description" content="Open-source Python CLI and MCP server to plan, download, resume and verify ERA5, NCAR, NASA Earthdata and GEE exports with provenance.">
   <meta name="keywords" content="ERA5 download, climate data, Earth science data, research data acquisition, MCP server, Python CLI, Copernicus CDS, NCAR RDA, NASA Earthdata, Google Earth Engine export, GEE, NetCDF verification, reproducible research, data provenance">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="author" content="ResearchDataHub contributors">
@@ -15,6 +15,8 @@
   <link rel="alternate" hreflang="x-default" href="https://neiyako.github.io/ResearchDataHub/">
   <link rel="sitemap" type="application/xml" href="https://neiyako.github.io/ResearchDataHub/sitemap.xml">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/logo.png">
+  <link rel="alternate" type="text/plain" title="LLM-readable summary" href="https://neiyako.github.io/ResearchDataHub/llms.txt">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ResearchDataHub">
@@ -22,6 +24,7 @@
   <meta property="og:description" content="Find, download, resume and verify ERA5, NCAR, NASA Earthdata and Google Earth Engine exports with an open-source Python CLI and MCP server. AI plans. RDH executes. Human controls.">
   <meta property="og:url" content="https://neiyako.github.io/ResearchDataHub/">
   <meta property="og:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="ResearchDataHub — reproducible research data acquisition">
@@ -31,6 +34,7 @@
   <meta name="twitter:title" content="ResearchDataHub (RDH) — Reproducible climate data acquisition">
   <meta name="twitter:description" content="Open-source Python CLI + MCP server for ERA5, NCAR, NASA Earthdata and Google Earth Engine exports: resumable downloads, integrity checks, provenance.">
   <meta name="twitter:image" content="https://neiyako.github.io/ResearchDataHub/assets/og.png">
+  <meta name="twitter:image:alt" content="ResearchDataHub — reproducible research data acquisition">
 
   <link rel="stylesheet" href="assets/styles.css">
   <script type="application/ld+json">
@@ -39,14 +43,23 @@
     "@type": "SoftwareApplication",
     "name": "ResearchDataHub",
     "alternateName": "RDH",
+    "inLanguage": "en",
     "applicationCategory": "UtilitiesApplication",
     "applicationSubCategory": "Scientific data acquisition",
     "softwareVersion": "1.5.0",
     "releaseNotes": "https://github.com/Neiyako/ResearchDataHub/releases/tag/v1.5.0",
+    "softwareRequirements": "Python 3.12+",
     "operatingSystem": "Linux, macOS, Windows",
     "programmingLanguage": "Python",
     "description": "Open-source Python CLI and MCP server for reproducible climate and Earth-science data acquisition. Discovers datasets across Copernicus CDS (ERA5), NSF NCAR GDEX/RDA, NASA Earthdata and Copernicus Data Space, plans resumable downloads where a source adapter is implemented, verifies file integrity and delivers auditable manifests.",
     "url": "https://neiyako.github.io/ResearchDataHub/",
+    "image": "https://neiyako.github.io/ResearchDataHub/assets/og.png",
+    "screenshot": {
+      "@type": "ImageObject",
+      "url": "https://neiyako.github.io/ResearchDataHub/assets/og.png",
+      "width": 1200,
+      "height": 630
+    },
     "codeRepository": "https://github.com/Neiyako/ResearchDataHub",
     "downloadUrl": "https://github.com/Neiyako/ResearchDataHub",
     "license": "https://opensource.org/licenses/MIT",
@@ -72,6 +85,43 @@
       "@type": "Organization",
       "name": "ResearchDataHub contributors",
       "url": "https://github.com/Neiyako/ResearchDataHub"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "ResearchDataHub contributors",
+      "url": "https://github.com/Neiyako/ResearchDataHub",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://neiyako.github.io/ResearchDataHub/assets/logo.png",
+        "width": 256,
+        "height": 256
+      }
+    },
+    "sameAs": [
+      "https://github.com/Neiyako/ResearchDataHub"
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": "https://neiyako.github.io/ResearchDataHub/#website",
+    "name": "ResearchDataHub",
+    "alternateName": "RDH",
+    "url": "https://neiyako.github.io/ResearchDataHub/",
+    "inLanguage": "en",
+    "description": "Open-source Python CLI and MCP server for reproducible climate and Earth-science data acquisition.",
+    "publisher": {
+      "@type": "Organization",
+      "name": "ResearchDataHub contributors",
+      "url": "https://github.com/Neiyako/ResearchDataHub",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://neiyako.github.io/ResearchDataHub/assets/logo.png",
+        "width": 256,
+        "height": 256
+      }
     },
     "sameAs": [
       "https://github.com/Neiyako/ResearchDataHub"
@@ -369,7 +419,7 @@ submit_acquisition(plan_id, open_ui=true)</code></pre>
 git clone https://github.com/Neiyako/ResearchDataHub.git
 cd ResearchDataHub
 python -m venv .venv
-python -m pip install -e ".[mcp,sci]"
+python -m pip install -e ".[api,mcp,sci]"
 
 <span class="c"># Optional: Copernicus CDS access</span>
 python -m pip install -e ".[cds]"
@@ -410,7 +460,7 @@ rdh app open   <span class="c"># → http://127.0.0.1:8765/downloads</span></cod
           </details>
           <details>
             <summary>Which data can it download today?</summary>
-            <p>Declared, implemented adapters cover Copernicus CDS (for example ERA5), NSF NCAR GDEX/RDA, NASA Earthdata CMR discovery and Copernicus Data Space catalog access. Every source has its own account and access rules. Capabilities that are not verified are reported as unimplemented.</p>
+            <p>Declared, implemented adapters cover Copernicus CDS (for example ERA5), NSF NCAR GDEX/RDA, NASA Earthdata CMR discovery, Copernicus Data Space catalog access and Google Earth Engine Export tasks to Drive or Cloud Storage. Every source has its own account and access rules. Capabilities that are not verified are reported as unimplemented.</p>
           </details>
           <details>
             <summary>Is it free?</summary>

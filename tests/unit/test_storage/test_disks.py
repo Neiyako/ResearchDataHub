@@ -183,3 +183,13 @@ def test_statvfs_falls_back_when_platform_lacks_it(
     monkeypatch.delattr(disks_module.os, "statvfs", raising=False)
     monkeypatch.setattr(disks_module, "_disk_usage_fallback", lambda _mount: (1, 2, False))
     assert disks_module._statvfs(tmp_path) == (1, 2, False)
+
+
+def test_statvfs_win32_uses_fallback_without_accessing_statvfs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """win32 环境缺少 os.statvfs 时通过 getattr 回退，不触发 AttributeError。"""
+    monkeypatch.setattr(disks_module.sys, "platform", "win32")
+    monkeypatch.delattr(disks_module.os, "statvfs", raising=False)
+    monkeypatch.setattr(disks_module, "_disk_usage_fallback", lambda _mount: (4, 5, False))
+    assert disks_module._statvfs(tmp_path) == (4, 5, False)
